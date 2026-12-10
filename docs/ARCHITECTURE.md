@@ -5,7 +5,7 @@
 | Layer | Choice | Reason | Licence |
 |---|---|---|---|
 | Language | TypeScript (strict) | Catches schema drift across modules | Apache-2.0 |
-| UI | React 18 | Ecosystem, team familiarity, concurrent rendering | MIT |
+| UI | React 19 | Ecosystem, team familiarity, concurrent rendering | MIT |
 | Build | Vite | Fast dev loop, simple config, ESM output | MIT |
 | Editor | TipTap 3 on ProseMirror | Schema-first documents, Yjs binding exists for S5 | MIT |
 | Storage | IndexedDB through `idb` | Works offline everywhere; Blob support for S3 | ISC |

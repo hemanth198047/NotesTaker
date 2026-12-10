@@ -48,7 +48,7 @@ export function Dialog({ title, onClose, children, footer, size = 'md', hideTitl
           <h2 id={titleId}>{title}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
         </header>
-        <div className="dialog-body">{children}</div>
+        <div className="dialog-body" tabIndex={0}>{children}</div>
         {footer && <footer className="dialog-foot">{footer}</footer>}
       </div>
     </div>, document.body);

@@ -1,0 +1,72 @@
+import asyncio
+from playwright.async_api import async_playwright
+res=[]
+def ok(n,c): res.append((n,bool(c))); print(('PASS ' if c else 'FAIL ')+n)
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=__import__('os').environ.get('CHROME','/usr/bin/google-chrome'), args=['--no-sandbox'])
+        ctx = await b.new_context(viewport={'width':1280,'height':800})
+        pg = await ctx.new_page()
+        errs=[]
+        pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.on('console', lambda m: errs.append(m.text) if m.type=='error' else None)
+        await pg.goto('http://localhost:4173/'); await pg.wait_for_timeout(500)
+        await pg.get_by_role('button', name='Start with a blank slate').click(); await pg.wait_for_timeout(400)
+        ok('blank start shows empty list', await pg.locator('.row').count()==0)
+        # new note via keyboard
+        await pg.keyboard.press('n'); await pg.wait_for_timeout(400)
+        ok('n creates a note and opens editor', await pg.locator('.title-input').count()==1)
+        await pg.locator('.title-input').fill('Photosynthesis notes')
+        await pg.locator('.prose').click()
+        await pg.keyboard.type('Light reactions occur in the thylakoid membrane. ')
+        await pg.keyboard.press('Control+b'); await pg.keyboard.type('ATP'); await pg.keyboard.press('Control+b')
+        await pg.keyboard.type(' is made.')
+        await pg.wait_for_timeout(1500)
+        ok('save state shows saved/ready', 'Saved' in (await pg.locator('.save-state').inner_text()) or 'Ready' in (await pg.locator('.save-state').inner_text()))
+        ok('bold applied', await pg.locator('.prose strong').count()==1)
+        # tag
+        await pg.locator('.tag-input').fill('bio/cell'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(300)
+        ok('tag chip added', await pg.locator('.chip').count()==1)
+        # persistence across reload
+        await pg.reload(); await pg.wait_for_timeout(800)
+        ok('note persisted after reload', await pg.locator('.row').count()==1)
+        ok('title persisted', 'Photosynthesis' in await pg.locator('.row').first.inner_text())
+        # search
+        await pg.locator('.search-input').fill('thylakoid'); await pg.wait_for_timeout(500)
+        ok('search finds body text', await pg.locator('.row').count()==1)
+        await pg.locator('.search-input').fill('zzzqq'); await pg.wait_for_timeout(500)
+        ok('search no-result state', await pg.locator('.row').count()==0 and await pg.locator('.empty').count()>=1)
+        await pg.locator('.search-input').fill('')
+        # theme
+        await pg.keyboard.press('Control+k'); await pg.wait_for_timeout(300)
+        ok('palette opens', await pg.locator('.palette').count()==1)
+        await pg.keyboard.press('Escape'); await pg.wait_for_timeout(200)
+        ok('palette closes on Escape', await pg.locator('.palette').count()==0)
+        await pg.get_by_role('button', name='Settings').first.click(); await pg.wait_for_timeout(300)
+        await pg.get_by_role('radio', name='Dark').click(); await pg.wait_for_timeout(300)
+        ok('dark theme applied', await pg.evaluate("document.documentElement.dataset.theme")=='dark')
+        await pg.screenshot(path='screenshots/desktop-settings-dark.png')
+        await pg.keyboard.press('Escape')
+        await pg.reload(); await pg.wait_for_timeout(500)
+        ok('theme persists', await pg.evaluate("document.documentElement.dataset.theme")=='dark')
+        # trash + restore
+        await pg.locator('.row').first.click(); await pg.wait_for_timeout(300)
+        await pg.get_by_role('button', name='More actions').click(); await pg.wait_for_timeout(200)
+        await pg.get_by_role('menuitem', name='Move to trash').click(); await pg.wait_for_timeout(500)
+        ok('trashed note leaves list', await pg.locator('.row').count()==0)
+        await pg.screenshot(path='screenshots/desktop-toast-dark.png')
+        # SW + offline
+        await pg.wait_for_timeout(1000)
+        sw = await pg.evaluate("navigator.serviceWorker.getRegistration().then(r=>!!r)")
+        ok('service worker registered', sw)
+        await pg.evaluate("navigator.serviceWorker.ready.then(()=>1)")
+        await pg.reload(); await pg.wait_for_timeout(800)
+        await ctx.set_offline(True)
+        await pg.reload(); await pg.wait_for_timeout(1000)
+        ok('loads offline', await pg.locator('.sidebar').count()==1)
+        await ctx.set_offline(False)
+        print('console errors:', errs)
+        ok('no console errors', not errs)
+        await b.close()
+    print('SUMMARY', sum(c for _,c in res), '/', len(res))
+asyncio.run(main())

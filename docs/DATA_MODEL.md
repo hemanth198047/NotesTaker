@@ -11,7 +11,6 @@ interface Note {
   id: ID;
   schemaVersion: number;       // editor schema version, drives migrations
   title: string;               // derived from first heading/line if user has not set one
-  titleLocked: boolean;        // true once the user edits the title field directly
   doc: PMJSON;                 // ProseMirror JSON (source of truth for content)
   text: string;                // plain text derived from doc, used for search + snippets
   notebookId: ID | null;       // null = Inbox
@@ -83,7 +82,7 @@ Later versions add `revisions`, `attachments`, `links`, `cards`, `reviews`, `tas
 
 ## Rules
 
-1. **Title** is derived from the first line unless `titleLocked`.
+1. **Title** is whatever the user typed; when empty, `displayTitle` falls back to the first line of the note.
 2. **Tags** are lowercased, trimmed, `/` separated, max depth 4, no spaces (hyphens). The tag tree is derived from notes, so there is no orphan tag state.
 3. **Trash** keeps content for 30 days (configurable); purge runs at startup and after each trash action.
 4. **Delete forever** removes the note and, from S3, its attachments in one transaction.

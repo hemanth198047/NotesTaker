@@ -59,7 +59,7 @@ Stage definitions and exit criteria are in `ROADMAP.md`. Requirement IDs are the
 | D1 | Product name Marginalia; repo NotesTaker | Study-oriented and distinctive; trivially renamed |
 | D2 | Study-first positioning ("notebooks" = courses) | Matches the project description in your workspace |
 | D3 | No account in Stage 1 | Cheapest path to a fully usable offline product |
-| D4 | TypeScript, React 18, Vite | Mature, widely hired for, fast dev loop |
+| D4 | TypeScript, React 19, Vite | Mature, widely hired for, fast dev loop |
 | D5 | TipTap (ProseMirror) editor | MIT core, schema-based, supports Yjs later |
 | D6 | IndexedDB via `idb`; MiniSearch for search | Small, MIT/ISC, no server needed |
 | D7 | Hand-written service worker, no PWA plugin | Fewer dependencies, easier to audit |

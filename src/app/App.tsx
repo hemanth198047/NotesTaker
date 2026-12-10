@@ -122,6 +122,7 @@ function MainPane() {
 export function App() {
   const route = useStore((s) => s.route);
   const loadError = useStore((s) => s.loadError);
+  const welcome = useStore((s) => s.ready && Object.keys(s.notes).length === 0 && !s.prefs.welcomeDone);
   useGlobalKeys();
 
   useEffect(() => {
@@ -146,7 +147,7 @@ export function App() {
   }
 
   return (
-    <div className="app" data-note-open={route.noteId ? 'true' : 'false'} data-view={route.view.kind}>
+    <div className="app" data-note-open={route.noteId ? 'true' : 'false'} data-view={route.view.kind} data-welcome={welcome ? 'true' : 'false'}>
       <a className="skip" href="#main">Skip to the note</a>
       <Banners />
       <div className="shell">

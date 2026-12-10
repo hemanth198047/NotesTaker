@@ -1,2 +1,56 @@
-# NotesTaker
-Application for taking notes
+# NotesTaker (Marginalia)
+
+A local-first note-taking app for studying. It runs in the browser on desktop, tablet and phone, and installs as a PWA. In Stage 1 there is no account and no server: notes live in this browser's IndexedDB and nothing is uploaded.
+
+- Rich-text editor (headings, lists, checklists, highlight, quote, code, links)
+- Notebooks, nested tags, pin, favourites, archive, trash with 30-day retention
+- Full-text search with typo tolerance and highlighted snippets, command palette (Ctrl/⌘ K)
+- Templates (lecture, Cornell, reading, problem set, exam review)
+- Markdown import/export, full JSON backup and restore
+- Light, dark and system themes; works offline once loaded
+
+Planning documents are in [`docs/`](docs): [PRD](docs/PRD.md), [feature inventory](docs/FEATURE_INVENTORY.md) (138 researched features with sources and status), [architecture](docs/ARCHITECTURE.md), [data model](docs/DATA_MODEL.md), [design system](docs/DESIGN_SYSTEM.md), [roadmap and coverage](docs/ROADMAP.md).
+
+## Run locally
+
+Requires Node 20 or newer.
+
+```bash
+npm install
+npm run dev          # http://localhost:5173
+```
+
+## Check
+
+```bash
+npm run typecheck
+npm test                       # unit tests (Vitest, fake-indexeddb)
+npm run build                  # type check, then production build into dist/
+node scripts/contrast.mjs      # WCAG contrast of the colour tokens
+npm run licenses               # licences of production dependencies
+npm run coverage:inventory     # refresh the coverage table in docs/ROADMAP.md
+```
+
+Browser checks (Playwright with Chrome) are described in [`tests/e2e/README.md`](tests/e2e/README.md).
+
+## Configure
+
+There is no configuration and there are no secrets in Stage 1. The app makes no network requests apart from loading its own files. The production build adds a Content Security Policy (`default-src 'self'`) to `index.html`.
+
+## Deploy
+
+`npm run build` produces a static site in `dist/`. Host it on any static host over **HTTPS** (required for the service worker and install). The app uses relative paths and hash routing, so it works from a sub-path and needs no rewrite rules.
+
+- Set `Cache-Control: no-cache` on `index.html` and `sw.js`; hashed files under `assets/` can be cached for a year.
+- Each build changes the service worker's version hash. Open tabs show an "Update ready" banner; the new version takes over only when the user accepts, so editing is never interrupted.
+- Optional response headers: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `frame-ancestors 'none'` (this one must be a header, not a meta tag).
+
+## Backup
+
+Settings → Your data → Download. This writes one JSON file with all notes and notebooks. It is not encrypted. Restore adds missing notes and keeps whichever copy is newer; it never deletes. Browsers can clear site data under storage pressure, so keep a recent backup; Settings also offers a request to protect the storage.
+
+## Status
+
+See the coverage table in [docs/ROADMAP.md](docs/ROADMAP.md). Stage 1 is the foundation; later stages (study tools, media, accounts and sync, collaboration, integrations, AI, native wrappers) are planned and tracked in the inventory. They are not built yet.
+
+Licence: see [LICENSE](LICENSE).

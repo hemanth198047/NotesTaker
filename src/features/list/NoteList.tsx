@@ -27,7 +27,7 @@ function NoteRow({ note, view, selected, segs, retention }: RowProps) {
       <a href={routeHref(view, note.id)} className={`row${selected ? ' selected' : ''}${note.pinned ? ' pinned' : ''}`} data-note-id={note.id}
         aria-current={selected ? 'true' : undefined}>
         {note.pinned && <span className="ribbon" role="img" aria-label="Pinned" />}
-        <span className="row-title">{title}{note.favorite && <Icon name="star" size={13} className="row-star" />}</span>
+        <span className="row-title"><span className="row-title-text">{title}</span>{note.favorite && <Icon name="star" size={13} className="row-star" />}</span>
         <span className="row-preview">{segs ? <Snippet segs={segs} /> : (previewText(note) || <em>No additional text</em>)}</span>
         <span className="row-meta">
           <time dateTime={new Date(note.updatedAt).toISOString()}>{trashed && note.trashedAt ? `${daysLeft(note.trashedAt, retention)} days left` : formatWhen(note.updatedAt)}</time>
