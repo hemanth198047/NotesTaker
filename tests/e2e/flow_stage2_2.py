@@ -16,7 +16,7 @@ async def main():
         ok('KaTeX not loaded before any formula', not any('katex' in u for u in reqs))
         # B11 slash menu
         await pg.keyboard.type('/'); await pg.wait_for_timeout(200)
-        ok('slash opens menu with all blocks', await pg.locator('.slash-menu [role=option]').count() == 13)
+        ok('slash opens menu with all blocks', await pg.locator('.slash-menu [role=option]').count() == 14)
         await pg.keyboard.type('head'); await pg.wait_for_timeout(200)
         ok('typing filters the list', await pg.locator('.slash-menu [role=option]').count() == 3)
         await pg.keyboard.press('ArrowDown'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(200)
@@ -95,7 +95,7 @@ async def main():
         await pg.keyboard.press('Escape'); await pg.wait_for_timeout(200)
         ok('Esc closes find and clears highlights', await pg.locator('.find-bar').count() == 0 and await pg.locator('.find-match').count() == 0)
         # B16 outline
-        await pg.get_by_role('button', name='More actions').click(); await pg.get_by_role('menuitem', name='Outline').click(); await pg.wait_for_timeout(500)
+        await pg.get_by_role('button', name='More actions').click(); await pg.get_by_role('menuitem', name='Outline', exact=True).click(); await pg.wait_for_timeout(500)
         ok('outline lists headings in order', await pg.locator('.outline-item').all_inner_texts() == ['Section', 'Top heading', 'Sub heading'])
         await pg.locator('.outline-item', has_text='Section').click(); await pg.wait_for_timeout(300)
         ok('outline click moves the cursor to the heading', await pg.evaluate("window.getSelection().anchorNode && window.getSelection().anchorNode.parentElement.closest('h2') !== null"))
@@ -150,7 +150,7 @@ async def main():
         await mp.wait_for_timeout(300)
         sw = await mp.evaluate("(() => { const t = document.querySelector('.prose table'); return [t.scrollWidth, t.clientWidth, document.documentElement.scrollWidth, window.innerWidth] })()")
         ok('wide table scrolls inside itself and page does not widen', sw[0] > sw[1] and sw[2] <= sw[3])
-        await mp.get_by_role('button', name='More actions').click(); await mp.get_by_role('menuitem', name='Outline').click(); await mp.wait_for_timeout(300)
+        await mp.get_by_role('button', name='More actions').click(); await mp.get_by_role('menuitem', name='Outline', exact=True).click(); await mp.wait_for_timeout(300)
         ok('phone outline opens as a sheet', await mp.locator('.dialog', has_text='Outline').count() == 1)
         await mp.screenshot(path='screenshots/phone-blocks.png')
         print('errors:', errs); ok('no console errors', not errs)

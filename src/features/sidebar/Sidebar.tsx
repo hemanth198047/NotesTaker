@@ -152,6 +152,8 @@ export function Sidebar() {
             <NavLink view={{ kind: 'inbox' }} icon="inbox" label="Inbox" count={counts.inbox} current={cur} />
             <NavLink view={{ kind: 'favorites' }} icon="star" label="Favourites" count={counts.favorites} current={cur} />
             <NavLink view={{ kind: 'tasks' }} icon="checklist" label="Tasks" count={openTasks} current={cur} />
+            <NavLink view={{ kind: 'calendar' }} icon="calendar" label="Calendar" current={cur} />
+            <NavLink view={{ kind: 'courses' }} icon="school" label="Courses" current={cur} />
             <button type="button" className="nav-link nav-review" onClick={() => { openDialog({ kind: 'review' }); setDrawer(false); }}><Icon name="cards" size={18} /><span className="nav-label">Review</span>{dueCards > 0 && <span className="nav-count">{dueCards}</span>}</button>
             <button type="button" className="nav-link nav-today" onClick={() => { openToday(); setDrawer(false); }}><Icon name="calendar" size={18} /><span className="nav-label">Today</span></button>
           </div>
@@ -197,6 +199,9 @@ export function Sidebar() {
 
         <div className="side-foot">
           <button type="button" className="btn btn-quiet" onClick={() => openDialog({ kind: 'settings' })}><Icon name="settings" size={18} /> Settings</button>
+          <button type="button" className="icon-btn" aria-label="Study statistics" title="Study statistics" onClick={() => { openDialog({ kind: 'stats' }); setDrawer(false); }}><Icon name="chart" /></button>
+          <button type="button" className="icon-btn" aria-label="Study timer" title="Study timer" onClick={() => { openDialog({ kind: 'timer' }); setDrawer(false); }}><Icon name="timer" /></button>
+          <button type="button" className="icon-btn" aria-label="Graph of linked notes" title="Graph of linked notes" onClick={() => { openDialog({ kind: 'graph', noteId: route.noteId ?? undefined }); setDrawer(false); }}><Icon name="graph" /></button>
           <button type="button" className="icon-btn" aria-label={`Theme: ${theme}. Switch to ${nextTheme}`} title={`Theme: ${theme}`} onClick={() => setTheme(nextTheme)}>
             <Icon name={theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'monitor'} />
           </button>

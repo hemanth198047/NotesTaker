@@ -6,6 +6,7 @@ import { migrateNote } from '../domain/migrate';
 import { validateNote } from '../domain/notes';
 import type { Version } from '../domain/versions';
 import type { CardState } from '../domain/srs';
+import type { ReviewLog } from '../domain/stats';
 
 /** The only module that talks to IndexedDB. Everything else goes through this. */
 export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
@@ -93,6 +94,21 @@ export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
     async deleteCardStatesForNotes(noteIds: string[]) {
       const tx = db.transaction('cards', 'readwrite');
       for (const id of noteIds) await tx.store.delete(IDBKeyRange.bound(`${id}:`, `${id}:\uffff`));
+      await tx.done;
+    },
+    async allReviews(): Promise<ReviewLog[]> {
+      return db.getAll('revlog');
+    },
+    async addReview(r: ReviewLog) {
+      await db.put('revlog', r);
+    },
+    async addReviews(list: ReviewLog[]) {
+      const tx = db.transaction('revlog', 'readwrite');
+      await Promise.all([...list.map((r) => tx.store.put(r)), tx.done]);
+    },
+    async deleteReviewsForNotes(noteIds: string[]) {
+      const tx = db.transaction('revlog', 'readwrite');
+      for (const id of noteIds) for (const k of await tx.store.index('cardId').getAllKeys(IDBKeyRange.bound(`${id}:`, `${id}:\uffff`))) await tx.store.delete(k);
       await tx.done;
     },
     close: () => db.close(),

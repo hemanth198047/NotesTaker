@@ -66,6 +66,17 @@ const P = {
   cloze: 'M4 8h5M15 8h5M9 5h6v6H9zM4 17h16M4 21h10',
   printer: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
   bookmark: 'M7 4h10v16l-5-4-5 4z',
+  indent: 'M4 6h16M12 11h8M12 16h8M4 20h16M4 9l3 2.5L4 14z',
+  outdent: 'M4 6h16M12 11h8M12 16h8M4 20h16M7 9l-3 2.5L7 14z',
+  arrowUp: 'M12 19V6M6 11l6-6 6 6',
+  arrowDown: 'M12 5v13M6 13l6 6 6-6',
+  fold: 'M5 9l4 4 4-4M5 17h14M15 6h4',
+  footnote: 'M5 18V6h6M14 12l3-2v8M4 21h16',
+  play: 'M7 4.5v15l12-7.5z',
+  graph: 'M6 6a2 2 0 1 0 0 .01M18 8a2 2 0 1 0 0 .01M12 18a2 2 0 1 0 0 .01M7.6 7.2l3.2 9M16.5 9.6l-3.4 6.8M8 6.5l8 1.4',
+  timer: 'M12 7v5l3 2M9 2h6M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z',
+  chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  school: 'M3 9l9-5 9 5-9 5zM7 11.5V16c0 1.4 2.2 3 5 3s5-1.6 5-3v-4.5',
 } as const;
 
 export type IconName = keyof typeof P;

@@ -6,11 +6,12 @@ import { sanitizeDoc } from './sanitize';
 import { normalizeTags } from './tags';
 import { cleanSavedQueries, type SavedQuery } from './queries';
 import { cleanCardStates, type CardState } from './srs';
+import { cleanReviewLog, cleanFocusLog, type ReviewLog, type FocusLog } from './stats';
 
 export class BackupError extends Error {}
 
-export function makeBackup(notes: Note[], notebooks: Notebook[], now = Date.now(), savedQueries: SavedQuery[] = [], cardStates: CardState[] = []): Backup {
-  return { app: 'marginalia', version: 1, exportedAt: now, notes, notebooks, savedQueries, cardStates };
+export function makeBackup(notes: Note[], notebooks: Notebook[], now = Date.now(), savedQueries: SavedQuery[] = [], cardStates: CardState[] = [], study: { reviewLog?: ReviewLog[]; focusLog?: FocusLog[] } = {}): Backup {
+  return { app: 'marginalia', version: 1, exportedAt: now, notes, notebooks, savedQueries, cardStates, reviewLog: study.reviewLog ?? [], focusLog: study.focusLog ?? [] };
 }
 
 const str = (v: unknown, d = '') => (typeof v === 'string' ? v : d);
@@ -65,7 +66,7 @@ export function parseBackup(json: string): Backup {
       updatedAt: num(b.updatedAt, Date.now()),
       state: b.state === 'trashed' ? 'trashed' : 'active',
     }));
-  return { app: 'marginalia', version: 1, exportedAt: num(r.exportedAt), notes, notebooks, savedQueries: cleanSavedQueries(r.savedQueries), cardStates: cleanCardStates(r.cardStates) };
+  return { app: 'marginalia', version: 1, exportedAt: num(r.exportedAt), notes, notebooks, savedQueries: cleanSavedQueries(r.savedQueries), cardStates: cleanCardStates(r.cardStates), reviewLog: cleanReviewLog(r.reviewLog), focusLog: cleanFocusLog(r.focusLog) };
 }
 
 /** Which incoming records should be written: new ones, and ones newer than what we have. */

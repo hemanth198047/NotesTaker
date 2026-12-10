@@ -3,7 +3,7 @@ import { Dialog } from '../../ui/Dialog';
 import { Icon, type IconName } from '../../ui/Icon';
 import { useStore, type Theme } from '../../state/store';
 import {
-  closeDialog, setSrsAlgo, setNewPerDay, setDesiredRetention, setVersionRetention, versionStats, resetReading, setReading, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme,
+  closeDialog, openDialog, setSrsAlgo, setNewPerDay, setDesiredRetention, setVersionRetention, versionStats, resetReading, setReading, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme,
 } from '../../state/actions';
 import { NOTEBOOK_HUES, BRAND } from '../../brand';
 import { SWATCHES, TAG_ICONS, type TagIcon } from '../../domain/colors';
@@ -48,6 +48,10 @@ export function SettingsDialog() {
       <section className="set-sec" aria-labelledby="set-data">
         <h3 id="set-data">Your data</h3>
         <p className="muted">Notes are stored in this browser on this device. There is no account and nothing is uploaded.</p>
+        <div className="set-row">
+          <div><strong>Export flashcards for Anki</strong><p className="muted">Your Question:: Answer and cloze lines as Anki text files.</p></div>
+          <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'anki' })}><Icon name="cards" size={18} /> Export…</button>
+        </div>
         <div className="set-row">
           <div><strong>Download a backup</strong><p className="muted">Everything as one JSON file. It is not encrypted, so store it somewhere private.</p></div>
           <button type="button" className="btn btn-secondary" onClick={exportBackup}><Icon name="download" size={18} /> Download</button>

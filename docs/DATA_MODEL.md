@@ -96,3 +96,12 @@ Later versions add `revisions`, `attachments`, `links`, `cards`, `reviews`, `tas
 - Metadata fields (title, notebook, tags, pinned, state): per-field last-writer-wins using `(updatedAt, deviceId)`.
 - `doc`: Yjs update per note, stored next to the ProseMirror JSON snapshot. Offline edits merge; no "conflict copy" is needed for text.
 - Deletes are tombstones for 30 days.
+
+## Additions in Stage 3.1
+
+- **IndexedDB version 4** adds the `revlog` store: one row per flashcard answer `{ id, cardId, at, grade }` with indexes `cardId` and `at`. It feeds the statistics screen. Deleting a note forever deletes its rows.
+- **Settings keys**: `timer` (`{ mode, endsAt, minutes }` or null, so a running timer survives a reload) and `focusLog` (`[{ at, minutes }]`, last 3000 finished focus sessions). Prefs gain `focusMin` and `breakMin`.
+- **Document nodes**: inline atom `footnote` `{ text }` (text up to 2000 characters, numbered by position when shown or exported). List items and task items gain `collapsed: boolean` (folded sub-items).
+- **Note properties**: `outliner: true` switches a note to outliner mode.
+- **Notebook** `examDate` (already in the model) is now editable on the Courses screen.
+- **Backup** gains optional `reviewLog` and `focusLog`; older backups restore unchanged and a restore never duplicates log rows.

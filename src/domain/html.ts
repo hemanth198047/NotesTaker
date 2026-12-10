@@ -3,13 +3,14 @@ import { isSafeUrl } from './sanitize';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export interface HtmlOptions { titleOf?: (noteId: string) => string | null }
+export interface HtmlOptions { titleOf?: (noteId: string) => string | null; notes?: string[] }
 
 function inline(nodes: PMNode[] = [], o: HtmlOptions): string {
   return nodes.map((n) => {
     if (n.type === 'hardBreak') return '<br>';
     if (n.type === 'mathInline') return `<code class="math">${esc(String(n.attrs?.latex ?? ''))}</code>`;
     if (n.type === 'wikiLink') return `<span class="wikilink">${esc(o.titleOf?.(String(n.attrs?.noteId)) ?? String(n.attrs?.title ?? ''))}</span>`;
+    if (n.type === 'footnote') { const list = o.notes ?? (o.notes = []); list.push(String(n.attrs?.text ?? '')); const k = list.length; return `<sup class="fnref"><a href="#fn${k}" id="fnref${k}">${k}</a></sup>`; }
     if (n.type !== 'text') return '';
     let s = esc(n.text ?? '');
     for (const m of n.marks ?? []) {
@@ -68,6 +69,9 @@ ul.tasks{list-style:none;padding-left:.2em}
 li.task{display:flex;gap:.5em}li.task>div{flex:1}li.task.done>div{color:#5b6475;text-decoration:line-through}
 .sr{position:absolute;left:-9999px}
 .wikilink{border-bottom:1px dotted #5b6475}
+sup.fnref a{text-decoration:none;font-size:.75em;padding:0 .1em}
+.footnotes{font-size:.9em;color:#4a5265;margin-top:2.5em;border-top:1px solid #c9bfae}
+.footnotes h2{font-size:1rem;margin:1em 0 .3em}
 hr{border:0;border-top:1px solid #c9bfae;margin:2em 0}
 details{margin:1em 0}summary{cursor:pointer;font-weight:600}
 footer{margin-top:3rem;font:13px/1.4 system-ui,sans-serif;color:#5b6475}
@@ -75,9 +79,24 @@ footer{margin-top:3rem;font:13px/1.4 system-ui,sans-serif;color:#5b6475}
 `;
 
 /** A complete, self-contained HTML page for one note: no scripts, no external files, print-ready. */
+/** HTML for a list of blocks. Footnote markers inside them are numbered through `o.notes`. */
+export function blocksToHtml(nodes: PMNode[], o: HtmlOptions = {}): string {
+  return nodes.map((c) => block(c, o)).join('\n');
+}
+
+/** One slide's content: the blocks plus its own numbered footnotes. */
+export function slideHtml(nodes: PMNode[], opts: HtmlOptions = {}): string {
+  const o: HtmlOptions = { ...opts, notes: [] };
+  let out = blocksToHtml(nodes, o);
+  if (o.notes!.length) out += `<ol class="slide-notes">${o.notes!.map((t, i) => `<li value="${i + 1}">${esc(t)}</li>`).join('')}</ol>`;
+  return out;
+}
+
 export function noteToHtml(note: { title: string; doc: PMNode }, opts: HtmlOptions = {}, exportedAt = new Date()): string {
   const title = note.title.trim() || 'Untitled';
-  const body = (note.doc.content ?? []).map((c) => block(c, opts)).join('\n');
+  const o: HtmlOptions = { ...opts, notes: [] };
+  let body = blocksToHtml(note.doc.content ?? [], o);
+  if (o.notes!.length) body += `\n<section class="footnotes"><h2>Notes</h2><ol>${o.notes!.map((t, i) => `<li id="fn${i + 1}">${esc(t)} <a href="#fnref${i + 1}" aria-label="Back to the text">↩</a></li>`).join('')}</ol></section>`;
   return `<!doctype html>
 <html lang="en">
 <head>

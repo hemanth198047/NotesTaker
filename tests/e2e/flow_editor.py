@@ -30,7 +30,7 @@ async def main():
             await pg.get_by_role('button', name=lab).click(); await pg.keyboard.type('x'); await pg.get_by_role('button', name=lab).click()
             ok(f'{lab} -> {tag}', await pg.locator(f'.prose {tag}').count()>=1)
         # link
-        await pg.keyboard.type(' site'); await pg.keyboard.press('Shift+Home'); await pg.get_by_role('button', name='Link').click(); await pg.wait_for_timeout(300)
+        await pg.keyboard.type(' site'); await pg.keyboard.press('Shift+Home'); await pg.get_by_role('button', name='Link', exact=True).click(); await pg.wait_for_timeout(300)
         await pg.locator('.dialog input').first.fill('javascript:alert(1)')
         await pg.get_by_role('button', name='Save').or_(pg.get_by_role('button', name='Apply')).or_(pg.get_by_role('button', name='Add link')).first.click(); await pg.wait_for_timeout(300)
         bad = await pg.locator('.prose a[href^="javascript"]').count(); ok('unsafe link rejected', bad==0)

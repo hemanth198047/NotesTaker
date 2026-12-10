@@ -9,6 +9,9 @@ import { isSafeUrl } from '../domain/sanitize';
 import { MathInline, MathBlock } from './math';
 import { Find } from './find';
 import { WikiLink } from './wikiLink';
+import { Footnote } from './footnote';
+import { InlineCalc } from './calc';
+import { Outliner } from './outliner';
 
 /** "- [ ] " is the Markdown way to start a checklist, so honour it even though "- " has already made a bullet. */
 const DashChecklist = Extension.create({
@@ -40,8 +43,8 @@ export function buildExtensions() {
     TableRow, TableHeader, TableCell,
     Details.configure({ persist: true, HTMLAttributes: { class: 'details' } }),
     DetailsSummary, DetailsContent,
-    MathInline, MathBlock, WikiLink,
-    Find,
+    MathInline, MathBlock, WikiLink, Footnote,
+    Find, InlineCalc, Outliner,
     DashChecklist,
     Placeholder.configure({ placeholder: 'Start writing. Type “/” for blocks, “- [ ] ” for a checklist or “## ” for a heading.' }),
   ];

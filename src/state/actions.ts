@@ -14,12 +14,14 @@ import { isSwatchId, cleanTagStyles, type TagStyle } from '../domain/colors';
 import { routeHref, type View, parseRoute } from '../app/route';
 import { LinkIndex, linkMention } from '../domain/links';
 import { sanitizeDoc } from '../domain/sanitize';
-import { dateKey, longDate } from '../domain/dates';
+import { dateKey, longDate, isDateKey, parseKey } from '../domain/dates';
 import { extractTasks, completeTask, setTaskDue, setTaskChecked } from '../domain/tasks';
 import { shouldSnapshot, versionId, versionsToPrune, type Version } from '../domain/versions';
 import { setLinkResolver, noteToMarkdown } from '../domain/markdown';
 import { schedule, type Grade, type CardState } from '../domain/srs';
+import { cleanFocusLog, type FocusLog } from '../domain/stats';
 import { noteToHtml } from '../domain/html';
+import { ankiExport } from '../domain/anki';
 import type { Card } from '../domain/cards';
 import { syncInlineTags } from '../domain/inlineTags';
 import { cleanSavedQueries, cleanQuery, type SavedQuery, type SmartQuery } from '../domain/queries';
@@ -113,13 +115,19 @@ export async function init() {
     prefs.srsAlgo = prefs.srsAlgo === 'sm2' ? 'sm2' : 'fsrs';
     prefs.newPerDay = typeof prefs.newPerDay === 'number' ? prefs.newPerDay : 20;
     prefs.desiredRetention = typeof prefs.desiredRetention === 'number' ? Math.min(0.97, Math.max(0.7, prefs.desiredRetention)) : 0.9;
+    prefs.focusMin = typeof prefs.focusMin === 'number' ? Math.min(180, Math.max(1, Math.round(prefs.focusMin))) : 25;
+    prefs.breakMin = typeof prefs.breakMin === 'number' ? Math.min(60, Math.max(1, Math.round(prefs.breakMin))) : 5;
 
     index.rebuild(live);
     links.rebuild(live);
     const savedQueries = cleanSavedQueries(await repo.getSetting<unknown>('savedQueries', []));
     const cardList = await repo.allCardStates();
     const newToday = await repo.getSetting<{ date: string; count: number }>('newToday', { date: '', count: 0 });
+    const reviewLog = await repo.allReviews();
+    const focusLog = cleanFocusLog(await repo.getSetting<unknown>('focusLog', []));
+    const timer = await repo.getSetting<AppStateTimer | null>('timer', null);
     store.set({
+      reviewLog, focusLog, timer: timer && typeof timer.endsAt === 'number' ? timer : null,
       savedQueries,
       cardStates: Object.fromEntries(cardList.map((s) => [s.id, s])),
       newToday,
@@ -195,7 +203,7 @@ export function resetReading() { void savePrefs({ reading: DEFAULT_READING }); }
 export function toggleFocus(on = !store.get().focusMode) { store.set({ focusMode: on }); }
 export function toggleOutline(on = !store.get().outlineOpen) { store.set({ outlineOpen: on }); }
 /** Editor-level commands that palette entries and keys can trigger without importing the editor. */
-export const editorCommand = (name: 'find' | 'outline' | 'insert') => window.dispatchEvent(new CustomEvent('marginalia:editor', { detail: name }));
+export const editorCommand = (name: 'find' | 'outline' | 'insert' | 'footnote') => window.dispatchEvent(new CustomEvent('marginalia:editor', { detail: name }));
 export function toggleNotebookCollapsed(id: string) {
   const cur = store.get().prefs.collapsedNotebooks;
   void savePrefs({ collapsedNotebooks: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });
@@ -308,6 +316,7 @@ function patchMeta(id: string, patch: Partial<Note>) {
   if (n) commit(touch(n, patch));
 }
 
+export const setOutlinerMode = (id: string, on: boolean) => { const n = store.get().notes[id]; if (n) commit(touch(n, { properties: { ...n.properties, outliner: on } })); };
 export const togglePin = (id: string) => patchMeta(id, { pinned: !store.get().notes[id]?.pinned });
 export const toggleFavorite = (id: string) => patchMeta(id, { favorite: !store.get().notes[id]?.favorite });
 export const setTags = (id: string, tags: string[]) => patchMeta(id, { tags: normalizeTags(tags) });
@@ -349,7 +358,8 @@ export async function deleteForever(ids: string[]) {
     await repo.deleteNotes(ids);
     await repo.deleteVersionsForNotes(ids);
     await repo.deleteCardStatesForNotes(ids);
-    store.set((s) => ({ cardStates: Object.fromEntries(Object.entries(s.cardStates).filter(([k]) => !ids.some((id) => k.startsWith(`${id}:`)))) }));
+    await repo.deleteReviewsForNotes(ids);
+    store.set((s) => ({ cardStates: Object.fromEntries(Object.entries(s.cardStates).filter(([k]) => !ids.some((id) => k.startsWith(`${id}:`)))), reviewLog: s.reviewLog.filter((r) => !ids.some((id) => r.cardId.startsWith(`${id}:`))) }));
     ids.forEach((id) => { index.remove(id); links.remove(id); });
     store.set((s) => {
       const notes = { ...s.notes };
@@ -497,7 +507,7 @@ export function exportNoteMarkdown(id: string) {
 
 export function exportBackup() {
   const s = store.get();
-  const b = makeBackup(Object.values(s.notes), Object.values(s.notebooks), Date.now(), s.savedQueries, Object.values(s.cardStates));
+  const b = makeBackup(Object.values(s.notes), Object.values(s.notebooks), Date.now(), s.savedQueries, Object.values(s.cardStates), { reviewLog: s.reviewLog, focusLog: s.focusLog });
   const stamp = new Date().toISOString().slice(0, 10);
   download(`Marginalia backup ${stamp}.json`, JSON.stringify(b), 'application/json');
   toast(`Backup downloaded (${b.notes.length} notes). It is not encrypted, so keep it somewhere private.`, 'success');
@@ -535,6 +545,12 @@ export async function restoreBackupFile(file: File) {
     const mine = store.get().cardStates;
     const newer = (incoming.cardStates ?? []).filter((c) => !mine[c.id] || mine[c.id].last < c.last);
     if (newer.length) { await repo.putCardStates(newer); store.set((st) => ({ cardStates: { ...st.cardStates, ...Object.fromEntries(newer.map((c) => [c.id, c])) } })); }
+    const haveLog = new Set(store.get().reviewLog.map((r) => r.id));
+    const moreLog = (incoming.reviewLog ?? []).filter((r) => !haveLog.has(r.id));
+    if (moreLog.length) { await repo.addReviews(moreLog); store.set((st) => ({ reviewLog: [...st.reviewLog, ...moreLog] })); }
+    const haveFocus = new Set(store.get().focusLog.map((r) => r.at));
+    const moreFocus = (incoming.focusLog ?? []).filter((r) => !haveFocus.has(r.at));
+    if (moreFocus.length) { const all = [...store.get().focusLog, ...moreFocus].sort((x, y) => x.at - y.at); store.set({ focusLog: all }); await repo.setSetting('focusLog', all); }
     const have = new Set(s.savedQueries.map((q) => q.id));
     const addedQueries = (incoming.savedQueries ?? []).filter((q) => !have.has(q.id));
     if (addedQueries.length) await persistQueries([...s.savedQueries, ...addedQueries]);
@@ -608,6 +624,9 @@ export function gradeCard(card: Card, g: Grade): CardState {
   store.set({ cardStates: { ...s.cardStates, [card.id]: next }, newToday });
   void repo?.putCardState(next).catch(() => toast("Couldn't save that answer. Your progress may not be kept.", 'error'));
   if (wasNew) void repo?.setSetting('newToday', newToday);
+  const entry = { id: newId(), cardId: card.id, at: Date.now(), grade: g };
+  store.set((st) => ({ reviewLog: [...st.reviewLog, entry] }));
+  void repo?.addReview(entry).catch(() => { /* statistics are a convenience; the card itself was saved above */ });
   return next;
 }
 export const setSrsAlgo = (algo: 'fsrs' | 'sm2') => void savePrefs({ srsAlgo: algo });
@@ -741,7 +760,7 @@ function startSync() {
 export async function reloadFromStorage() {
   if (!repo) return;
   try {
-    const [dbNotes, dbBooks, prefs, queries, cardList, newToday] = await Promise.all([repo.allNotes(), repo.allNotebooks(), repo.getSetting<Prefs>('prefs', store.get().prefs), repo.getSetting<unknown>('savedQueries', []), repo.allCardStates(), repo.getSetting<{ date: string; count: number }>('newToday', store.get().newToday)]);
+    const [dbNotes, dbBooks, prefs, queries, cardList, newToday, reviewLog] = await Promise.all([repo.allNotes(), repo.allNotebooks(), repo.getSetting<Prefs>('prefs', store.get().prefs), repo.getSetting<unknown>('savedQueries', []), repo.allCardStates(), repo.getSetting<{ date: string; count: number }>('newToday', store.get().newToday), repo.allReviews()]);
     const cur = store.get().notes;
     const next = { ...cur };
     let reopen = false;
@@ -757,7 +776,7 @@ export async function reloadFromStorage() {
     }
     for (const id of Object.keys(cur)) if (!ids.has(id) && !pending.has(id)) { delete next[id]; index.remove(id); links.remove(id); }
     const p = { ...store.get().prefs, ...prefs, tagStyles: cleanTagStyles(prefs.tagStyles), reading: cleanReading(prefs.reading), collapsedNotebooks: Array.isArray(prefs.collapsedNotebooks) ? prefs.collapsedNotebooks : [] };
-    store.set((s) => ({ notes: next, notebooks: Object.fromEntries(dbBooks.map((b) => [b.id, b])), prefs: p, savedQueries: cleanSavedQueries(queries), cardStates: Object.fromEntries(cardList.map((c) => [c.id, c])), newToday, editorEpoch: reopen ? s.editorEpoch + 1 : s.editorEpoch }));
+    store.set((s) => ({ notes: next, notebooks: Object.fromEntries(dbBooks.map((b) => [b.id, b])), prefs: p, savedQueries: cleanSavedQueries(queries), cardStates: Object.fromEntries(cardList.map((c) => [c.id, c])), newToday, reviewLog, editorEpoch: reopen ? s.editorEpoch + 1 : s.editorEpoch }));
     if (p.theme !== prefs.theme) applyTheme(p.theme);
   } catch { /* the next change will try again */ }
 }
@@ -824,3 +843,58 @@ export function setUpdateReady(v: boolean) { store.set({ updateReady: v }); }
 export const openDialog = (d: ReturnType<typeof store.get>['dialog']) => store.set({ dialog: d });
 export const closeDialog = () => store.set({ dialog: null });
 export const setDrawer = (open: boolean) => store.set({ drawerOpen: open });
+
+
+/* ------------------------------------------------------------- study timer */
+
+type AppStateTimer = NonNullable<ReturnType<typeof store.get>['timer']>;
+export const setTimerLengths = (focusMin: number, breakMin: number) => void savePrefs({ focusMin: Math.min(180, Math.max(1, Math.round(focusMin) || 25)), breakMin: Math.min(60, Math.max(1, Math.round(breakMin) || 5)) });
+export function startTimer(mode: 'focus' | 'break') {
+  const p = store.get().prefs;
+  const minutes = mode === 'focus' ? p.focusMin : p.breakMin;
+  const timer: AppStateTimer = { mode, endsAt: Date.now() + minutes * 60_000, minutes };
+  store.set({ timer });
+  void repo?.setSetting('timer', timer);
+}
+export function stopTimer() {
+  store.set({ timer: null });
+  void repo?.setSetting('timer', null);
+}
+/** Called when the clock reaches zero: a finished focus session is logged and a break is offered. */
+export function finishTimer() {
+  const t = store.get().timer;
+  if (!t) return;
+  store.set({ timer: null });
+  void repo?.setSetting('timer', null);
+  if (t.mode === 'focus') {
+    const log: FocusLog[] = [...store.get().focusLog, { at: Date.now(), minutes: t.minutes }].slice(-3000);
+    store.set({ focusLog: log });
+    void repo?.setSetting('focusLog', log);
+    toast(`Focus session done: ${t.minutes} minutes. Time for a break.`, 'success');
+  } else toast('Break over. Ready for another session?', 'info');
+}
+
+/* ------------------------------------------------------------ presentation */
+
+export const startPresenting = (id: string) => { if (store.get().notes[id]) store.set({ presenting: id }); };
+export const stopPresenting = () => store.set({ presenting: null });
+
+/* -------------------------------------------------------------- Anki export */
+
+export function exportAnki(which: 'basic' | 'cloze') {
+  const r = ankiExport(Object.values(store.get().notes));
+  const text = which === 'basic' ? r.basic : r.cloze;
+  if (!text) { toast('There are no cards of that kind to export.', 'info'); return; }
+  download(`Marginalia Anki ${which} ${dateKey()}.txt`, text, 'text/plain');
+}
+
+/* ------------------------------------------------------------------ courses */
+
+export function setExamDate(notebookId: string, key: string | null) {
+  const nb = store.get().notebooks[notebookId];
+  if (!nb || !repo) return;
+  if (key !== null && !isDateKey(key)) return;
+  const next: Notebook = { ...nb, examDate: key === null ? null : parseKey(key).getTime(), updatedAt: Date.now() };
+  store.set((s) => ({ notebooks: { ...s.notebooks, [nb.id]: next } }));
+  repo.putNotebook(next).catch(() => toast("Couldn't save the exam date. Try again.", 'error'));
+}

@@ -5,6 +5,9 @@ import { useStore } from '../../state/store';
 import { closeDialog, gradeCard, newCardsLeftToday, openNote } from '../../state/actions';
 import { allCards } from '../../state/cardsCache';
 import { buildQueue, previewLabels, formatInterval, type Grade } from '../../domain/srs';
+import { studyPlan } from '../../domain/exam';
+import { dateKey } from '../../domain/dates';
+import { courseCards } from '../../state/courses';
 import type { Card, Part } from '../../domain/cards';
 import { displayTitle } from '../../domain/notes';
 
@@ -17,15 +20,28 @@ const GRADES: { g: Grade; label: string; key: string }[] = [
 ];
 
 /** A study session: show the front, reveal the answer, grade yourself, and the scheduler sets the next date. */
-export function ReviewDialog({ noteId }: { noteId?: string }) {
+export function ReviewDialog({ noteId, notebookId }: { noteId?: string; notebookId?: string }) {
   const notes = useStore((s) => s.notes);
+  const notebooks = useStore((s) => s.notebooks);
   const algo = useStore((s) => s.prefs.srsAlgo);
   const retention = useStore((s) => s.prefs.desiredRetention);
   const states = useStore((s) => s.cardStates);
   // The queue is fixed when the session starts, so answering a card does not reshuffle what is left.
   const initial = useMemo(() => {
-    const cards = allCards(Object.values(notes), noteId);
-    const q = buildQueue(cards, states, Date.now(), noteId ? 9999 : newCardsLeftToday());
+    const nb = notebookId ? notebooks[notebookId] : undefined;
+    const cards = nb ? courseCards(nb.id, Object.values(notes), Object.values(notebooks)) : allCards(Object.values(notes), noteId);
+    let allowed = noteId ? 9999 : newCardsLeftToday();
+    if (nb) {
+      // A course with an exam date uses its own daily plan; without one it follows the global daily limit.
+      const ids = cards.map((c) => c.id);
+      const plan = studyPlan(ids, states, nb.examDate, dateKey());
+      if (plan.status === 'active') {
+        const today = dateKey();
+        const startedToday = ids.filter((id) => { const st = states[id]; return st && st.reps === 1 && dateKey(new Date(st.last)) === today; }).length;
+        allowed = Math.max(0, plan.perDay - startedToday);
+      }
+    }
+    const q = buildQueue(cards, states, Date.now(), allowed);
     return { queue: [...q.due, ...q.fresh], total: cards.length };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -63,7 +79,7 @@ export function ReviewDialog({ noteId }: { noteId?: string }) {
   const src = card ? notes[card.noteId] : undefined;
 
   return (
-    <Dialog title={noteId && notes[noteId] ? `Review: ${displayTitle(notes[noteId])}` : 'Review cards'} size="md" onClose={closeDialog}>
+    <Dialog title={noteId && notes[noteId] ? `Review: ${displayTitle(notes[noteId])}` : notebookId && notebooks[notebookId] ? `Review: ${notebooks[notebookId].name}` : 'Review cards'} size="md" onClose={closeDialog}>
       {!card ? (
         <div className="empty review-empty">
           <div className="empty-art" aria-hidden="true"><Icon name={initial.total ? 'check' : 'notes'} size={28} /></div>

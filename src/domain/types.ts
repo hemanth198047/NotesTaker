@@ -54,6 +54,9 @@ export interface Backup {
   savedQueries?: import('./queries').SavedQuery[];
   /** Study progress for flashcards. Absent in older backups. */
   cardStates?: import('./srs').CardState[];
+  /** Every answer given while studying, for statistics. Absent in older backups. */
+  reviewLog?: import('./stats').ReviewLog[];
+  focusLog?: import('./stats').FocusLog[];
 }
 
 export const SCHEMA_VERSION = 1;

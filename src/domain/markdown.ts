@@ -11,8 +11,10 @@ export function setLinkResolver(r: LinkResolver | null) { resolver = r; }
 
 const esc = (s: string) => s.replace(/([\\*_`\[\]~$])/g, '\\$1').replace(/==/g, '\\=\\=');
 
+let fnList: string[] | null = null;
 function inlineToMd(nodes: PMNode[] = []): string {
   return nodes.map((n) => {
+    if (n.type === 'footnote' && fnList) { fnList.push(String(n.attrs?.text ?? '').replace(/\s+/g, ' ').trim()); return `[^${fnList.length}]`; }
     if (n.type === 'hardBreak') return '  \n';
     if (n.type === 'mathInline') { const l = String(n.attrs?.latex ?? '').replace(/[$\n]/g, ' ').trim(); return l ? `$${l}$` : ''; }
     if (n.type === 'wikiLink') { const t = (resolver?.titleOf(String(n.attrs?.noteId)) ?? String(n.attrs?.title ?? '')).replace(/[\[\]|\n]/g, ' ').trim(); return t ? `[[${t}]]` : ''; }
@@ -86,7 +88,12 @@ function blockToMd(node: PMNode, depth = 0): string {
 }
 
 export function docToMarkdown(doc: PMNode): string {
-  return (doc.content ?? []).map((b) => blockToMd(b)).join('\n\n').trim() + '\n';
+  fnList = [];
+  try {
+    let out = (doc.content ?? []).map((b) => blockToMd(b)).join('\n\n').trim();
+    if (fnList.length) out += '\n\n' + fnList.map((t, i) => `[^${i + 1}]: ${t}`).join('\n');
+    return out + '\n';
+  } finally { fnList = null; }
 }
 
 /** Markdown for a whole note: title as H1, then body. Underline has no Markdown syntax and is not exported. */

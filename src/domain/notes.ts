@@ -18,6 +18,7 @@ export function docToText(doc: PMNode): string {
     if (node.type === 'hardBreak') { line.s += '\n'; return; }
     if (node.type === 'mathInline') { line.s += String(node.attrs?.latex ?? ''); return; }
     if (node.type === 'wikiLink') { line.s += String(node.attrs?.title ?? ''); return; }
+    if (node.type === 'footnote') { line.s += ` (${String(node.attrs?.text ?? '')}) `; return; }
     if (node.type === 'mathBlock') { lines.push(String(node.attrs?.latex ?? '')); return; }
     const isBlock = ['paragraph', 'heading', 'codeBlock', 'horizontalRule', 'detailsSummary'].includes(node.type);
     if (isBlock) {

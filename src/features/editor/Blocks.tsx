@@ -4,6 +4,17 @@ import type { Editor } from '@tiptap/react';
 import { Icon, type IconName } from '../../ui/Icon';
 import { MATH_EDIT_EVENT, type MathEditDetail } from '../../editor/math';
 
+/** Inserts a footnote marker at the cursor and moves focus to its text field in the panel under the note. */
+export function insertFootnote(e: Editor) {
+  const at = e.state.selection.from;
+  e.chain().focus().insertContent({ type: 'footnote', attrs: { text: '' } }).run();
+  const tryFocus = (n: number) => {
+    const el = document.querySelector<HTMLInputElement>(`.fn-input[data-pos="${at}"]`);
+    if (el) el.focus(); else if (n > 0) requestAnimationFrame(() => tryFocus(n - 1));
+  };
+  requestAnimationFrame(() => tryFocus(5));
+}
+
 export interface BlockItem { id: string; label: string; hint: string; icon: IconName; keywords: string; run: (e: Editor) => void }
 
 /** Position of the first formula that has no LaTeX yet: the one that was just inserted. */
@@ -30,6 +41,7 @@ export const BLOCKS: BlockItem[] = [
   { id: 'table', label: 'Table', hint: '3 by 3 with a header row', icon: 'table', keywords: 'grid rows columns', run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
   { id: 'details', label: 'Collapsible section', hint: 'Hide detail until opened', icon: 'disclosure', keywords: 'toggle fold details spoiler hint', run: (e) => e.chain().focus().setDetails().run() },
   { id: 'math', label: 'Formula (inline)', hint: 'LaTeX inside a sentence', icon: 'sigma', keywords: 'latex katex equation maths', run: (e) => { e.chain().focus().insertContent({ type: 'mathInline', attrs: { latex: '' } }).run(); openNewMath(e); } },
+  { id: 'footnote', label: 'Footnote', hint: 'A numbered note at the bottom', icon: 'footnote', keywords: 'reference citation source note', run: (e) => insertFootnote(e) },
   { id: 'mathblock', label: 'Formula (block)', hint: 'Centred LaTeX display', icon: 'sigma', keywords: 'latex katex equation display maths', run: (e) => { e.chain().focus().insertContent({ type: 'mathBlock', attrs: { latex: '' } }).run(); openNewMath(e); } },
 ];
 

@@ -8,6 +8,11 @@ import { NoteList, listIds } from '../features/list/NoteList';
 import { EditorPane } from '../features/editor/EditorPane';
 import { Palette } from '../features/palette/Palette';
 import { ReviewDialog } from '../features/review/ReviewDialog';
+import { StatsDialog } from '../features/study/StatsDialog';
+import { TimerDialog, TimerPill } from '../features/study/Timer';
+import { AnkiDialog } from '../features/study/AnkiDialog';
+import { GraphDialog } from '../features/graph/GraphDialog';
+import { Presentation } from '../features/present/Presentation';
 import { HistoryDialog } from '../features/editor/HistoryDialog';
 import { PickBesideDialog } from '../features/editor/PickBesideDialog';
 import { SavedQueryDialog } from '../features/sidebar/SavedQueryDialog';
@@ -99,7 +104,11 @@ function DialogHost() {
     case 'bulkTag': return <BulkTagDialog ids={d.ids} />;
     case 'bulkMove': return <BulkMoveDialog ids={d.ids} />;
     case 'history': return <HistoryDialog id={d.id} />;
-    case 'review': return <ReviewDialog noteId={d.noteId} />;
+    case 'review': return <ReviewDialog noteId={d.noteId} notebookId={d.notebookId} />;
+    case 'stats': return <StatsDialog />;
+    case 'timer': return <TimerDialog />;
+    case 'anki': return <AnkiDialog />;
+    case 'graph': return <GraphDialog noteId={d.noteId} />;
     case 'pickBeside': return <PickBesideDialog />;
     case 'savedQuery': return <SavedQueryDialog id={d.id} qkind={d.qkind} seed={d.seed} />;
     case 'confirm': return <ConfirmDialog {...d} />;
@@ -150,6 +159,7 @@ export function App() {
   const splitOn = useStore((s) => s.splitId !== null && !!s.notes[s.splitId] && s.route.noteId !== null);
   const reading = useStore((s) => s.prefs.reading);
   const readingStyle = readingVars(reading);
+  const presenting = useStore((s) => s.presenting);
   const welcome = useStore((s) => s.ready && Object.keys(s.notes).length === 0 && !s.prefs.welcomeDone);
   useGlobalKeys();
 
@@ -184,8 +194,10 @@ export function App() {
         <main id="main" className="main-pane" tabIndex={-1}><MainPane /></main>
       </div>
       <TabBar />
+      <TimerPill />
       <Toasts />
       <DialogHost />
+      {presenting && <Presentation noteId={presenting} />}
     </div>
   );
 }

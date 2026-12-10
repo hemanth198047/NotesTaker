@@ -29,7 +29,7 @@ async def main():
                 await pg.keyboard.press('Control+End'); await pg.keyboard.press('Enter'); await pg.keyboard.type('/collaps'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(300); await check('collapsible')
                 await pg.keyboard.press('Control+f'); await pg.wait_for_timeout(300); await pg.locator('.find-input').fill('body'); await pg.wait_for_timeout(300); await check('find-bar')
                 await pg.keyboard.press('Escape'); await pg.wait_for_timeout(200)
-                await pg.get_by_role('button', name='More actions').click(); await pg.get_by_role('menuitem', name='Outline').click(); await pg.wait_for_timeout(500); await check('outline')
+                await pg.get_by_role('button', name='More actions').click(); await pg.get_by_role('menuitem', name='Outline', exact=True).click(); await pg.wait_for_timeout(500); await check('outline')
                 if name == 'phone': await pg.keyboard.press('Escape'); await pg.wait_for_timeout(200)
                 await pg.get_by_role('button', name='Settings').first.click() if name == 'desktop' else await pg.evaluate("window.location.hash='#/all'")
                 await pg.wait_for_timeout(300)

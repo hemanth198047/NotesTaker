@@ -4,6 +4,7 @@ import type { Route } from '../app/route';
 import type { TagStyle } from '../domain/colors';
 import type { SavedQuery, SmartQuery } from '../domain/queries';
 import type { Algo, CardState } from '../domain/srs';
+import type { ReviewLog, FocusLog } from '../domain/stats';
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 export type Theme = 'system' | 'light' | 'dark';
@@ -28,14 +29,18 @@ export type DialogState =
   | { kind: 'bulkMove'; ids: string[] }
   | { kind: 'history'; id: string }
   | { kind: 'pickBeside' }
-  | { kind: 'review'; noteId?: string }
+  | { kind: 'review'; noteId?: string; notebookId?: string }
+  | { kind: 'stats' }
+  | { kind: 'timer' }
+  | { kind: 'graph'; noteId?: string }
+  | { kind: 'anki' }
   | { kind: 'savedQuery'; id: string | null; qkind: 'smart' | 'search'; seed?: Partial<SmartQuery> }
   | { kind: 'confirm'; title: string; body: string; confirmLabel: string; danger?: boolean; run: () => void };
 
 export type ListView = 'comfortable' | 'compact' | 'cards';
 export interface Reading { font: 'serif' | 'sans' | 'mono'; size: number; width: 'narrow' | 'medium' | 'wide'; spacing: 'tight' | 'normal' | 'relaxed' }
 export const DEFAULT_READING: Reading = { font: 'serif', size: 17, width: 'medium', spacing: 'normal' };
-export interface Prefs { reading: Reading; theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[]; versionRetentionDays: number; srsAlgo: Algo; newPerDay: number; desiredRetention: number }
+export interface Prefs { reading: Reading; theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[]; versionRetentionDays: number; srsAlgo: Algo; newPerDay: number; desiredRetention: number; focusMin: number; breakMin: number }
 
 export interface AppState {
   ready: boolean;
@@ -67,6 +72,12 @@ export interface AppState {
   cardStates: Record<string, CardState>;
   /** How many new cards have been started today, so the daily allowance holds across sessions. */
   newToday: { date: string; count: number };
+  reviewLog: ReviewLog[];
+  focusLog: FocusLog[];
+  /** A running study timer. `endsAt` is a clock time, so it survives a reload. */
+  timer: { mode: 'focus' | 'break'; endsAt: number; minutes: number } | null;
+  /** The note being shown as slides. */
+  presenting: string | null;
 }
 
 const initial: AppState = {
@@ -74,7 +85,7 @@ const initial: AppState = {
   loadError: null,
   notes: {},
   notebooks: {},
-  prefs: { reading: DEFAULT_READING, theme: 'system', retentionDays: 30, welcomeDone: false, listView: 'comfortable', tagStyles: {}, collapsedNotebooks: [], versionRetentionDays: 30, srsAlgo: 'fsrs', newPerDay: 20, desiredRetention: 0.9 },
+  prefs: { reading: DEFAULT_READING, theme: 'system', retentionDays: 30, welcomeDone: false, listView: 'comfortable', tagStyles: {}, collapsedNotebooks: [], versionRetentionDays: 30, srsAlgo: 'fsrs', newPerDay: 20, desiredRetention: 0.9, focusMin: 25, breakMin: 5 },
   save: 'idle',
   saveError: null,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -95,6 +106,10 @@ const initial: AppState = {
   editorEpoch: 0,
   cardStates: {},
   newToday: { date: '', count: 0 },
+  reviewLog: [],
+  focusLog: [],
+  timer: null,
+  presenting: null,
 };
 
 let state = initial;

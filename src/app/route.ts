@@ -9,6 +9,8 @@ export type View =
   | { kind: 'search'; q: string }
   | { kind: 'smart'; id: string }
   | { kind: 'tasks' }
+  | { kind: 'calendar' }
+  | { kind: 'courses' }
   | { kind: 'library' };
 
 export interface Route { view: View; noteId: string | null; create: boolean }
@@ -34,6 +36,8 @@ export function parseRoute(hash: string): Route {
     case 'notebook': view = arg ? { kind: 'notebook', id: arg } : { kind: 'all' }; break;
     case 'tag': view = arg ? { kind: 'tag', path: segs.slice(1).join('/') } : { kind: 'all' }; break;
     case 'tasks': view = { kind: 'tasks' }; break;
+    case 'calendar': view = { kind: 'calendar' }; break;
+    case 'courses': view = { kind: 'courses' }; break;
     case 'smart': view = arg ? { kind: 'smart', id: arg } : { kind: 'all' }; break;
     case 'search': view = { kind: 'search', q: segs.slice(1).join('/') }; break;
     default: view = { kind: 'all' };
@@ -73,6 +77,8 @@ export function viewTitle(v: View, notebookName?: string, savedName?: string): s
     case 'search': return 'Search';
     case 'smart': return savedName ?? 'Smart folder';
     case 'tasks': return 'Tasks';
+    case 'calendar': return 'Calendar';
+    case 'courses': return 'Courses';
     case 'library': return 'Library';
   }
 }

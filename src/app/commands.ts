@@ -1,6 +1,6 @@
 import { store, type AppState } from '../state/store';
 import {
-  archiveNote, duplicate, openToday, closeSplit, openInNewWindow, exportNoteHtml, printNote, exportBackup, editorCommand, exportNoteMarkdown, goView, newNote, openDialog, setTheme, toggleFavorite, toggleFocus, togglePin, trashNote,
+  archiveNote, startPresenting, duplicate, openToday, closeSplit, openInNewWindow, exportNoteHtml, printNote, exportBackup, editorCommand, exportNoteMarkdown, goView, newNote, openDialog, setTheme, toggleFavorite, toggleFocus, togglePin, trashNote,
 } from '../state/actions';
 import type { IconName } from '../ui/Icon';
 
@@ -21,6 +21,12 @@ export function getCommands(s: AppState = store.get()): Command[] {
     { id: 'note.new', title: 'New note', icon: 'plus', shortcut: 'N', keywords: 'create add blank', run: () => newNote() },
     { id: 'daily.today', title: "Open today's note", icon: 'calendar', keywords: 'daily journal diary', run: () => openToday() },
     { id: 'review.start', title: 'Review flashcards', icon: 'cards', keywords: 'study spaced repetition anki cloze quiz', run: () => openDialog({ kind: 'review' }) },
+    { id: 'go.calendar', title: 'Go to Calendar', icon: 'calendar', keywords: 'month agenda exam due', run: () => goView({ kind: 'calendar' }) },
+    { id: 'go.courses', title: 'Go to Courses', icon: 'school', keywords: 'exam plan study notebooks dashboard', run: () => goView({ kind: 'courses' }) },
+    { id: 'study.stats', title: 'Study statistics', icon: 'chart', keywords: 'streak retention forecast cards progress', run: () => openDialog({ kind: 'stats' }) },
+    { id: 'study.timer', title: 'Study timer', icon: 'timer', keywords: 'pomodoro focus break session', run: () => openDialog({ kind: 'timer' }) },
+    { id: 'study.anki', title: 'Export flashcards for Anki…', icon: 'download', keywords: 'anki export cards txt', run: () => openDialog({ kind: 'anki' }) },
+    { id: 'graph.all', title: 'Graph of all linked notes', icon: 'graph', keywords: 'map links network', run: () => openDialog({ kind: 'graph' }) },
     { id: 'go.tasks', title: 'Go to Tasks', icon: 'checklist', keywords: 'todo due overdue', run: () => goView({ kind: 'tasks' }) },
     { id: 'note.template', title: 'New note from template…', icon: 'notes', keywords: 'lecture cornell reading exam problem', run: () => openDialog({ kind: 'templates' }) },
   ];
@@ -29,6 +35,9 @@ export function getCommands(s: AppState = store.get()): Command[] {
       { id: 'note.pin', title: note.pinned ? 'Unpin this note' : 'Pin this note', icon: 'pin', run: () => togglePin(note.id) },
       { id: 'note.fav', title: note.favorite ? 'Remove from favourites' : 'Add to favourites', icon: 'star', keywords: 'star favorite', run: () => toggleFavorite(note.id) },
       { id: 'note.history', title: 'Version history…', icon: 'restore', keywords: 'restore earlier previous undo changes', run: () => openDialog({ kind: 'history', id: note.id }) },
+      { id: 'note.present', title: 'Present this note as slides', icon: 'play', keywords: 'presentation slideshow fullscreen', run: () => startPresenting(note.id) },
+      { id: 'note.graph', title: 'Graph of notes linked to this one', icon: 'graph', run: () => openDialog({ kind: 'graph', noteId: note.id }) },
+      { id: 'note.footnote', title: 'Insert footnote', icon: 'footnote', keywords: 'reference citation', run: () => editorCommand('footnote') },
       { id: 'note.review', title: 'Review flashcards in this note', icon: 'cards', run: () => openDialog({ kind: 'review', noteId: note.id }) },
       { id: 'note.html', title: 'Download this note as HTML', icon: 'download', run: () => exportNoteHtml(note.id) },
       { id: 'note.print', title: 'Print this note or save as PDF', icon: 'printer', keywords: 'pdf', run: () => printNote(note.id) },

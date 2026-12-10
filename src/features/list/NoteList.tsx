@@ -13,6 +13,8 @@ import { routeHref, viewTitle, type View } from '../../app/route';
 import type { Note } from '../../domain/types';
 import { Icon } from '../../ui/Icon';
 import { TasksPane } from './TasksPane';
+import { CalendarPane } from './CalendarPane';
+import { CoursesPane } from './CoursesPane';
 import { formatWhen, daysLeft } from '../../ui/format';
 
 export const listIds: { current: string[] } = { current: [] };
@@ -72,7 +74,7 @@ function RowSkeleton() {
 
 export function NoteList() {
   const kind = useStore((s) => s.route.view.kind);
-  return kind === 'tasks' ? <TasksPane /> : <NotesListInner />;
+  return kind === 'tasks' ? <TasksPane /> : kind === 'calendar' ? <CalendarPane /> : kind === 'courses' ? <CoursesPane /> : <NotesListInner />;
 }
 
 function NotesListInner() {

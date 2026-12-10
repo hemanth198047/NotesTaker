@@ -50,15 +50,15 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | B07 | Links and web embeds | Notion S1; Logseq S9; RemNote S11 | link editing popover; embeds sandboxed iframes | embeds contact third parties: off by default, user opt-in | S1 (links) / S5 (embeds) | In progress |
 | B08 | Collapsible sections | Bear fold sections S14; Logseq S9 | same | none | S2 | Done |
 | B09 | Horizontal dividers | Apple Notes S6 | same | none | S1 | Done |
-| B10 | Outliner mode (nested bullets as first-class blocks) | Logseq S9; Roam S10; RemNote S11 | same; Tab/Shift-Tab on D, buttons on M | accidental indent on mobile scroll reported in RemNote reviews S11, so indent is button-only on touch | S3 | Backlog |
+| B10 | Outliner mode (nested bullets as first-class blocks) | Logseq S9; Roam S10; RemNote S11 | same; Tab/Shift-Tab on D, buttons on M | accidental indent on mobile scroll reported in RemNote reviews S11, so indent is button-only on touch | S3 | Done |
 | B11 | Slash menu to insert blocks | Roam S10; Notion S1 | `/` on all; M also has a `+` button | none | S2 | Done |
 | B12 | Reading typography settings (font, size, line width, theme) | Bear S14 | settings sheet | stored per device | S2 | Done |
 | B13 | Focus mode (hides chrome) | Joplin distraction-free S8; own | `F` on D; M tap to hide bars | none | S2 | Done |
-| B14 | Presentation mode | Notion S1; Notability with laser pointer S12; Obsidian Slides S2 | D/T full-screen; M landscape | needs Fullscreen API; iOS Safari limits it to video, so M uses a fixed-viewport view | S3 | Backlog |
+| B14 | Presentation mode | Notion S1; Notability with laser pointer S12; Obsidian Slides S2 | D/T full-screen; M landscape | needs Fullscreen API; iOS Safari limits it to video, so M uses a fixed-viewport view | S3 | Done |
 | B15 | Spellcheck and RTL text | Bear RTL S14 | browser spellcheck; `dir="auto"` | RTL toolbar mirroring tested in S8 | S1 (spellcheck, dir auto) / S8 (full RTL UI) | In progress |
 | B16 | Outline (table of contents) panel | Obsidian Outline S2 | D/T side panel; M sheet | derived from headings | S2 | Done |
-| B17 | Inline calculations ("math notes") | Apple Math Notes S6; Roam calc S10 | same | evaluate with a safe expression parser, never `eval` | S3 | Backlog |
-| B18 | Footnotes | Obsidian Footnotes view S2 | same | none | S3 | Backlog |
+| B17 | Inline calculations ("math notes") | Apple Math Notes S6; Roam calc S10 | same | evaluate with a safe expression parser, never `eval` | S3 | Done |
+| B18 | Footnotes | Obsidian Footnotes view S2 | same | none | S3 | Done |
 
 ## C. Organisation
 
@@ -70,14 +70,14 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | C04 | Inline `#tags` in text | Bear S14; Keep hashtag labels S7 | autocomplete popover | parsing must ignore code blocks and URLs | S2 | Done |
 | C05 | Wiki links `[[Note]]` and backlinks panel | Obsidian S2; Bear S14; Roam S10; Logseq S9; RemNote S11 | autocomplete; backlinks panel D/T, sheet on M | rename updates links (needs stable note IDs, see DATA_MODEL) | S2 | Done |
 | C06 | Unlinked mentions | Obsidian Backlinks S2; Roam S10 | panel under backlinks | index cost, run on idle | S2 | Done |
-| C07 | Graph view | Obsidian S2; Roam S10; Logseq S9 | D/T interactive; M list-first fallback | unusable at scale per reviews S10, so ship local graph first | S3 | Backlog |
+| C07 | Graph view | Obsidian S2; Roam S10; Logseq S9 | D/T interactive; M list-first fallback | unusable at scale per reviews S10, so ship local graph first | S3 | Done |
 | C08 | Block references and transclusion | Roam S10; Logseq S9; Notion synced blocks S1 | same | needs per-block IDs in schema (reserved from S1) | S4 | Backlog |
 | C09 | Smart folders (saved filters that stay current) | Apple Notes S6; Logseq/Roam queries S9 S10 | same | built on the search query model | S2 | Done |
 | C10 | Properties (typed metadata) and table/board views | Obsidian Properties and Bases S2; Notion databases S1 | table view D/T; M card list | schema stability, see DATA_MODEL `properties` | S4 | Backlog |
 | C11 | Relations and rollups | Notion S1 | D/T only | depends on C10 | S8 | Backlog |
 | C12 | Canvas / whiteboard of notes | Obsidian Canvas S2; Logseq whiteboards S9 | D/T pan-zoom; M view-only first | pointer-event based, touch tested | S4 | Backlog |
 | C13 | Tag icons and colours | Bear TagCons S14 | tag editor | never colour-only | S2 | Done |
-| C14 | Course dashboard: notes per course, next exam, due cards | own (study focus; informed by RemNote exam scheduler S11) | home screen | depends on G08/G09 | S3 | Backlog |
+| C14 | Course dashboard: notes per course, next exam, due cards | own (study focus; informed by RemNote exam scheduler S11) | home screen | depends on G08/G09 | S3 | Done |
 
 ## D. Search
 
@@ -134,17 +134,17 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | G03 | Tasks with due date and recurrence | Evernote S4; Logseq task states S9; Joplin to-dos S8 | task view across notes | reminders need G04 | S2 | Done |
 | G04 | Reminders (time-based) | Keep S7; Evernote S4 | Web Push + Notifications API; iOS only for installed PWA on 16.4+ S17 | scheduling needs server for closed-app delivery | S6 | Planned |
 | G05 | Location reminders | Keep S7 | **Blocked-web**: browsers have no geofencing | alternative: native wrapper (S8) or time-based reminder with place in the text | S8 | Blocked-web |
-| G06 | Calendar view of notes, tasks and exams | Evernote S4; Notion S1 | month/agenda; M agenda | none | S3 | Backlog |
+| G06 | Calendar view of notes, tasks and exams | Evernote S4; Notion S1 | month/agenda; M agenda | none | S3 | Done |
 | G07 | Flashcards written inside notes | RemNote S11; Logseq `#card` S9; Notability S12 | `Q:: A` lines; review screen (the `==` shorthand was not built: it clashes with highlight) | none | S2 | Done |
 | G08 | Cloze deletions | Anki S16; RemNote S11 | select text → cloze | `{{c1::text}}` compatible with Anki export | S2 | Done |
 | G09 | Spaced repetition scheduler (FSRS default, SM-2 option) | Anki S16; RemNote S11 | review queue | scheduler is pure function, unit-tested | S2 | Done |
-| G10 | Exam scheduler: set date, get daily study plan | RemNote S11 | course page | uses G09 data | S3 | Backlog |
+| G10 | Exam scheduler: set date, get daily study plan | RemNote S11 | course page | uses G09 data | S3 | Done |
 | G11 | Image occlusion cards | Anki S16; RemNote S11 | mask rectangles on image | needs E01 | S3 | Backlog |
-| G12 | Review statistics and streaks | Anki add-ons S16 | stats page | local only | S3 | Backlog |
+| G12 | Review statistics and streaks | Anki add-ons S16 | stats page | local only | S3 | Done |
 | G13 | Lecture mode (audio + notes + slides side by side) | Notability S12; OneNote S5 | D/T split; M tabs | depends on E03, E04, E12 | S3 | Backlog |
 | G14 | Citation and reference manager link | Logseq Zotero S9 | import `.bib` / DOI lookup | DOI lookup contacts a third party: opt-in | S6 | Backlog |
 | G15 | Kanban board of tasks | Roam component S10 | D/T; M list | depends on C10 | S4 | Backlog |
-| G16 | Study session timer | own | header | none | S3 | Backlog |
+| G16 | Study session timer | own | header | none | S3 | Done |
 
 ## H. Sharing and collaboration
 
@@ -170,7 +170,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | I05 | Import Evernote ENEX, Notion, Obsidian vaults | Joplin ENEX S8; Notion Evernote import S1 | file picker | ENEX parser in a worker | S6 | Planned |
 | I06 | Open file formats, optional local folder storage | Obsidian S2; Logseq S9 | File System Access API on Chromium only | Safari lacks it S17; alternative: ZIP export/import | S6 | Planned |
 | I07 | Scheduled encrypted email backup | Standard Notes S13 | server feature | needs S4 server + mail | S6 | Backlog |
-| I08 | Anki deck export (cloze-compatible) | Anki S16 | download `.txt` first, `.apkg` later | `.apkg` is SQLite + media zip, heavy | S3 | Backlog |
+| I08 | Anki deck export (cloze-compatible) | Anki S16 | download `.txt` first, `.apkg` later | `.apkg` is SQLite + media zip, heavy | S3 | Done |
 
 ## J. Capture surfaces and integrations
 
