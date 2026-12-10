@@ -297,3 +297,5 @@ Known limitations and differences from the plan:
 - **Stroke limits**: 3000 strokes and 6000 points per stroke per picture; the app says when the limit is reached.
 - **Scanned PDF has no text layer** unless "Make searchable" is ticked; that text is kept for search in this app only, and the downloaded PDF is the plain scan. Pages are A4 width with the height of the photo, JPEG at quality 85, longest side at most 2048 px.
 - **Automatic corner detection** looks for a bright sheet on a darker surface (largest bright region, extreme points); it is a starting point, not a replacement for adjusting the corners.
+
+_Commit note: the Stage 3.4 code was pushed by mistake as commit `c424e71`, whose message reads "--help". That commit is the Stage 3.4 work; this follow-up commit carries the correct description._
