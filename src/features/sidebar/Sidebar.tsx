@@ -10,6 +10,8 @@ import type { SavedQuery } from '../../domain/queries';
 import { Icon, type IconName } from '../../ui/Icon';
 import { MenuButton } from '../../ui/Menu';
 import { runSaved } from '../../state/queryRun';
+import { tasksOf } from '../../state/taskCache';
+import { openToday } from '../../state/actions';
 import { deleteQuery, deleteNotebook, newNote, openDialog, setDrawer, setTheme, toggleNotebookCollapsed } from '../../state/actions';
 
 function NavLink({ view, icon, label, count, current, dot }: { view: View; icon?: IconName; label: string; count?: number; current: View; dot?: string }) {
@@ -117,6 +119,7 @@ export function Sidebar() {
   const savedCounts = useMemo(() => Object.fromEntries(saved.filter((q) => q.kind === 'smart').map((q) => [q.id, runSaved(q.query, all, Object.values(notebooks)).length])), [saved, all, notebooks]);
   const smartList = saved.filter((q) => q.kind === 'smart');
   const searchList = saved.filter((q) => q.kind === 'search');
+  const openTasks = useMemo(() => all.reduce((c, n) => (n.state === 'active' ? c + tasksOf(n).filter((t) => !t.checked).length : c), 0), [all]);
   const cur = route.view;
   const nextTheme = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light';
 
@@ -142,6 +145,8 @@ export function Sidebar() {
             <NavLink view={{ kind: 'all' }} icon="notes" label="All notes" count={counts.all} current={cur.kind === 'library' ? { kind: 'all' } : cur} />
             <NavLink view={{ kind: 'inbox' }} icon="inbox" label="Inbox" count={counts.inbox} current={cur} />
             <NavLink view={{ kind: 'favorites' }} icon="star" label="Favourites" count={counts.favorites} current={cur} />
+            <NavLink view={{ kind: 'tasks' }} icon="checklist" label="Tasks" count={openTasks} current={cur} />
+            <button type="button" className="nav-link nav-today" onClick={() => { openToday(); setDrawer(false); }}><Icon name="calendar" size={18} /><span className="nav-label">Today</span></button>
           </div>
 
           <div className="nav-heading">

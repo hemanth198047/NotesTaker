@@ -4,6 +4,7 @@ import { openMarginalia } from './db';
 import type { Note, Notebook } from '../domain/types';
 import { migrateNote } from '../domain/migrate';
 import { validateNote } from '../domain/notes';
+import type { Version } from '../domain/versions';
 
 /** The only module that talks to IndexedDB. Everything else goes through this. */
 export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
@@ -51,6 +52,32 @@ export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
     },
     async setMeta(key: string, value: unknown) {
       await db.put('meta', { key, value });
+    },
+    async putVersion(v: Version) {
+      await db.put('versions', v);
+    },
+    /** Newest first. */
+    async versionsFor(noteId: string): Promise<Version[]> {
+      return (await db.getAllFromIndex('versions', 'noteId', noteId)).sort((a, b) => b.savedAt - a.savedAt);
+    },
+    async latestVersionAt(noteId: string): Promise<number | null> {
+      const all = await db.getAllFromIndex('versions', 'noteId', noteId);
+      return all.length ? Math.max(...all.map((v) => v.savedAt)) : null;
+    },
+    /** Light summary of every version, used for pruning and the storage figure. */
+    async versionSummary(): Promise<{ id: string; noteId: string; savedAt: number; bytes: number }[]> {
+      return (await db.getAll('versions')).map((v) => ({ id: v.id, noteId: v.noteId, savedAt: v.savedAt, bytes: JSON.stringify(v.doc).length + v.text.length + v.title.length }));
+    },
+    async deleteVersions(ids: string[]) {
+      const tx = db.transaction('versions', 'readwrite');
+      await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done]);
+    },
+    async deleteVersionsForNotes(noteIds: string[]) {
+      const tx = db.transaction('versions', 'readwrite');
+      for (const nid of noteIds) {
+        for (const k of await tx.store.index('noteId').getAllKeys(nid)) await tx.store.delete(k);
+      }
+      await tx.done;
     },
     close: () => db.close(),
   };

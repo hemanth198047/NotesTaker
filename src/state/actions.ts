@@ -13,6 +13,11 @@ import { canMoveNotebook, depthOf, MAX_NOTEBOOK_DEPTH } from '../domain/notebook
 import { isSwatchId, cleanTagStyles, type TagStyle } from '../domain/colors';
 import { routeHref, type View, parseRoute } from '../app/route';
 import { LinkIndex, linkMention } from '../domain/links';
+import { sanitizeDoc } from '../domain/sanitize';
+import { dateKey, longDate } from '../domain/dates';
+import { extractTasks, completeTask, setTaskDue, setTaskChecked } from '../domain/tasks';
+import { shouldSnapshot, versionId, versionsToPrune, type Version } from '../domain/versions';
+import { setLinkResolver } from '../domain/markdown';
 import { syncInlineTags } from '../domain/inlineTags';
 import { cleanSavedQueries, cleanQuery, type SavedQuery, type SmartQuery } from '../domain/queries';
 
@@ -87,7 +92,8 @@ export function markDirty() {
 
 export async function init() {
   try {
-    repo = await openRepo();
+    repo = watched(await openRepo());
+    startSync();
     const [notes, notebooks, prefs, dev] = await Promise.all([
       repo.allNotes(),
       repo.allNotebooks(),
@@ -98,8 +104,9 @@ export async function init() {
     else { deviceId = newId(); await repo.setMeta('deviceId', deviceId); }
 
     const expired = notes.filter((n) => isExpiredTrash(n, prefs.retentionDays));
-    if (expired.length) await repo.deleteNotes(expired.map((n) => n.id));
+    if (expired.length) { await repo.deleteNotes(expired.map((n) => n.id)); await repo.deleteVersionsForNotes(expired.map((n) => n.id)); }
     const live = notes.filter((n) => !expired.includes(n));
+    prefs.versionRetentionDays = typeof prefs.versionRetentionDays === 'number' ? prefs.versionRetentionDays : 30;
 
     index.rebuild(live);
     links.rebuild(live);
@@ -112,6 +119,11 @@ export async function init() {
       prefs: { ...store.get().prefs, ...prefs, tagStyles: cleanTagStyles(prefs.tagStyles), reading: cleanReading(prefs.reading), collapsedNotebooks: Array.isArray(prefs.collapsedNotebooks) ? prefs.collapsedNotebooks : [] },
     });
     applyTheme(prefs.theme);
+    setLinkResolver({
+      titleOf: (id) => store.get().notes[id]?.title.trim() || null,
+      idOf: (title) => Object.values(store.get().notes).find((n) => n.state !== 'trashed' && n.title.trim().toLowerCase() === title.toLowerCase())?.id ?? null,
+    });
+    void pruneAllVersions();
     void checkStorage();
   } catch (e) {
     store.set({ ready: true, loadError: e instanceof Error ? e.message : 'Storage is unavailable.' });
@@ -277,6 +289,7 @@ export function editNote(id: string, patch: { title?: string; doc?: PMNode }) {
     store.set({ save: 'error', saveError: e instanceof Error ? e.message : 'Invalid note' });
     return;
   }
+  void snapshotBefore(n);
   commit(touch(n, next));
 }
 
@@ -324,6 +337,7 @@ export async function deleteForever(ids: string[]) {
   try {
     for (const id of ids) pending.delete(id);
     await repo.deleteNotes(ids);
+    await repo.deleteVersionsForNotes(ids);
     ids.forEach((id) => { index.remove(id); links.remove(id); });
     store.set((s) => {
       const notes = { ...s.notes };
@@ -519,6 +533,162 @@ export async function restoreBackupFile(file: File) {
   }
 }
 
+/* ------------------------------------------------------- version history */
+
+const lastTaken = new Map<string, number | null>();
+
+/** Keeps the content a note had before the current burst of editing, at most once per five minutes. */
+async function snapshotBefore(n: Note, force = false) {
+  if (!repo || n.state === 'trashed' || !n.text.trim()) return; // a title alone is not worth keeping
+  const now = Date.now();
+  let last = lastTaken.get(n.id);
+  if (last === undefined) { lastTaken.set(n.id, now); last = await repo.latestVersionAt(n.id).catch(() => null); }
+  if (!force && !shouldSnapshot(last, now)) { lastTaken.set(n.id, last); return; }
+  lastTaken.set(n.id, now);
+  try {
+    await repo.putVersion({ id: versionId(n.id, now), noteId: n.id, savedAt: now, title: n.title, text: n.text, doc: n.doc });
+    await pruneNote(n.id);
+  } catch { /* history is a convenience: never block editing */ }
+}
+
+async function pruneNote(noteId: string) {
+  if (!repo) return;
+  const days = store.get().prefs.versionRetentionDays;
+  const list = await repo.versionsFor(noteId);
+  const gone = versionsToPrune(list, Date.now(), days);
+  if (gone.length) await repo.deleteVersions(gone);
+}
+
+export async function pruneAllVersions() {
+  if (!repo) return;
+  try {
+    const gone = versionsToPrune(await repo.versionSummary(), Date.now(), store.get().prefs.versionRetentionDays);
+    if (gone.length) await repo.deleteVersions(gone);
+  } catch { /* try again next start */ }
+}
+
+export const loadVersions = async (noteId: string): Promise<Version[]> => (repo ? repo.versionsFor(noteId) : []);
+export async function versionStats(): Promise<{ count: number; bytes: number }> {
+  if (!repo) return { count: 0, bytes: 0 };
+  const s = await repo.versionSummary();
+  return { count: s.length, bytes: s.reduce((a, v) => a + v.bytes, 0) };
+}
+export function setVersionRetention(days: number) { void savePrefs({ versionRetentionDays: days }).then(() => pruneAllVersions()); }
+
+export async function restoreVersion(noteId: string, v: Version) {
+  const n = store.get().notes[noteId];
+  if (!n || n.state === 'trashed') return;
+  await snapshotBefore(n, true); // so the restore itself can be undone
+  editNote(noteId, { title: v.title, doc: sanitizeDoc(v.doc as PMNode) });
+  store.set((s) => ({ editorEpoch: s.editorEpoch + 1 }));
+  toast('Version restored. The text from just before is kept in history.', 'success');
+}
+
+/* --------------------------------------------------------- daily notes, tasks */
+
+export function openDay(key: string = dateKey()) {
+  const found = Object.values(store.get().notes).find((n) => n.state !== 'trashed' && n.properties.daily === key);
+  const view = store.get().route.view;
+  const v = view.kind === 'search' || view.kind === 'trash' || view.kind === 'archive' || view.kind === 'library' ? ({ kind: 'all' } as View) : view;
+  if (found) { goView(v, found.id); return found; }
+  const n = createNote({ title: longDate(key), deviceId, notebookId: null, properties: { daily: key } });
+  commit(n);
+  goView(v, n.id);
+  return n;
+}
+export const openToday = () => openDay(dateKey());
+
+const isOpenInEditor = (id: string) => store.get().route.noteId === id || store.get().splitId === id;
+function applyTaskDoc(noteId: string, doc: PMNode) {
+  editNote(noteId, { doc });
+  if (isOpenInEditor(noteId)) store.set((s) => ({ editorEpoch: s.editorEpoch + 1 }));
+}
+
+export function completeTaskIn(noteId: string, index: number) {
+  const n = store.get().notes[noteId];
+  const task = n && extractTasks(n.doc).find((t) => t.index === index);
+  if (!n || !task) return;
+  const r = completeTask(n.doc, task, dateKey());
+  if (!r) return;
+  applyTaskDoc(noteId, r.doc);
+  if (r.next) toast(`Done. Next one is due ${r.next}.`, 'success');
+}
+export function reopenTaskIn(noteId: string, index: number) {
+  const n = store.get().notes[noteId];
+  const doc = n && setTaskChecked(n.doc, index, false);
+  if (doc) applyTaskDoc(noteId, doc);
+}
+export function setTaskDueIn(noteId: string, index: number, due: string | null) {
+  const n = store.get().notes[noteId];
+  const doc = n && setTaskDue(n.doc, index, due);
+  if (doc) applyTaskDoc(noteId, doc);
+}
+
+/* ------------------------------------------------- side by side, windows */
+
+export function openBeside(id: string) {
+  const s = store.get();
+  if (!s.notes[id] || s.route.noteId === id) return;
+  store.set({ splitId: id });
+}
+export function closeSplit() { store.set({ splitId: null }); }
+export function openInNewWindow(id: string) {
+  const url = `${location.origin}${location.pathname}#/all/n/${encodeURIComponent(id)}`;
+  if (!window.open(url, '_blank', 'popup,width=960,height=820,noopener')) toast('Your browser blocked the new window. Allow pop-ups for this site and try again.', 'error');
+}
+
+let channel: BroadcastChannel | null = null;
+let notifyTimer: ReturnType<typeof setTimeout> | null = null;
+let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+const SYNC_WRITES = /^(put|delete|set)(?!.*Version)/;
+
+/** Tells other windows of this app that storage changed, so they can reload. */
+function notifyOthers() {
+  if (!channel || notifyTimer) return;
+  notifyTimer = setTimeout(() => { notifyTimer = null; try { channel?.postMessage('changed'); } catch { /* closed */ } }, 80);
+}
+
+function watched(r: Repo): Repo {
+  return new Proxy(r, {
+    get(t, k, recv) {
+      const f = Reflect.get(t, k, recv);
+      if (typeof f !== 'function' || typeof k !== 'string' || !SYNC_WRITES.test(k)) return f;
+      return async (...a: unknown[]) => { const out = await (f as (...x: unknown[]) => unknown).apply(t, a); notifyOthers(); return out; };
+    },
+  });
+}
+
+function startSync() {
+  if (channel || typeof BroadcastChannel === 'undefined') return;
+  channel = new BroadcastChannel('marginalia-sync');
+  channel.onmessage = () => { if (reloadTimer) clearTimeout(reloadTimer); reloadTimer = setTimeout(() => void reloadFromStorage(), 150); };
+}
+
+/** Pulls in changes another window saved. Notes with unsaved local edits here are left alone (the later save wins). */
+export async function reloadFromStorage() {
+  if (!repo) return;
+  try {
+    const [dbNotes, dbBooks, prefs, queries] = await Promise.all([repo.allNotes(), repo.allNotebooks(), repo.getSetting<Prefs>('prefs', store.get().prefs), repo.getSetting<unknown>('savedQueries', [])]);
+    const cur = store.get().notes;
+    const next = { ...cur };
+    let reopen = false;
+    const dirty = store.get().save === 'dirty' || store.get().save === 'saving';
+    const ids = new Set(dbNotes.map((n) => n.id));
+    for (const n of dbNotes) {
+      if (pending.has(n.id)) continue;
+      const c = cur[n.id];
+      if (c && (c.rev > n.rev || (c.rev === n.rev && c.updatedAt >= n.updatedAt))) continue;
+      if (c && dirty && isOpenInEditor(n.id)) continue;
+      next[n.id] = n; index.upsert(n); links.set(n);
+      if (c && isOpenInEditor(n.id)) reopen = true;
+    }
+    for (const id of Object.keys(cur)) if (!ids.has(id) && !pending.has(id)) { delete next[id]; index.remove(id); links.remove(id); }
+    const p = { ...store.get().prefs, ...prefs, tagStyles: cleanTagStyles(prefs.tagStyles), reading: cleanReading(prefs.reading), collapsedNotebooks: Array.isArray(prefs.collapsedNotebooks) ? prefs.collapsedNotebooks : [] };
+    store.set((s) => ({ notes: next, notebooks: Object.fromEntries(dbBooks.map((b) => [b.id, b])), prefs: p, savedQueries: cleanSavedQueries(queries), editorEpoch: reopen ? s.editorEpoch + 1 : s.editorEpoch }));
+    if (p.theme !== prefs.theme) applyTheme(p.theme);
+  } catch { /* the next change will try again */ }
+}
+
 /* ----------------------------------------------- smart folders, saved searches */
 
 async function persistQueries(list: SavedQuery[]) {
@@ -569,6 +739,7 @@ export function handleRouteChange() {
   const r = parseRoute(location.hash);
   if (r.create) { history.replaceState(null, '', '#/all'); store.set({ route: { ...r, create: false } }); newNote(); return; }
   const prev = store.get().route;
+  if (store.get().splitId && (!r.noteId || r.noteId === store.get().splitId)) store.set({ splitId: null });
   const patch: Partial<ReturnType<typeof store.get>> = { route: r, drawerOpen: false };
   if (r.view.kind !== 'search' && !r.noteId) patch.lastBrowseHash = location.hash || '#/all';
   else if (r.view.kind !== 'search' && prev.view.kind === 'search') patch.lastBrowseHash = location.hash;

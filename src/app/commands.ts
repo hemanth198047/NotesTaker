@@ -1,6 +1,6 @@
 import { store, type AppState } from '../state/store';
 import {
-  archiveNote, duplicate, exportBackup, editorCommand, exportNoteMarkdown, goView, newNote, openDialog, setTheme, toggleFavorite, toggleFocus, togglePin, trashNote,
+  archiveNote, duplicate, openToday, closeSplit, openInNewWindow, exportBackup, editorCommand, exportNoteMarkdown, goView, newNote, openDialog, setTheme, toggleFavorite, toggleFocus, togglePin, trashNote,
 } from '../state/actions';
 import type { IconName } from '../ui/Icon';
 
@@ -19,12 +19,17 @@ export function getCommands(s: AppState = store.get()): Command[] {
   const live = note && note.state !== 'trashed';
   const cmds: Command[] = [
     { id: 'note.new', title: 'New note', icon: 'plus', shortcut: 'N', keywords: 'create add blank', run: () => newNote() },
+    { id: 'daily.today', title: "Open today's note", icon: 'calendar', keywords: 'daily journal diary', run: () => openToday() },
+    { id: 'go.tasks', title: 'Go to Tasks', icon: 'checklist', keywords: 'todo due overdue', run: () => goView({ kind: 'tasks' }) },
     { id: 'note.template', title: 'New note from template…', icon: 'notes', keywords: 'lecture cornell reading exam problem', run: () => openDialog({ kind: 'templates' }) },
   ];
   if (live) {
     cmds.push(
       { id: 'note.pin', title: note.pinned ? 'Unpin this note' : 'Pin this note', icon: 'pin', run: () => togglePin(note.id) },
       { id: 'note.fav', title: note.favorite ? 'Remove from favourites' : 'Add to favourites', icon: 'star', keywords: 'star favorite', run: () => toggleFavorite(note.id) },
+      { id: 'note.history', title: 'Version history…', icon: 'restore', keywords: 'restore earlier previous undo changes', run: () => openDialog({ kind: 'history', id: note.id }) },
+      { id: 'note.window', title: 'Open this note in a new window', icon: 'upload', run: () => openInNewWindow(note.id) },
+      ...(s.splitId ? [{ id: 'split.close', title: 'Exit side by side view', icon: 'x' as const, run: closeSplit }] : [{ id: 'split.open', title: 'Open another note beside this one…', icon: 'blocks' as const, keywords: 'split compare', run: () => openDialog({ kind: 'pickBeside' as const }) }]),
       { id: 'note.dup', title: 'Duplicate this note', icon: 'copy', run: () => duplicate(note.id) },
       { id: 'note.md', title: 'Download this note as Markdown', icon: 'download', keywords: 'export md', run: () => exportNoteMarkdown(note.id) },
       { id: 'note.find', title: 'Find in this note', icon: 'search', shortcut: 'Ctrl+F', keywords: 'search within', run: () => editorCommand('find') },

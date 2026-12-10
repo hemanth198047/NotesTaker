@@ -4,10 +4,28 @@ import { TaskList, TaskItem } from '@tiptap/extension-list';
 import { Placeholder } from '@tiptap/extensions';
 import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table';
 import { Details, DetailsSummary, DetailsContent } from '@tiptap/extension-details';
+import { Extension, InputRule } from '@tiptap/core';
 import { isSafeUrl } from '../domain/sanitize';
 import { MathInline, MathBlock } from './math';
 import { Find } from './find';
 import { WikiLink } from './wikiLink';
+
+/** "- [ ] " is the Markdown way to start a checklist, so honour it even though "- " has already made a bullet. */
+const DashChecklist = Extension.create({
+  name: 'dashChecklist',
+  addInputRules() {
+    return [new InputRule({
+      find: /^\[( |x)?\]\s$/,
+      handler: ({ state, range, chain }) => {
+        const $f = state.doc.resolve(range.from);
+        if ($f.node(-1)?.type.name !== 'listItem' || $f.node(-2)?.type.name !== 'bulletList') return null;
+        const checked = state.doc.textBetween(range.from, range.to).includes('x');
+        chain().deleteRange(range).liftListItem('listItem').toggleTaskList().updateAttributes('taskItem', { checked }).run();
+        return undefined;
+      },
+    })];
+  },
+});
 
 export function buildExtensions() {
   return [
@@ -24,6 +42,7 @@ export function buildExtensions() {
     DetailsSummary, DetailsContent,
     MathInline, MathBlock, WikiLink,
     Find,
+    DashChecklist,
     Placeholder.configure({ placeholder: 'Start writing. Type “/” for blocks, “- [ ] ” for a checklist or “## ” for a heading.' }),
   ];
 }

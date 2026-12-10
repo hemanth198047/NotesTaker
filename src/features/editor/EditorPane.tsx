@@ -8,8 +8,9 @@ import { FindBar } from './FindBar';
 import { SuggestMenu } from './Suggest';
 import { LinksPanel } from './LinksPanel';
 import { OutlineList, OutlinePanel, useOutline } from './Outline';
-import { useIsPhone } from '../../ui/useMedia';
-import { toggleFocus, toggleOutline } from '../../state/actions';
+import { useIsPhone, useMedia } from '../../ui/useMedia';
+import { isDateKey, addDays } from '../../domain/dates';
+import { toggleFocus, toggleOutline, closeSplit, openInNewWindow, openDay } from '../../state/actions';
 import type { Note } from '../../domain/types';
 import { useStore } from '../../state/store';
 import {
@@ -193,7 +194,7 @@ function TagBar({ note }: { note: Note }) {
 
 /* ------------------------------------------------------------------ the pane */
 
-export function EditorPane({ note }: { note: Note }) {
+export function EditorPane({ note, secondary = false }: { note: Note; secondary?: boolean }) {
   const retention = useStore((s) => s.prefs.retentionDays);
   const nbHue = useStore((s) => (note.notebookId ? s.notebooks[note.notebookId]?.hue : undefined));
   const trashed = note.state === 'trashed';
@@ -202,6 +203,9 @@ export function EditorPane({ note }: { note: Note }) {
   const [mathEdit, setMathEdit] = useState<MathEditDetail | null>(null);
   const outlineOpen = useStore((s) => s.outlineOpen);
   const phone = useIsPhone();
+  const wide = useMedia('(min-width: 1100px)');
+  const splitting = useStore((s) => s.splitId !== null);
+  const isDaily = isDateKey(note.properties.daily);
   const rootRef = useRef<HTMLElement>(null);
   const [title, setTitle] = useState(note.title);
   const [stats, setStats] = useState(() => wordCount(note.text));
@@ -240,9 +244,9 @@ export function EditorPane({ note }: { note: Note }) {
       else if (name === 'outline') toggleOutline();
       else if (name === 'insert') editor.chain().focus().insertContent('/').run();
     };
-    window.addEventListener('marginalia:editor', onCmd);
+    if (!secondary) window.addEventListener('marginalia:editor', onCmd);
     return () => { dom.removeEventListener(MATH_EDIT_EVENT, onMath); window.removeEventListener('marginalia:editor', onCmd); };
-  }, [editor]);
+  }, [editor, secondary]);
 
   const flush = useCallback(() => {
     if (docTimer.current) { clearTimeout(docTimer.current); docTimer.current = null; }
@@ -283,6 +287,9 @@ export function EditorPane({ note }: { note: Note }) {
     { label: 'Focus mode', icon: 'focus' as const, hint: 'F', onSelect: () => toggleFocus(true) },
     { separator: true, label: '' },
     { label: 'Colour…', icon: 'highlight' as const, onSelect: () => openDialog({ kind: 'noteColor', ids: [note.id] }), disabled: trashed },
+    { label: 'Version history…', icon: 'restore' as const, onSelect: () => { flush(); openDialog({ kind: 'history', id: note.id }); } },
+    ...(wide && !secondary && !splitting && !trashed ? [{ label: 'Open another note beside this one', icon: 'blocks' as const, onSelect: () => { flush(); openDialog({ kind: 'pickBeside' }); } }] : []),
+    { label: 'Open in a new window', icon: 'upload' as const, onSelect: () => { flush(); openInNewWindow(note.id); } },
     { label: 'Download as Markdown', icon: 'download' as const, onSelect: () => { flush(); exportNoteMarkdown(note.id); } },
     { separator: true, label: '' },
     note.state === 'archived'
@@ -292,10 +299,18 @@ export function EditorPane({ note }: { note: Note }) {
   ];
 
   return (
-    <article ref={rootRef} className={`editor-pane${outlineOpen && !phone ? ' with-outline' : ''}`} aria-label="Note editor" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f' && !trashed) { e.preventDefault(); setFindOpen(true); } }} style={nbHue !== undefined ? ({ '--nb': `var(--hue-${nbHue % 8})` } as React.CSSProperties) : undefined}>
+    <article ref={rootRef} className={`editor-pane${secondary ? ' split-secondary' : ''}${outlineOpen && !phone ? ' with-outline' : ''}`} aria-label="Note editor" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f' && !trashed) { e.preventDefault(); setFindOpen(true); } }} style={nbHue !== undefined ? ({ '--nb': `var(--hue-${nbHue % 8})` } as React.CSSProperties) : undefined}>
       <header className="ed-head">
-        <button type="button" className="icon-btn back-btn" aria-label="Back to notes" onClick={() => { flush(); closeNote(); }}><Icon name="back" /></button>
+        {secondary
+          ? <button type="button" className="icon-btn" aria-label="Close this pane" title="Close this pane" onClick={() => { flush(); closeSplit(); }}><Icon name="x" /></button>
+          : <button type="button" className="icon-btn back-btn" aria-label={splitting ? 'Exit side by side view' : 'Back to notes'} title={splitting ? 'Exit side by side view' : undefined} onClick={() => { flush(); if (splitting) closeSplit(); else closeNote(); }}><Icon name="back" /></button>}
         <SaveState />
+        {isDaily && (
+          <span className="day-nav">
+            <button type="button" className="icon-btn small" aria-label="Previous day" onClick={() => { flush(); openDay(addDays(note.properties.daily as string, -1)); }}><Icon name="back" size={16} /></button>
+            <button type="button" className="icon-btn small" aria-label="Next day" onClick={() => { flush(); openDay(addDays(note.properties.daily as string, 1)); }}><Icon name="chevR" size={16} /></button>
+          </span>
+        )}
         <span className="spacer" />
         <button type="button" className={`icon-btn${note.favorite ? ' on' : ''}`} aria-label={note.favorite ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={note.favorite} disabled={trashed} onClick={() => toggleFavorite(note.id)}><Icon name="star" /></button>
         <button type="button" className={`icon-btn${note.pinned ? ' on' : ''}`} aria-label={note.pinned ? 'Unpin note' : 'Pin note'} aria-pressed={note.pinned} disabled={trashed} onClick={() => togglePin(note.id)}><Icon name="pin" /></button>

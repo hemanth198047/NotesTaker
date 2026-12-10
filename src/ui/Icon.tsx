@@ -61,6 +61,7 @@ const P = {
   colDel: 'M6 4h6v16H6zM15 12h5',
   tableDel: 'M4 5h16v14H4zM4 10h16M10 5v14M13 13l5 5M18 13l-5 5',
   smart: 'M4 5h16l-6 8v6l-4-2v-4z',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01',
   bookmark: 'M7 4h10v16l-5-4-5 4z',
 } as const;
 

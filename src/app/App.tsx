@@ -7,6 +7,8 @@ import { Sidebar } from '../features/sidebar/Sidebar';
 import { NoteList, listIds } from '../features/list/NoteList';
 import { EditorPane } from '../features/editor/EditorPane';
 import { Palette } from '../features/palette/Palette';
+import { HistoryDialog } from '../features/editor/HistoryDialog';
+import { PickBesideDialog } from '../features/editor/PickBesideDialog';
 import { SavedQueryDialog } from '../features/sidebar/SavedQueryDialog';
 import { BulkMoveDialog, BulkTagDialog, ConfirmDialog, NoteColorDialog, NotebookDialog, TagStyleDialog, SettingsDialog, ShortcutsDialog, TemplatesDialog } from '../features/settings/Dialogs';
 import { Welcome } from '../features/onboarding/Welcome';
@@ -16,6 +18,7 @@ import { applyUpdate } from './pwa';
 import { BRAND } from '../brand';
 import { routeHref } from './route';
 import { readingVars } from './reading';
+import { useMedia } from '../ui/useMedia';
 
 function typing(t: EventTarget | null) {
   const el = t as HTMLElement | null;
@@ -94,6 +97,8 @@ function DialogHost() {
     case 'tagStyle': return <TagStyleDialog path={d.path} />;
     case 'bulkTag': return <BulkTagDialog ids={d.ids} />;
     case 'bulkMove': return <BulkMoveDialog ids={d.ids} />;
+    case 'history': return <HistoryDialog id={d.id} />;
+    case 'pickBeside': return <PickBesideDialog />;
     case 'savedQuery': return <SavedQueryDialog id={d.id} qkind={d.qkind} seed={d.seed} />;
     case 'confirm': return <ConfirmDialog {...d} />;
   }
@@ -105,8 +110,15 @@ function MainPane() {
   const ready = useStore((s) => s.ready);
   const empty = useStore((s) => Object.keys(s.notes).length === 0);
   const welcomeDone = useStore((s) => s.prefs.welcomeDone);
+  const split = useStore((s) => (s.splitId && s.notes[s.splitId]?.state !== 'trashed' ? s.notes[s.splitId] : undefined));
+  const epoch = useStore((s) => s.editorEpoch);
+  const wide = useMedia('(min-width: 1100px)');
   if (!ready) return <div className="main-empty" aria-busy="true"><div className="sk sk-title" style={{ width: '40%' }} /></div>;
-  if (note) return <EditorPane key={note.id} note={note} />;
+  if (note) {
+    const second = split && wide && split.id !== note.id ? split : undefined;
+    if (second) return <div className="split"><EditorPane key={`${note.id}:${epoch}`} note={note} /><EditorPane key={`s-${second.id}:${epoch}`} note={second} secondary /></div>;
+    return <EditorPane key={`${note.id}:${epoch}`} note={note} />;
+  }
   if (noteId) {
     return (
       <div className="main-empty">
@@ -132,6 +144,8 @@ export function App() {
   const route = useStore((s) => s.route);
   const loadError = useStore((s) => s.loadError);
   const focus = useStore((s) => s.focusMode);
+  const wideApp = useMedia('(min-width: 1100px)');
+  const splitOn = useStore((s) => s.splitId !== null && !!s.notes[s.splitId] && s.route.noteId !== null);
   const reading = useStore((s) => s.prefs.reading);
   const readingStyle = readingVars(reading);
   const welcome = useStore((s) => s.ready && Object.keys(s.notes).length === 0 && !s.prefs.welcomeDone);
@@ -159,7 +173,7 @@ export function App() {
   }
 
   return (
-    <div className="app" data-note-open={route.noteId ? 'true' : 'false'} data-view={route.view.kind} data-welcome={welcome ? 'true' : 'false'} data-focus={focus ? 'true' : 'false'} style={readingStyle}>
+    <div className="app" data-note-open={route.noteId ? 'true' : 'false'} data-view={route.view.kind} data-welcome={welcome ? 'true' : 'false'} data-focus={focus ? 'true' : 'false'} data-split={splitOn && wideApp ? 'true' : 'false'} style={readingStyle}>
       <a className="skip" href="#main">Skip to the note</a>
       <Banners />
       <div className="shell">

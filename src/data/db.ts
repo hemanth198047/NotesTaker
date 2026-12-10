@@ -1,14 +1,16 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { Note, Notebook } from '../domain/types';
+import type { Version } from '../domain/versions';
 
 export interface MarginaliaDB extends DBSchema {
   notes: { key: string; value: Note; indexes: { state: string; notebookId: string; updatedAt: number } };
   notebooks: { key: string; value: Notebook };
   settings: { key: string; value: { key: string; value: unknown } };
   meta: { key: string; value: { key: string; value: unknown } };
+  versions: { key: string; value: Version; indexes: { noteId: string; savedAt: number } };
 }
 
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export function openMarginalia(name = 'marginalia'): Promise<IDBPDatabase<MarginaliaDB>> {
   return openDB<MarginaliaDB>(name, DB_VERSION, {
@@ -21,6 +23,11 @@ export function openMarginalia(name = 'marginalia'): Promise<IDBPDatabase<Margin
         db.createObjectStore('notebooks', { keyPath: 'id' });
         db.createObjectStore('settings', { keyPath: 'key' });
         db.createObjectStore('meta', { keyPath: 'key' });
+      }
+      if (oldVersion < 2) {
+        const versions = db.createObjectStore('versions', { keyPath: 'id' });
+        versions.createIndex('noteId', 'noteId');
+        versions.createIndex('savedAt', 'savedAt');
       }
       // Future versions: add stores in `if (oldVersion < 2) { ... }` blocks, never edit the blocks above.
     },

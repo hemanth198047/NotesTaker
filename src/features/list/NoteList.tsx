@@ -12,6 +12,7 @@ import { routeHref, viewTitle, type View } from '../../app/route';
 
 import type { Note } from '../../domain/types';
 import { Icon } from '../../ui/Icon';
+import { TasksPane } from './TasksPane';
 import { formatWhen, daysLeft } from '../../ui/format';
 
 export const listIds: { current: string[] } = { current: [] };
@@ -70,6 +71,11 @@ function RowSkeleton() {
 }
 
 export function NoteList() {
+  const kind = useStore((s) => s.route.view.kind);
+  return kind === 'tasks' ? <TasksPane /> : <NotesListInner />;
+}
+
+function NotesListInner() {
   const ready = useStore((s) => s.ready);
   const notes = useStore((s) => s.notes);
   const notebooks = useStore((s) => s.notebooks);

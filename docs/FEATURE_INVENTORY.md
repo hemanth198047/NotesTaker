@@ -34,7 +34,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | A09 | Quick capture (one-key new note, share target, quick note) | Apple Quick Note S6; Notion fast entry S1 | D: `N` and global palette; M: FAB + PWA shortcut; share target needs installed PWA (Android) | iOS Safari has no Web Share Target; alternative: paste/`/new?text=` URL | S1 (in-app) / S6 (share target) | In progress |
 | A10 | Multi-select and bulk actions | baseline | D: checkbox on hover/shift-click; M: long-press | confirm destructive bulk actions | S2 | Done |
 | A11 | List density and card view | Keep S7 (single/multi column); Apple Notes S6 (thumbnail cards) | list default; card grid on D/T | none | S2 | Done |
-| A12 | Two notes side by side | Notability Multi-Note S12; Obsidian panes S3 | D/T only; M shows one at a time | needs ≥ 900 px width | S2 | Planned |
+| A12 | Two notes side by side | Notability Multi-Note S12; Obsidian panes S3 | D/T only; M shows one at a time | needs ≥ 900 px width | S2 | Done |
 | A13 | Word count and reading time | Obsidian status bar S2; Roam word-count component S10 | footer line on D/T; compact line on M | computed locally | S1 | Done |
 
 ## B. Editor
@@ -116,8 +116,8 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 
 | ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
 |---|---|---|---|---|---|---|
-| F01 | Version history with restore | Joplin S8; Obsidian File recovery S2; Standard Notes S13; Keep S7 | list + diff on D/T; list on M | snapshots throttled (one per 5 min of edits) | S2 | Planned |
-| F02 | Long retention of history | Standard Notes Extended S13 | settings: keep 30 days / forever | storage use shown | S2 | Planned |
+| F01 | Version history with restore | Joplin S8; Obsidian File recovery S2; Standard Notes S13; Keep S7 | list + diff on D/T; list on M | snapshots throttled (one per 5 min of edits) | S2 | Done |
+| F02 | Long retention of history | Standard Notes Extended S13 | settings: keep 30 days / forever | storage use shown | S2 | Done |
 | F03 | Offline-first operation | Joplin S8; Craft S15; Standard Notes S13 | every read/write hits IndexedDB first | Safari may evict storage after ~7 days idle unless installed, so request `navigator.storage.persist()` and warn S17 | S1 | Done |
 | F04 | Offline and connection states in UI | baseline | banner + header icon | never block editing while offline | S1 | Done |
 | F05 | Cross-device sync | all; Joplin delta sync S8 | background when open | needs backend; iOS has no Background Sync API so sync runs while app is open and on resume S17 | S4 | Planned |
@@ -130,8 +130,8 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
 |---|---|---|---|---|---|---|
 | G01 | Templates (lecture, Cornell, reading, problem set) | Obsidian S2; Notion S1; RemNote S11; Craft S15 | picker on new note | built-ins in S1 | S1 | Done |
-| G02 | Daily notes / journal | Obsidian S2; Logseq S9; Roam S10 | "Today" entry point | date key in local time zone | S2 | Planned |
-| G03 | Tasks with due date and recurrence | Evernote S4; Logseq task states S9; Joplin to-dos S8 | task view across notes | reminders need G04 | S2 | Planned |
+| G02 | Daily notes / journal | Obsidian S2; Logseq S9; Roam S10 | "Today" entry point | date key in local time zone | S2 | Done |
+| G03 | Tasks with due date and recurrence | Evernote S4; Logseq task states S9; Joplin to-dos S8 | task view across notes | reminders need G04 | S2 | Done |
 | G04 | Reminders (time-based) | Keep S7; Evernote S4 | Web Push + Notifications API; iOS only for installed PWA on 16.4+ S17 | scheduling needs server for closed-app delivery | S6 | Planned |
 | G05 | Location reminders | Keep S7 | **Blocked-web**: browsers have no geofencing | alternative: native wrapper (S8) or time-based reminder with place in the text | S8 | Blocked-web |
 | G06 | Calendar view of notes, tasks and exams | Evernote S4; Notion S1 | month/agenda; M agenda | none | S3 | Backlog |
@@ -208,7 +208,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | L04 | Localisation | Joplin S8; Bear S14 | language setting | strings isolated from S1; translations in S8 | S8 | Backlog |
 | L05 | Installable PWA with offline shell | baseline; limits S17 | install button (Chromium); iOS: Add to Home Screen instructions | no install prompt on iOS S17 | S1 | In progress |
 | L06 | Stylus-first input | Craft Apple Pencil S15; Notability S12 | T primary | web gets pressure and tilt, not squeeze/hover | S3 | Planned |
-| L07 | Multi-window | Joplin 3.2 S8 | D: open note in new window via URL | BroadcastChannel keeps windows consistent | S2 | Planned |
+| L07 | Multi-window | Joplin 3.2 S8 | D: open note in new window via URL | BroadcastChannel keeps windows consistent | S2 | Done |
 | L08 | Onboarding with realistic sample content | own | first run | samples can be deleted in one action | S1 | Done |
 | L09 | Empty, loading, offline and error states for every screen | own | all | | S1 | In progress |
 

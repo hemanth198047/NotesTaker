@@ -25,13 +25,15 @@ export type DialogState =
   | { kind: 'tagStyle'; path: string }
   | { kind: 'bulkTag'; ids: string[] }
   | { kind: 'bulkMove'; ids: string[] }
+  | { kind: 'history'; id: string }
+  | { kind: 'pickBeside' }
   | { kind: 'savedQuery'; id: string | null; qkind: 'smart' | 'search'; seed?: Partial<SmartQuery> }
   | { kind: 'confirm'; title: string; body: string; confirmLabel: string; danger?: boolean; run: () => void };
 
 export type ListView = 'comfortable' | 'compact' | 'cards';
 export interface Reading { font: 'serif' | 'sans' | 'mono'; size: number; width: 'narrow' | 'medium' | 'wide'; spacing: 'tight' | 'normal' | 'relaxed' }
 export const DEFAULT_READING: Reading = { font: 'serif', size: 17, width: 'medium', spacing: 'normal' };
-export interface Prefs { reading: Reading; theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[] }
+export interface Prefs { reading: Reading; theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[]; versionRetentionDays: number }
 
 export interface AppState {
   ready: boolean;
@@ -56,6 +58,10 @@ export interface AppState {
   focusMode: boolean;
   outlineOpen: boolean;
   savedQueries: SavedQuery[];
+  /** A second note shown beside the open one (desktop only). */
+  splitId: string | null;
+  /** Bumped to make open editors reload their note from the store (after a restore or an edit made elsewhere). */
+  editorEpoch: number;
 }
 
 const initial: AppState = {
@@ -63,7 +69,7 @@ const initial: AppState = {
   loadError: null,
   notes: {},
   notebooks: {},
-  prefs: { reading: DEFAULT_READING, theme: 'system', retentionDays: 30, welcomeDone: false, listView: 'comfortable', tagStyles: {}, collapsedNotebooks: [] },
+  prefs: { reading: DEFAULT_READING, theme: 'system', retentionDays: 30, welcomeDone: false, listView: 'comfortable', tagStyles: {}, collapsedNotebooks: [], versionRetentionDays: 30 },
   save: 'idle',
   saveError: null,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -80,6 +86,8 @@ const initial: AppState = {
   focusMode: false,
   outlineOpen: false,
   savedQueries: [],
+  splitId: null,
+  editorEpoch: 0,
 };
 
 let state = initial;

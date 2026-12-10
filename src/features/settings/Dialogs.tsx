@@ -3,7 +3,7 @@ import { Dialog } from '../../ui/Dialog';
 import { Icon, type IconName } from '../../ui/Icon';
 import { useStore, type Theme } from '../../state/store';
 import {
-  closeDialog, resetReading, setReading, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme,
+  closeDialog, setVersionRetention, versionStats, resetReading, setReading, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme,
 } from '../../state/actions';
 import { NOTEBOOK_HUES, BRAND } from '../../brand';
 import { SWATCHES, TAG_ICONS, type TagIcon } from '../../domain/colors';
@@ -24,6 +24,8 @@ export function SettingsDialog() {
   const online = useStore((s) => s.online);
   const hasSamples = useStore((s) => Object.values(s.notes).some((n) => n.properties.sample === true));
   const installable = useSyncExternalStore(onInstallChange, canInstall, () => false);
+  const [stats, setStats] = useState<{ count: number; bytes: number } | null>(null);
+  useEffect(() => { void versionStats().then(setStats); }, []);
   const backupInput = useRef<HTMLInputElement>(null);
   const mdInput = useRef<HTMLInputElement>(null);
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -64,6 +66,14 @@ export function SettingsDialog() {
           <div><strong>Keep Trash for</strong><p className="muted">Then notes are deleted permanently.</p></div>
           <select className="field field-sm" aria-label="Trash retention" value={prefs.retentionDays} onChange={(e) => setRetention(Number(e.target.value))}>
             {[7, 14, 30, 90].map((d) => <option key={d} value={d}>{d} days</option>)}
+          </select>
+        </div>
+        <div className="set-row">
+          <div><strong>Keep note history for</strong>
+            <p className="muted">{stats ? `${stats.count} earlier version${stats.count === 1 ? '' : 's'} using about ${stats.bytes < 1_000_000 ? `${Math.max(1, Math.round(stats.bytes / 1000))} kB` : `${(stats.bytes / 1_000_000).toFixed(1)} MB`}. At most 100 per note.` : 'Earlier versions of each note, so you can go back.'}</p></div>
+          <select className="field field-sm" aria-label="History retention" value={prefs.versionRetentionDays} onChange={(e) => { setVersionRetention(Number(e.target.value)); setTimeout(() => void versionStats().then(setStats), 300); }}>
+            {[7, 30, 90, 365].map((d) => <option key={d} value={d}>{d} days</option>)}
+            <option value={0}>Forever</option>
           </select>
         </div>
         <div className="set-row">
