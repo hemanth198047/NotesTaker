@@ -31,3 +31,4 @@ screenshots/
 # Copied from node_modules by scripts/copy-assets.mjs
 public/ocr/
 public/pdfjs/
+__pycache__/
