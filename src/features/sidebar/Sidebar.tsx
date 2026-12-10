@@ -148,7 +148,7 @@ export function Sidebar() {
         </button>
 
         <div className="side-scroll">
-          <div className="nav-group">
+          <div className="nav-group nav-main">
             <NavLink view={{ kind: 'all' }} icon="notes" label="All notes" count={counts.all} current={cur.kind === 'library' ? { kind: 'all' } : cur} />
             <NavLink view={{ kind: 'inbox' }} icon="inbox" label="Inbox" count={counts.inbox} current={cur} />
             <NavLink view={{ kind: 'favorites' }} icon="star" label="Favourites" count={counts.favorites} current={cur} />

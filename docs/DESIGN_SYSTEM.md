@@ -1,5 +1,7 @@
 # Visual Direction and Component System
 
+> **Update (Stage 4 design pass): "Sunrise".** The first palette (warm paper, burnt orange) was judged too muted. The look is now bright and joyful while staying professional: a white page, lavender-tinted panels, an electric-violet accent (`#5B35E8`, gradient to `#8B2FE0`), sunshine yellow for the primary "New note" call to action and for highlights, magenta as the second accent (the margin rule fades from the notebook colour to pink), and a saturated violet-to-magenta sidebar with a colour for each destination. Cards have 16 px radii and soft violet shadows; headings are heavy and tight (Inter or the system UI font, weight 800); note bodies keep the reading serif. Dark mode is a deep indigo night (`#15102E`) with lilac accents, not grey. The app icon is a smiling page with a yellow bookmark. Tokens are in `src/styles/tokens.css`, component styling in the "Sunrise" block at the end of `src/styles/app.css`. Every text and UI pair is checked by `scripts/contrast.mjs` (WCAG AA) and every screen by axe. The token table and "ink and paper" notes below describe the earlier palette and are kept for history; the stylesheet is the source of truth.
+
 ## Concept: "the margin"
 
 Study notes live in margins: pencilled asides, highlighter, a ribbon bookmark. Marginalia borrows from the best of paper without imitating it. It should feel like a well-made notebook on a good desk, not a SaaS dashboard.

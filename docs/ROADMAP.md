@@ -363,3 +363,17 @@ Decisions and limitations:
 - **Pinch zoom** is implemented with two pointers but only the one-finger touch pan was exercised (CDP touch events); the pinch itself has not been tried on a real device. Ctrl+wheel and the zoom buttons were tested.
 - No undo for canvas edits yet; deleting a canvas asks first. Limits: 500 cards and 1000 arrows per canvas.
 - Two devices editing one canvas will be handled with the sync work (F05–F07) that follows; until then a canvas lives on one device (and in backups).
+
+## Design pass: "Sunrise" (2026-12-10)
+
+Requested by the user before Stage 4.3: bright, professional, catchy colours. See `docs/DESIGN_SYSTEM.md` for the language. Changes are CSS, tokens, the app icon and theme colours; behaviour is unchanged apart from the fixes below.
+
+What was checked (production build): `contrast.mjs` all pairs pass in both themes; every axe suite 0 violations (axe_audit and the Stage 2.2 to 4.2 suites); all 14 browser flows and 227 unit tests pass; screenshots of the welcome page, list, editor, database, phone list, library drawer in light and dark were looked at.
+
+Problems found while doing it, and fixed:
+- The sidebar's decorative glows widened the page on phones (the layout viewport grew to 510 px) because the new `position: relative` overrode the drawer's `position: fixed`. The sidebar is now positioned only where it was static, and the page clips decorative overflow.
+- The hover checkbox on a note card covered the title; it now sits at the bottom right.
+- A dialog could be wider than a narrow screen when its content was wide (the overlay grid track is now `minmax(0, 1fr)`); the toast stack is centred with left and right insets instead of a transform.
+
+Limits: the screenshot review was done by me on the headless browser at three widths; I have not seen it on real devices, in other browsers (Safari, Firefox) or with a user-chosen custom accent. The gradient text on the welcome heading and the gradient sidebar cannot be measured by axe, so their contrast was set by hand (white or near-white text on `#3A1AB5` to `#8E24AA`). "Inter" is used only if installed; there is no bundled web font.
+
