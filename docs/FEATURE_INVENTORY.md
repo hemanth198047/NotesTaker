@@ -87,7 +87,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | D02 | Filters by notebook, tag, type, colour, date | Keep filters S7; Evernote operators S4 | filter chips | none | S1 (notebook, tag, state) / S2 (rest) | In progress |
 | D03 | Saved searches | Apple smart folders S6; Evernote S4 | sidebar section | same as C09 | S2 | Done |
 | D04 | Quick switcher and command palette | Obsidian S2 | `Ctrl/Cmd+K`; M: search button opens the same sheet | keyboard and screen-reader tested | S1 | Done |
-| D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Evernote S4; OneNote audio search S5 | same | PDF text and picture text (OCR) are searched since 3.2; audio transcripts arrive with E05 in 3.3; OCR runs on-device | S3 | In progress |
+| D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Evernote S4; OneNote audio search S5 | same | PDF text and picture text (OCR) are searched since 3.2; recording transcripts are searched since 3.3; OCR runs on-device | S3 | Done |
 | D06 | Handwriting search | Notability S12; Keep S7 | same | on-device recognition is heavy; see E09 | S6 | Backlog |
 | D07 | Queries embedded in notes | Logseq S9; Roam S10 | same | needs C10 | S4 | Backlog |
 | D08 | Find within a note | Apple find in transcript S6 | `Ctrl/Cmd+F` inside editor | none | S2 | Done |
