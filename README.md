@@ -35,12 +35,13 @@ Browser checks (Playwright with Chrome) are described in [`tests/e2e/README.md`]
 
 ## Configure
 
-There is no configuration and there are no secrets in Stage 1. The app makes no network requests apart from loading its own files. The production build adds a Content Security Policy (`default-src 'self'`) to `index.html`.
+There is no configuration and there are no secrets. The app makes no network requests apart from loading its own files, including the PDF and text-recognition engines, which are copied from `node_modules` into `public/ocr/` and `public/pdfjs/` by `scripts/copy-assets.mjs` (run automatically by `npm run dev`, `build` and `test`; both folders are git-ignored). The production build adds a Content Security Policy to `index.html`: `default-src 'self'` plus `script-src 'self' 'wasm-unsafe-eval'`, which the text-recognition engine's WebAssembly needs, and `img-src` allowing `data:` and `blob:` for stored pictures.
 
 ## Deploy
 
 `npm run build` produces a static site in `dist/`. Host it on any static host over **HTTPS** (required for the service worker and install). The app uses relative paths and hash routing, so it works from a sub-path and needs no rewrite rules.
 
+- `dist/` is about 20 MB because it carries the text-recognition engine (`ocr/`, about 15 MB, fetched only when someone reads text from a picture). Serve `.wasm` as `application/wasm`. Serve `ocr/lang/eng.traineddata.gz` as a plain file **without** `Content-Encoding: gzip` (some hosts add it to `.gz` files, which makes the engine fail with a decoding error).
 - Set `Cache-Control: no-cache` on `index.html` and `sw.js`; hashed files under `assets/` can be cached for a year.
 - Each build changes the service worker's version hash. Open tabs show an "Update ready" banner; the new version takes over only when the user accepts, so editing is never interrupted.
 - Optional response headers: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `frame-ancestors 'none'` (this one must be a header, not a meta tag).

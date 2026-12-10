@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { stopPresenting } from '../../state/actions';
+import { fileUrl, fileUrlNow, stopPresenting } from '../../state/actions';
 import { splitSlides } from '../../domain/slides';
 import { slideHtml } from '../../domain/html';
+import { imageIds } from '../../domain/cards';
 import { displayTitle } from '../../domain/notes';
 import { Icon } from '../../ui/Icon';
 
@@ -27,6 +28,13 @@ export function Presentation({ noteId }: { noteId: string }) {
     return () => { document.removeEventListener('fullscreenchange', onFs); if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); };
   }, []);
 
+  const [, setPics] = useState(0);
+  useEffect(() => {
+    // Pictures load from local storage; ask for the ones this and the next slide need, then redraw.
+    const ids = [...new Set([...imageIds({ type: 'doc', content: slides[idx]?.nodes ?? [] } as never), ...imageIds({ type: 'doc', content: slides[idx + 1]?.nodes ?? [] } as never)])];
+    void Promise.all(ids.map((f) => fileUrl(f))).then(() => setPics((n) => n + 1));
+  }, [slides, idx]);
+
   const go = (n: number) => setI(Math.max(0, Math.min(last, n)));
   const onKey = (e: React.KeyboardEvent) => {
     if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); go(idx + 1); }
@@ -38,7 +46,7 @@ export function Presentation({ noteId }: { noteId: string }) {
   };
 
   if (!note || !slides.length) return null;
-  const html = slideHtml(slides[idx].nodes, { titleOf: (id) => notes[id]?.title.trim() || null });
+  const html = slideHtml(slides[idx].nodes, { titleOf: (id) => notes[id]?.title.trim() || null, imageSrc: (f) => fileUrlNow(f) });
   return (
     <div ref={root} className="present" role="dialog" aria-modal="true" aria-label={`Slides: ${displayTitle(note)}`} tabIndex={-1} onKeyDown={onKey}>
       <div className="present-bar">

@@ -87,7 +87,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | D02 | Filters by notebook, tag, type, colour, date | Keep filters S7; Evernote operators S4 | filter chips | none | S1 (notebook, tag, state) / S2 (rest) | In progress |
 | D03 | Saved searches | Apple smart folders S6; Evernote S4 | sidebar section | same as C09 | S2 | Done |
 | D04 | Quick switcher and command palette | Obsidian S2 | `Ctrl/Cmd+K`; M: search button opens the same sheet | keyboard and screen-reader tested | S1 | Done |
-| D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Evernote S4; OneNote audio search S5 | same | depends on E02, E05, E11; OCR runs on-device | S3 | Backlog |
+| D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Evernote S4; OneNote audio search S5 | same | PDF text and picture text (OCR) are searched since 3.2; audio transcripts arrive with E05 in 3.3; OCR runs on-device | S3 | In progress |
 | D06 | Handwriting search | Notability S12; Keep S7 | same | on-device recognition is heavy; see E09 | S6 | Backlog |
 | D07 | Queries embedded in notes | Logseq S9; Roam S10 | same | needs C10 | S4 | Backlog |
 | D08 | Find within a note | Apple find in transcript S6 | `Ctrl/Cmd+F` inside editor | none | S2 | Done |
@@ -96,8 +96,8 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 
 | ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
 |---|---|---|---|---|---|---|
-| E01 | Images in notes (paste, drop, camera) | baseline; Keep S7; Apple S6 | D: paste/drag; M: camera or library | stored as Blobs in IndexedDB, size cap and downscale; EXIF location stripped by default | S3 | Planned |
-| E02 | File attachments and PDF viewing | Evernote S4; Apple S6; Joplin S8 | same | quota awareness (`navigator.storage.estimate`) | S3 | Planned |
+| E01 | Images in notes (paste, drop, camera) | baseline; Keep S7; Apple S6 | D: paste/drag; M: camera or library | stored as Blobs in IndexedDB, 50 MB cap, shrunk to 2048 px; EXIF location stripped. Paste, drop and picker verified; the phone camera route is the browser's `capture` input and is not tested on a real device | S3 | Done |
+| E02 | File attachments and PDF viewing | Evernote S4; Apple S6; Joplin S8 | same | quota awareness (`navigator.storage.estimate`) | S3 | Done |
 | E03 | Audio recording inside a note | Apple S6; Obsidian Audio recorder S2; Notability S12; OneNote S5 | needs microphone permission; HTTPS only | iOS PWA recording works in Safari 14.5+ but stops when app is backgrounded, so UI warns | S3 | Planned |
 | E04 | Recording synced to what you typed (tap text to jump to audio) | Notability S12; OneNote S5 | same | store `t` offset per block while recording | S3 | Planned |
 | E05 | Transcription | Apple S6; Keep S7; Notability S12 | Web Speech API where present; otherwise Whisper-class model in S7 | Web Speech sends audio to the browser vendor in Chrome: disclose, opt-in | S3 | Planned |
@@ -106,9 +106,9 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | E08 | Handwriting and sketches (stylus and finger) | OneNote S5; Keep S7; Bear S14; Notability S12 | Pointer Events with pressure; palm rejection by `pointerType` | Apple Pencil hover/squeeze not exposed to web; alternative is native wrapper (S8) | S3 | Planned |
 | E09 | Ink to text, shapes and math | OneNote S5 | same | on-device model required; deferred to S6, cloud OCR only with consent | S6 | Backlog |
 | E10 | Document scanning (camera → cropped PDF) | Apple S6; Evernote S4 | M primary | edge detection in JS (no OpenCV.js bundle) or manual crop first | S3 | Planned |
-| E11 | OCR: grab text from an image | Keep S7; Evernote S4 | context-menu action | Tesseract.js (Apache-2.0) in a worker, language packs loaded on demand | S3 | Planned |
-| E12 | PDF annotation: highlight and note on slides/textbooks | Notability S12; RemNote S11; Logseq S9 | D/T; M read + highlight | pdf.js (Apache-2.0); annotations stored separately, original untouched | S3 | Planned |
-| E13 | Image annotation | Keep S7 | pen over image | non-destructive layer | S3 | Planned |
+| E11 | OCR: grab text from an image | Keep S7; Evernote S4 | context-menu action | Tesseract.js (Apache-2.0) in a worker, language packs loaded on demand | S3 | Done |
+| E12 | PDF annotation: highlight and note on slides/textbooks | Notability S12; RemNote S11; Logseq S9 | D/T; M read + highlight | pdf.js (Apache-2.0); annotations stored separately, original untouched | S3 | Done |
+| E13 | Image annotation | Keep S7 | pen over image | non-destructive layer | S3 | Done |
 | E14 | Math solver / graphing | OneNote Math Assistant S5; Apple Math Notes S6 | needs C-level math engine | full CAS is out of scope; alternative: link out to user's tool, or JS algebra library in S7 | S7 | Backlog |
 | E15 | Location tagging | Joplin geo-location S8; Keep location reminders S7 | opt-in per note | Geolocation permission; location stored locally unless synced | S6 | Backlog |
 
@@ -139,7 +139,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | G08 | Cloze deletions | Anki S16; RemNote S11 | select text → cloze | `{{c1::text}}` compatible with Anki export | S2 | Done |
 | G09 | Spaced repetition scheduler (FSRS default, SM-2 option) | Anki S16; RemNote S11 | review queue | scheduler is pure function, unit-tested | S2 | Done |
 | G10 | Exam scheduler: set date, get daily study plan | RemNote S11 | course page | uses G09 data | S3 | Done |
-| G11 | Image occlusion cards | Anki S16; RemNote S11 | mask rectangles on image | needs E01 | S3 | Backlog |
+| G11 | Image occlusion cards | Anki S16; RemNote S11 | mask rectangles on image | needs E01; "hide one, guess one" cards, one per box | S3 | Done |
 | G12 | Review statistics and streaks | Anki add-ons S16 | stats page | local only | S3 | Done |
 | G13 | Lecture mode (audio + notes + slides side by side) | Notability S12; OneNote S5 | D/T split; M tabs | depends on E03, E04, E12 | S3 | Backlog |
 | G14 | Citation and reference manager link | Logseq Zotero S9 | import `.bib` / DOI lookup | DOI lookup contacts a third party: opt-in | S6 | Backlog |

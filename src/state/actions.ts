@@ -1,6 +1,6 @@
 import { store, DEFAULT_READING, type Prefs, type Theme, type ListView, type Reading } from './store';
 import { openRepo, type Repo } from '../data/repo';
-import type { Note, Notebook, PMNode } from '../domain/types';
+import type { BackupFile, Note, Notebook, PMNode } from '../domain/types';
 import { createNote, docToText, duplicateNote, isExpiredTrash, validateNote } from '../domain/notes';
 import { SearchIndex } from '../domain/search';
 import { markdownToDoc } from '../domain/markdown';
@@ -22,6 +22,7 @@ import { schedule, type Grade, type CardState } from '../domain/srs';
 import { cleanFocusLog, type FocusLog } from '../domain/stats';
 import { noteToHtml } from '../domain/html';
 import { ankiExport } from '../domain/anki';
+import { checkFile, cleanMeta, kindOf, safeName, searchableText, type FileMeta } from '../domain/files';
 import type { Card } from '../domain/cards';
 import { syncInlineTags } from '../domain/inlineTags';
 import { cleanSavedQueries, cleanQuery, type SavedQuery, type SmartQuery } from '../domain/queries';
@@ -118,7 +119,8 @@ export async function init() {
     prefs.focusMin = typeof prefs.focusMin === 'number' ? Math.min(180, Math.max(1, Math.round(prefs.focusMin))) : 25;
     prefs.breakMin = typeof prefs.breakMin === 'number' ? Math.min(60, Math.max(1, Math.round(prefs.breakMin))) : 5;
 
-    index.rebuild(live);
+    const fileMetas = (await repo.allFileMetas()).map((m) => cleanMeta(m)).filter((m): m is FileMeta => !!m);
+    index.rebuild(live, fileTextByNote(fileMetas));
     links.rebuild(live);
     const savedQueries = cleanSavedQueries(await repo.getSetting<unknown>('savedQueries', []));
     const cardList = await repo.allCardStates();
@@ -127,6 +129,7 @@ export async function init() {
     const focusLog = cleanFocusLog(await repo.getSetting<unknown>('focusLog', []));
     const timer = await repo.getSetting<AppStateTimer | null>('timer', null);
     store.set({
+      files: Object.fromEntries(fileMetas.map((m) => [m.id, m])),
       reviewLog, focusLog, timer: timer && typeof timer.endsAt === 'number' ? timer : null,
       savedQueries,
       cardStates: Object.fromEntries(cardList.map((s) => [s.id, s])),
@@ -203,7 +206,7 @@ export function resetReading() { void savePrefs({ reading: DEFAULT_READING }); }
 export function toggleFocus(on = !store.get().focusMode) { store.set({ focusMode: on }); }
 export function toggleOutline(on = !store.get().outlineOpen) { store.set({ outlineOpen: on }); }
 /** Editor-level commands that palette entries and keys can trigger without importing the editor. */
-export const editorCommand = (name: 'find' | 'outline' | 'insert' | 'footnote') => window.dispatchEvent(new CustomEvent('marginalia:editor', { detail: name }));
+export const editorCommand = (name: 'find' | 'outline' | 'insert' | 'footnote' | 'image' | 'photo' | 'file') => window.dispatchEvent(new CustomEvent('marginalia:editor', { detail: name }));
 export function toggleNotebookCollapsed(id: string) {
   const cur = store.get().prefs.collapsedNotebooks;
   void savePrefs({ collapsedNotebooks: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });
@@ -359,6 +362,8 @@ export async function deleteForever(ids: string[]) {
     await repo.deleteVersionsForNotes(ids);
     await repo.deleteCardStatesForNotes(ids);
     await repo.deleteReviewsForNotes(ids);
+    await repo.deleteFilesForNotes(ids);
+    store.set((s) => ({ files: Object.fromEntries(Object.entries(s.files).filter(([, f]) => !ids.includes(f.noteId))) }));
     store.set((s) => ({ cardStates: Object.fromEntries(Object.entries(s.cardStates).filter(([k]) => !ids.some((id) => k.startsWith(`${id}:`)))), reviewLog: s.reviewLog.filter((r) => !ids.some((id) => r.cardId.startsWith(`${id}:`))) }));
     ids.forEach((id) => { index.remove(id); links.remove(id); });
     store.set((s) => {
@@ -505,12 +510,20 @@ export function exportNoteMarkdown(id: string) {
   download(safeFileName(n.title || n.text.split('\n')[0] || 'Untitled', 'md'), noteToMarkdown(n), 'text/markdown');
 }
 
-export function exportBackup() {
+const MAX_BACKUP_FILE_BYTES = 200 * 1024 * 1024;
+const blobToBase64 = async (b: Blob) => { const u = await blobToDataUrl(b); return u.slice(u.indexOf(',') + 1); };
+
+export async function exportBackup() {
   const s = store.get();
-  const b = makeBackup(Object.values(s.notes), Object.values(s.notebooks), Date.now(), s.savedQueries, Object.values(s.cardStates), { reviewLog: s.reviewLog, focusLog: s.focusLog });
+  const metas = Object.values(s.files).filter((m) => s.notes[m.noteId]);
+  const total = metas.reduce((t, m) => t + m.size, 0);
+  const withFiles = total <= MAX_BACKUP_FILE_BYTES;
+  const files: BackupFile[] = [];
+  if (withFiles) for (const m of metas) { const blob = await fileBlob(m.id); if (blob) files.push({ ...m, data: await blobToBase64(blob) }); }
+  const b = makeBackup(Object.values(s.notes), Object.values(s.notebooks), Date.now(), s.savedQueries, Object.values(s.cardStates), { reviewLog: s.reviewLog, focusLog: s.focusLog, files });
   const stamp = new Date().toISOString().slice(0, 10);
   download(`Marginalia backup ${stamp}.json`, JSON.stringify(b), 'application/json');
-  toast(`Backup downloaded (${b.notes.length} notes). It is not encrypted, so keep it somewhere private.`, 'success');
+  toast(`Backup downloaded (${b.notes.length} notes${files.length ? `, ${files.length} file${files.length === 1 ? '' : 's'}` : ''}). It is not encrypted, so keep it somewhere private.${!withFiles && metas.length ? ' Your pictures and files total over 200 MB, so they were left out of this backup.' : ''}`, withFiles || !metas.length ? 'success' : 'info');
 }
 
 const MAX_IMPORT_BYTES = 2_000_000;
@@ -535,7 +548,7 @@ export async function importMarkdownFiles(files: File[]) {
 export async function restoreBackupFile(file: File) {
   if (!repo) return;
   try {
-    if (file.size > 100_000_000) throw new Error('That file is too large to be a backup.');
+    if (file.size > 400_000_000) throw new Error('That file is too large to be a backup.');
     const incoming = parseBackup(await file.text());
     const s = store.get();
     const plan = planRestore(Object.values(s.notes), Object.values(s.notebooks), incoming);
@@ -551,6 +564,20 @@ export async function restoreBackupFile(file: File) {
     const haveFocus = new Set(store.get().focusLog.map((r) => r.at));
     const moreFocus = (incoming.focusLog ?? []).filter((r) => !haveFocus.has(r.at));
     if (moreFocus.length) { const all = [...store.get().focusLog, ...moreFocus].sort((x, y) => x.at - y.at); store.set({ focusLog: all }); await repo.setSetting('focusLog', all); }
+    let restoredFiles = 0;
+    // A file is restored when its note is here already or is arriving in this same backup.
+    const noteIds = new Set([...Object.keys(store.get().notes), ...incoming.notes.map((n) => n.id)]);
+    for (const f of incoming.files ?? []) {
+      if (store.get().files[f.id] || !noteIds.has(f.noteId)) continue;
+      const bin = atob(f.data); const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const { data: _d, ...meta } = f; void _d;
+      if (bytes.length !== meta.size) continue;
+      await repo.putFile({ ...meta, blob: new Blob([bytes], { type: meta.mime }) });
+      store.set((st) => ({ files: { ...st.files, [meta.id]: meta } }));
+      refreshFileText(meta.noteId);
+      restoredFiles++;
+    }
     const have = new Set(s.savedQueries.map((q) => q.id));
     const addedQueries = (incoming.savedQueries ?? []).filter((q) => !have.has(q.id));
     if (addedQueries.length) await persistQueries([...s.savedQueries, ...addedQueries]);
@@ -558,7 +585,7 @@ export async function restoreBackupFile(file: File) {
       notes: { ...st.notes, ...Object.fromEntries(plan.notes.map((n) => [n.id, n])) },
       notebooks: { ...st.notebooks, ...Object.fromEntries(plan.notebooks.map((b) => [b.id, b])) },
     }));
-    toast(`Restored ${plan.notes.length} note${plan.notes.length === 1 ? '' : 's'}${plan.skipped ? `. ${plan.skipped} already here and as new or newer, so left alone` : ''}.`, 'success');
+    toast(`Restored ${plan.notes.length} note${plan.notes.length === 1 ? '' : 's'}${restoredFiles ? ` and ${restoredFiles} file${restoredFiles === 1 ? '' : 's'}` : ''}${plan.skipped ? `. ${plan.skipped} already here and as new or newer, so left alone` : ''}.`, 'success');
   } catch (e) {
     toast(e instanceof Error ? e.message : "Couldn't restore that file.", 'error');
   }
@@ -635,18 +662,25 @@ export const setDesiredRetention = (r: number) => void savePrefs({ desiredRetent
 
 /* ------------------------------------------------------ HTML export, print */
 
-function noteHtml(id: string): string | null {
+const blobToDataUrl = (b: Blob) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+/** The note as a standalone page. Pictures are embedded, so the page is one file. */
+async function noteHtml(id: string): Promise<string | null> {
   const n = store.get().notes[id];
   if (!n) return null;
-  return noteToHtml(n, { titleOf: (nid) => store.get().notes[nid]?.title.trim() || null });
+  const images: Record<string, string> = {};
+  const want: string[] = [];
+  const walk = (x: PMNode) => { if (x.type === 'image' && typeof x.attrs?.fileId === 'string') want.push(x.attrs.fileId); (x.content ?? []).forEach(walk); };
+  walk(n.doc);
+  for (const fid of new Set(want)) { const b = await fileBlob(fid); if (b) images[fid] = await blobToDataUrl(b); }
+  return noteToHtml(n, { titleOf: (nid) => store.get().notes[nid]?.title.trim() || null, imageSrc: (fid) => images[fid] ?? null, fileName: (fid) => store.get().files[fid]?.name ?? null });
 }
-export function exportNoteHtml(id: string) {
-  const n = store.get().notes[id]; const html = noteHtml(id);
+export async function exportNoteHtml(id: string) {
+  const n = store.get().notes[id]; const html = await noteHtml(id);
   if (n && html) download(safeFileName(n.title || n.text.split('\n')[0] || 'Untitled', 'html'), html, 'text/html');
 }
 /** Prints through a hidden frame holding the exported page, so the app's own screen is not printed. */
-export function printNote(id: string) {
-  const html = noteHtml(id);
+export async function printNote(id: string) {
+  const html = await noteHtml(id);
   if (!html) return;
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
@@ -761,6 +795,8 @@ export async function reloadFromStorage() {
   if (!repo) return;
   try {
     const [dbNotes, dbBooks, prefs, queries, cardList, newToday, reviewLog] = await Promise.all([repo.allNotes(), repo.allNotebooks(), repo.getSetting<Prefs>('prefs', store.get().prefs), repo.getSetting<unknown>('savedQueries', []), repo.allCardStates(), repo.getSetting<{ date: string; count: number }>('newToday', store.get().newToday), repo.allReviews()]);
+    const fileMetas = (await repo.allFileMetas()).map((m) => cleanMeta(m)).filter((m): m is FileMeta => !!m);
+    store.set({ files: Object.fromEntries(fileMetas.map((m) => [m.id, m])) });
     const cur = store.get().notes;
     const next = { ...cur };
     let reopen = false;
@@ -897,4 +933,102 @@ export function setExamDate(notebookId: string, key: string | null) {
   const next: Notebook = { ...nb, examDate: key === null ? null : parseKey(key).getTime(), updatedAt: Date.now() };
   store.set((s) => ({ notebooks: { ...s.notebooks, [nb.id]: next } }));
   repo.putNotebook(next).catch(() => toast("Couldn't save the exam date. Try again.", 'error'));
+}
+
+/* -------------------------------------------------------- files and images */
+
+function fileTextByNote(metas: FileMeta[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of metas) { const t = searchableText(m); if (t) out[m.noteId] = out[m.noteId] ? `${out[m.noteId]}\n${t}` : t; }
+  return out;
+}
+const refreshFileText = (noteId: string) => index.setFileText(noteId, fileTextByNote(Object.values(store.get().files).filter((f) => f.noteId === noteId))[noteId] ?? '');
+
+const urlCache = new Map<string, string>();
+const urlPending = new Map<string, Promise<string | null>>();
+/** A local address for a stored file, so an <img> or viewer can show it. Kept until the page closes. */
+export function fileUrl(id: string): Promise<string | null> {
+  const hit = urlCache.get(id);
+  if (hit) return Promise.resolve(hit);
+  let p = urlPending.get(id);
+  if (!p) {
+    p = (repo?.getFile(id) ?? Promise.resolve(undefined)).then((rec) => {
+      urlPending.delete(id);
+      if (!rec) return null;
+      const u = URL.createObjectURL(rec.blob);
+      urlCache.set(id, u);
+      return u;
+    }, () => { urlPending.delete(id); return null; });
+    urlPending.set(id, p);
+  }
+  return p;
+}
+export const fileUrlNow = (id: string) => urlCache.get(id) ?? null;
+export async function fileBlob(id: string): Promise<Blob | null> { return (await repo?.getFile(id))?.blob ?? null; }
+
+/** Stores picked, pasted or dropped files for a note and returns what was kept. Pictures are shrunk and stripped of location data. */
+export async function addFiles(noteId: string, files: File[]): Promise<FileMeta[]> {
+  if (!repo) return [];
+  const kept: FileMeta[] = [];
+  for (const f of files) {
+    const problem = checkFile(f);
+    if (problem) { toast(problem, 'error'); continue; }
+    try {
+      const kind = kindOf(f.type, f.name);
+      let blob: Blob = f; let mime = f.type || (kind === 'pdf' ? 'application/pdf' : 'application/octet-stream');
+      let w: number | undefined; let h: number | undefined; let text: string | undefined;
+      if (kind === 'image') {
+        const { processImage } = await import('../media/image');
+        const r = await processImage(f, f.type);
+        blob = r.blob; w = r.w; h = r.h; mime = r.mime;
+      } else if (kind === 'pdf') {
+        try { const { extractPdfText } = await import('../media/pdf'); text = (await extractPdfText(f)).text || undefined; } catch { /* unreadable PDF: still attach it */ }
+      }
+      const name = safeName(f.name || (kind === 'image' ? `picture.${mime.split('/')[1] === 'jpeg' ? 'jpg' : mime.split('/')[1]}` : 'file'));
+      const meta: FileMeta = { id: newId(), noteId, name, mime, size: blob.size, kind, createdAt: Date.now(), ...(w ? { w, h } : {}), ...(text ? { text } : {}) };
+      await repo.putFile({ ...meta, blob });
+      store.set((s) => ({ files: { ...s.files, [meta.id]: meta } }));
+      refreshFileText(noteId);
+      kept.push(meta);
+    } catch (e) {
+      toast(`Couldn't add ${f.name || 'that file'}${e instanceof Error && e.message ? `: ${e.message}` : ''}.`, 'error');
+    }
+  }
+  if (kept.length) void checkStorage();
+  return kept;
+}
+
+/** Saves a change to a file's description (annotations, occlusions, recognised text, name). The bytes are left alone. */
+export async function updateFile(id: string, patch: Partial<Pick<FileMeta, 'name' | 'text' | 'highlights' | 'ink' | 'occlusions'>>) {
+  if (!repo) return;
+  const rec = await repo.getFile(id);
+  if (!rec) return;
+  const merged = cleanMeta({ ...rec, ...patch });
+  if (!merged) return;
+  await repo.putFile({ ...merged, blob: rec.blob });
+  store.set((s) => ({ files: { ...s.files, [id]: merged } }));
+  refreshFileText(merged.noteId);
+}
+
+/** Deletes a stored file and asks the open editor to drop its picture or chip. */
+export async function removeFile(id: string) {
+  const m = store.get().files[id];
+  if (!repo || !m) return;
+  await repo.deleteFiles([id]);
+  const u = urlCache.get(id);
+  if (u) { URL.revokeObjectURL(u); urlCache.delete(id); }
+  store.set((s) => { const f = { ...s.files }; delete f[id]; return { files: f }; });
+  refreshFileText(m.noteId);
+  window.dispatchEvent(new CustomEvent('marginalia:remove-file', { detail: { noteId: m.noteId, fileId: id } }));
+  toast('Removed.', 'info');
+}
+
+export async function downloadFile(id: string) {
+  const rec = await repo?.getFile(id);
+  if (!rec) { toast('That file is no longer stored on this device.', 'error'); return; }
+  const url = URL.createObjectURL(rec.blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = rec.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }

@@ -124,8 +124,9 @@ export function Sidebar() {
   const searchList = saved.filter((q) => q.kind === 'search');
   const openTasks = useMemo(() => all.reduce((c, n) => (n.state === 'active' ? c + tasksOf(n).filter((t) => !t.checked).length : c), 0), [all]);
   const cardStates = useStore((s) => s.cardStates);
+  const files = useStore((s) => s.files);
   const newToday = useStore((s) => s.newToday);
-  const dueCards = useMemo(() => { const q = buildQueue(allCards(all), cardStates, Date.now(), newCardsLeftToday()); return q.due.length + q.fresh.length; }, [all, cardStates, newToday]);
+  const dueCards = useMemo(() => { const q = buildQueue(allCards(all), cardStates, Date.now(), newCardsLeftToday()); return q.due.length + q.fresh.length; }, [all, cardStates, newToday, files]);
   const cur = route.view;
   const nextTheme = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light';
 

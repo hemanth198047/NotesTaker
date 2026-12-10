@@ -2,30 +2,46 @@ import MiniSearch from 'minisearch';
 import type { Note } from './types';
 import { displayTitle } from './notes';
 
-interface IndexDoc { id: string; title: string; text: string; tags: string }
+interface IndexDoc { id: string; title: string; text: string; tags: string; files: string }
 export interface Hit { id: string; score: number; terms: string[] }
 export interface Segment { t: string; m: boolean }
 
-const toDoc = (n: Note): IndexDoc => ({ id: n.id, title: displayTitle(n), text: n.text, tags: n.tags.join(' ').replace(/[/-]/g, ' ') });
+const toDoc = (n: Note, files = ''): IndexDoc => ({ id: n.id, title: displayTitle(n), text: n.text, tags: n.tags.join(' ').replace(/[/-]/g, ' '), files });
 
 export class SearchIndex {
   private ms = new MiniSearch<IndexDoc>({
-    fields: ['title', 'text', 'tags'],
+    fields: ['title', 'text', 'tags', 'files'],
     idField: 'id',
-    searchOptions: { boost: { title: 3, tags: 2 }, prefix: true, fuzzy: 0.2 },
+    searchOptions: { boost: { title: 3, tags: 2, files: 0.6 }, prefix: true, fuzzy: 0.2 },
   });
 
-  rebuild(notes: Note[]) {
+  /** Text found inside each note's attachments (PDF text, OCR), searched along with the note. */
+  private files = new Map<string, string>();
+  private notes = new Map<string, Note>();
+
+  rebuild(notes: Note[], fileText: Record<string, string> = {}) {
     this.ms.removeAll();
-    this.ms.addAll(notes.map(toDoc));
+    this.files = new Map(Object.entries(fileText));
+    this.notes = new Map(notes.map((n) => [n.id, n]));
+    this.ms.addAll(notes.map((n) => toDoc(n, this.files.get(n.id))));
   }
 
   upsert(note: Note) {
-    if (this.ms.has(note.id)) this.ms.replace(toDoc(note));
-    else this.ms.add(toDoc(note));
+    this.notes.set(note.id, note);
+    const d = toDoc(note, this.files.get(note.id));
+    if (this.ms.has(note.id)) this.ms.replace(d);
+    else this.ms.add(d);
+  }
+
+  /** Sets the attachment text for a note and refreshes its entry. */
+  setFileText(noteId: string, text: string) {
+    if (text) this.files.set(noteId, text); else this.files.delete(noteId);
+    const n = this.notes.get(noteId);
+    if (n) this.upsert(n);
   }
 
   remove(id: string) {
+    this.notes.delete(id); this.files.delete(id);
     if (this.ms.has(id)) this.ms.discard(id);
   }
 

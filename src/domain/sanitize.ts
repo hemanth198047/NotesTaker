@@ -1,10 +1,11 @@
 import type { PMNode } from './types';
 import { NOTE_ID_RE } from './links';
+import { isFileId } from './files';
 
 const NODES = new Set([
   'doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem',
   'blockquote', 'codeBlock', 'horizontalRule', 'hardBreak', 'text',
-  'table', 'tableRow', 'tableHeader', 'tableCell', 'details', 'detailsSummary', 'detailsContent', 'mathInline', 'mathBlock', 'wikiLink', 'footnote',
+  'table', 'tableRow', 'tableHeader', 'tableCell', 'details', 'detailsSummary', 'detailsContent', 'mathInline', 'mathBlock', 'wikiLink', 'footnote', 'image', 'attachment',
 ]);
 export const MAX_LATEX = 2000;
 export const MAX_FOOTNOTE = 2000;
@@ -43,6 +44,14 @@ function sanitizeNode(node: PMNode): PMNode | PMNode[] {
   if (node.type === 'mathInline' || node.type === 'mathBlock') {
     const latex = typeof node.attrs?.latex === 'string' ? node.attrs.latex.slice(0, MAX_LATEX) : '';
     return { type: node.type, attrs: { latex } };
+  }
+  if (node.type === 'image' || node.type === 'attachment') {
+    const id = node.attrs?.fileId;
+    if (!isFileId(id)) return [];
+    const alt = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '');
+    return node.type === 'image'
+      ? { type: 'image', attrs: { fileId: id, alt: alt(node.attrs?.alt, 500) } }
+      : { type: 'attachment', attrs: { fileId: id, name: alt(node.attrs?.name, 150), size: typeof node.attrs?.size === 'number' && node.attrs.size >= 0 ? node.attrs.size : 0 } };
   }
   if (node.type === 'footnote') return { type: 'footnote', attrs: { text: typeof node.attrs?.text === 'string' ? node.attrs.text.slice(0, MAX_FOOTNOTE) : '' } };
   if (node.type === 'wikiLink') {

@@ -8,14 +8,16 @@ import { FindBar } from './FindBar';
 import { SuggestMenu } from './Suggest';
 import { LinksPanel } from './LinksPanel';
 import { FootnotesPanel } from './FootnotesPanel';
+import { FILE_EVENT, DROP_EVENT, type OpenFileDetail } from '../../editor/media';
 import { inList, moveItem, toggleFold } from '../../editor/outliner';
 import { OutlineList, OutlinePanel, useOutline } from './Outline';
 import { useIsPhone, useMedia } from '../../ui/useMedia';
 import { isDateKey, addDays } from '../../domain/dates';
 import { nextClozeNumber } from '../../domain/cards';
-import { toggleFocus, toggleOutline, closeSplit, openInNewWindow, openDay, exportNoteHtml, printNote, startPresenting, setOutlinerMode } from '../../state/actions';
+import { toggleFocus, toggleOutline, closeSplit, openInNewWindow, openDay, exportNoteHtml, printNote, startPresenting, setOutlinerMode, addFiles, downloadFile, toast } from '../../state/actions';
 import type { Note } from '../../domain/types';
-import { useStore } from '../../state/store';
+import type { FileMeta } from '../../domain/files';
+import { useStore, store } from '../../state/store';
 import {
   archiveNote, closeNote, confirmDeleteForever, duplicate, editNote, exportNoteMarkdown, markDirty, moveToNotebook,
   openDialog, restoreNote, retrySaveNow, setTags, toggleFavorite, togglePin, trashNote, unarchiveNote,
@@ -93,7 +95,7 @@ function makeCloze(editor: Editor) {
 
 /* ------------------------------------------------------------------- toolbar */
 
-function Toolbar({ editor, onLink, outliner }: { editor: Editor; onLink: () => void; outliner: boolean }) {
+function Toolbar({ editor, onLink, outliner, onPick, phone }: { editor: Editor; onLink: () => void; outliner: boolean; onPick: (what: 'image' | 'photo' | 'file') => void; phone: boolean }) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -140,6 +142,10 @@ function Toolbar({ editor, onLink, outliner }: { editor: Editor; onLink: () => v
       {B('link', 'Link', s.link, onLink)}
       {B('cloze', 'Hide selection as a flashcard blank', false, () => makeCloze(editor))}
       {B('footnote', 'Insert footnote', false, () => insertFootnote(editor))}
+      <span className="tb-sep" role="separator" />
+      {B('image', 'Insert picture', false, () => onPick('image'))}
+      {phone && B('camera', 'Take a photo', false, () => onPick('photo'))}
+      {B('paperclip', 'Attach file', false, () => onPick('file'))}
     </div>
     {(s.inList || outliner) && (
       <div className="toolbar outline-tools" role="toolbar" aria-label="Outline">
@@ -255,22 +261,67 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
   }, [id]);
 
   const outline = useOutline(editor);
+  const imgInput = useRef<HTMLInputElement>(null);
+  const camInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const pick = (what: 'image' | 'photo' | 'file') => (what === 'image' ? imgInput : what === 'photo' ? camInput : fileInput).current?.click();
+  const insertFiles = useCallback(async (files: File[]) => {
+    if (!editor || editor.isDestroyed || !files.length) return;
+    const metas = await addFiles(id, files);
+    if (!metas.length || editor.isDestroyed) return;
+    // Insert after the current selection so a picture that is still selected is not replaced by the next one.
+    editor.chain().focus().insertContentAt(editor.state.selection.to, metas.map((m: FileMeta) => (m.kind === 'image' ? { type: 'image', attrs: { fileId: m.id, alt: '' } } : { type: 'attachment', attrs: { fileId: m.id, name: m.name, size: m.size } }))).run();
+  }, [editor, id]);
 
   useEffect(() => {
     if (!editor) return;
     const dom = editor.view.dom;
     const onMath = (e: Event) => setMathEdit((e as CustomEvent<MathEditDetail>).detail);
     dom.addEventListener(MATH_EDIT_EVENT, onMath);
+    const onOpen = (e: Event) => {
+      const fid = (e as CustomEvent<OpenFileDetail>).detail.fileId;
+      const m = store.get().files[fid];
+      if (!m) { toast('That file is not stored on this device.', 'error'); return; }
+      if (m.kind === 'image') openDialog({ kind: 'image', fileId: fid });
+      else if (m.kind === 'pdf') openDialog({ kind: 'pdf', fileId: fid });
+      else void downloadFile(fid);
+    };
+    const onDrop = (e: Event) => { void insertFiles((e as CustomEvent<File[]>).detail); };
+    dom.addEventListener(FILE_EVENT, onOpen); dom.addEventListener(DROP_EVENT, onDrop);
+    const onText = (e: Event) => {
+      const d = (e as CustomEvent<{ noteId: string; afterFile?: string; paragraphs: string[]; quote?: boolean }>).detail;
+      if (d.noteId !== id || editor.isDestroyed) return;
+      let at = editor.state.doc.content.size;
+      if (d.afterFile) editor.state.doc.descendants((n, pos) => { if (n.type.name === 'image' && n.attrs.fileId === d.afterFile) { at = pos + n.nodeSize; return false; } return true; });
+      const nodes = d.paragraphs.filter(Boolean).map((t) => (d.quote ? { type: 'blockquote', content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] } : { type: 'paragraph', content: [{ type: 'text', text: t }] }));
+      if (nodes.length) editor.chain().insertContentAt(at, nodes).run();
+    };
+    const onAlt = (e: Event) => {
+      const d = (e as CustomEvent<{ noteId: string; fileId: string; alt: string }>).detail;
+      if (d.noteId !== id || editor.isDestroyed) return;
+      editor.state.doc.descendants((n, pos) => { if (n.type.name === 'image' && n.attrs.fileId === d.fileId) { editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...n.attrs, alt: d.alt.slice(0, 500) })); return false; } return true; });
+    };
+    const onRemove = (e: Event) => {
+      const d = (e as CustomEvent<{ noteId: string; fileId: string }>).detail;
+      if (d.noteId !== id || editor.isDestroyed) return;
+      const tr = editor.state.tr; const spans: [number, number][] = [];
+      editor.state.doc.descendants((n, pos) => { if ((n.type.name === 'image' || n.type.name === 'attachment') && n.attrs.fileId === d.fileId) spans.push([pos, pos + n.nodeSize]); return true; });
+      spans.reverse().forEach(([a, b]) => tr.delete(a, b));
+      if (spans.length) editor.view.dispatch(tr);
+    };
+    window.addEventListener('marginalia:remove-file', onRemove);
+    window.addEventListener('marginalia:insert-text', onText); window.addEventListener('marginalia:set-alt', onAlt);
     const onCmd = (e: Event) => {
       const name = (e as CustomEvent<string>).detail;
       if (name === 'find') setFindOpen(true);
       else if (name === 'outline') toggleOutline();
       else if (name === 'insert') editor.chain().focus().insertContent('/').run();
       else if (name === 'footnote') insertFootnote(editor);
+      else if (name === 'image' || name === 'photo' || name === 'file') pick(name);
     };
     if (!secondary) window.addEventListener('marginalia:editor', onCmd);
-    return () => { dom.removeEventListener(MATH_EDIT_EVENT, onMath); window.removeEventListener('marginalia:editor', onCmd); };
-  }, [editor, secondary]);
+    return () => { dom.removeEventListener(MATH_EDIT_EVENT, onMath); dom.removeEventListener(FILE_EVENT, onOpen); dom.removeEventListener(DROP_EVENT, onDrop); window.removeEventListener('marginalia:editor', onCmd); window.removeEventListener('marginalia:insert-text', onText); window.removeEventListener('marginalia:remove-file', onRemove); window.removeEventListener('marginalia:set-alt', onAlt); };
+  }, [editor, secondary, id, insertFiles]);
 
   const flush = useCallback(() => {
     if (docTimer.current) { clearTimeout(docTimer.current); docTimer.current = null; }
@@ -356,7 +407,7 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
         </div>
       )}
 
-      {editor && !trashed && <Toolbar editor={editor} onLink={() => setLinkOpen(true)} outliner={note.properties.outliner === true} />}
+      {editor && !trashed && <Toolbar editor={editor} onLink={() => setLinkOpen(true)} outliner={note.properties.outliner === true} onPick={pick} phone={phone} />}
       {editor && findOpen && <FindBar editor={editor} onClose={() => setFindOpen(false)} />}
       <button type="button" className="btn btn-secondary btn-sm focus-exit" onClick={() => toggleFocus(false)}><Icon name="focus" size={16} /> Exit focus mode</button>
 
@@ -379,6 +430,9 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
         <span>{stats} {stats === 1 ? 'word' : 'words'}{stats > 0 && <> · {readingMinutes(stats)} min read</>}</span>
         <span className="foot-date">Edited {formatFull(note.updatedAt)}</span>
       </footer>
+      <input ref={imgInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden aria-label="Choose pictures" onChange={(e) => { void insertFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={camInput} type="file" accept="image/*" capture="environment" hidden aria-label="Take a photo" onChange={(e) => { void insertFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={fileInput} type="file" multiple hidden aria-label="Choose files to attach" onChange={(e) => { void insertFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {linkOpen && editor && <LinkDialog editor={editor} onClose={() => setLinkOpen(false)} />}
       {editor && !trashed && <SlashMenu editor={editor} />}
       {editor && !trashed && <SuggestMenu editor={editor} noteId={note.id} />}

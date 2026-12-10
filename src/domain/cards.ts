@@ -1,8 +1,9 @@
 import type { PMNode } from './types';
+import type { FileMeta, Rect } from './files';
 
 export type PartKind = 'plain' | 'hidden' | 'answer';
 export interface Part { text: string; kind: PartKind }
-export interface Card { id: string; noteId: string; kind: 'basic' | 'cloze'; front: Part[]; back: Part[] }
+export interface Card { id: string; noteId: string; kind: 'basic' | 'cloze' | 'occlusion'; front: Part[]; back: Part[]; /** For picture cards: the picture and which rectangle is hidden on the front. */ image?: { fileId: string; rects: Rect[]; target: number } }
 
 const CLOZE_RE = /\{\{c(\d{1,2})::(.+?)(?:::(.+?))?\}\}/g;
 
@@ -75,4 +76,26 @@ export function nextClozeNumber(text: string): number {
   let max = 0;
   for (const m of text.matchAll(CLOZE_RE)) max = Math.max(max, Number(m[1]));
   return max + 1;
+}
+
+/** Ids of pictures in a note, in reading order, without repeats. */
+export function imageIds(doc: PMNode): string[] {
+  const out: string[] = [];
+  const walk = (n: PMNode) => { if (n.type === 'image' && typeof n.attrs?.fileId === 'string' && !out.includes(n.attrs.fileId)) out.push(n.attrs.fileId); (n.content ?? []).forEach(walk); };
+  walk(doc);
+  return out;
+}
+
+/** Picture cards: every covered rectangle on a picture in the note is one card ("hide one, guess one"). */
+export function occlusionCards(noteId: string, ids: string[], files: Record<string, Pick<FileMeta, 'occlusions' | 'name'>>): Card[] {
+  const out: Card[] = [];
+  for (const fid of ids) {
+    const occ = files[fid]?.occlusions ?? [];
+    occ.forEach((o, i) => out.push({
+      id: `${noteId}:occ:${fid}:${o.id}`, noteId, kind: 'occlusion',
+      front: [{ text: 'What is hidden under the box?', kind: 'plain' }], back: [{ text: 'Revealed on the picture', kind: 'answer' }],
+      image: { fileId: fid, rects: occ.map((x) => x.rect), target: i },
+    }));
+  }
+  return out;
 }

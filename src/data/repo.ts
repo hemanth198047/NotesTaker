@@ -7,6 +7,7 @@ import { validateNote } from '../domain/notes';
 import type { Version } from '../domain/versions';
 import type { CardState } from '../domain/srs';
 import type { ReviewLog } from '../domain/stats';
+import type { FileMeta } from '../domain/files';
 
 /** The only module that talks to IndexedDB. Everything else goes through this. */
 export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
@@ -109,6 +110,31 @@ export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
     async deleteReviewsForNotes(noteIds: string[]) {
       const tx = db.transaction('revlog', 'readwrite');
       for (const id of noteIds) for (const k of await tx.store.index('cardId').getAllKeys(IDBKeyRange.bound(`${id}:`, `${id}:\uffff`))) await tx.store.delete(k);
+      await tx.done;
+    },
+    async putFile(rec: FileMeta & { blob: Blob }) {
+      await db.put('files', rec);
+    },
+    async getFile(id: string): Promise<(FileMeta & { blob: Blob }) | undefined> {
+      return db.get('files', id);
+    },
+    /** Descriptions of every stored file, without keeping the bytes. */
+    async allFileMetas(): Promise<FileMeta[]> {
+      const out: FileMeta[] = [];
+      const tx = db.transaction('files', 'readonly');
+      for (let c = await tx.store.openCursor(); c; c = await c.continue()) { const { blob: _blob, ...meta } = c.value; out.push(meta); }
+      return out;
+    },
+    async allFiles(): Promise<(FileMeta & { blob: Blob })[]> {
+      return db.getAll('files');
+    },
+    async deleteFiles(ids: string[]) {
+      const tx = db.transaction('files', 'readwrite');
+      await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done]);
+    },
+    async deleteFilesForNotes(noteIds: string[]) {
+      const tx = db.transaction('files', 'readwrite');
+      for (const nid of noteIds) for (const k of await tx.store.index('noteId').getAllKeys(nid)) await tx.store.delete(k);
       await tx.done;
     },
     close: () => db.close(),

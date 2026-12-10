@@ -105,3 +105,12 @@ Later versions add `revisions`, `attachments`, `links`, `cards`, `reviews`, `tas
 - **Note properties**: `outliner: true` switches a note to outliner mode.
 - **Notebook** `examDate` (already in the model) is now editable on the Courses screen.
 - **Backup** gains optional `reviewLog` and `focusLog`; older backups restore unchanged and a restore never duplicates log rows.
+
+## Additions in Stage 3.2
+
+- **IndexedDB version 5** adds the `files` store: one record per picture or attachment `{ id, noteId, name, mime, size, kind, createdAt, w?, h?, text?, highlights?, ink?, occlusions?, blob }`, keyed by `id` with an index on `noteId`. The description (everything except `blob`) is also held in memory and is checked by `cleanMeta` whenever it is loaded, saved or imported.
+- **Document nodes**: block atom `image` `{ fileId, alt }` and block atom `attachment` `{ fileId, name, size }`. The sanitiser drops either if `fileId` is not a valid id.
+- **File fields**: `text` is the PDF text layer or the OCR result (up to 400,000 characters, searched with the note); `highlights` are `{ id, page, rects[0..1], color, note, quote }`; `ink` are strokes `{ color, width, points[0..1] }`; `occlusions` are `{ id, rect }`.
+- **Cards**: a picture card is derived, not stored: id `noteId:occ:fileId:boxId`, shown with every box drawn and the target box hidden.
+- **Backup** gains optional `files` (each description plus `data`, base64). Older backups restore unchanged; a restore keeps files already on the device.
+

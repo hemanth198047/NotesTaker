@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { store, useStore } from '../state/store';
 import {
   closeNote, go, goView, handleRouteChange, init, newNote, openDialog, openNote, setOnline, toggleFocus,
@@ -21,6 +21,8 @@ import { Welcome } from '../features/onboarding/Welcome';
 import { Toasts } from '../ui/Toasts';
 import { Icon } from '../ui/Icon';
 import { applyUpdate } from './pwa';
+import { ImageDialog } from '../features/media/ImageDialog';
+const PdfDialog = lazy(() => import('../features/media/PdfDialog').then((m) => ({ default: m.PdfDialog })));
 import { BRAND } from '../brand';
 import { routeHref } from './route';
 import { readingVars } from './reading';
@@ -109,6 +111,8 @@ function DialogHost() {
     case 'timer': return <TimerDialog />;
     case 'anki': return <AnkiDialog />;
     case 'graph': return <GraphDialog noteId={d.noteId} />;
+    case 'image': return <ImageDialog fileId={d.fileId} />;
+    case 'pdf': return <Suspense fallback={null}><PdfDialog fileId={d.fileId} /></Suspense>;
     case 'pickBeside': return <PickBesideDialog />;
     case 'savedQuery': return <SavedQueryDialog id={d.id} qkind={d.qkind} seed={d.seed} />;
     case 'confirm': return <ConfirmDialog {...d} />;

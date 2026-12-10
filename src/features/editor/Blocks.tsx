@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
 import { Icon, type IconName } from '../../ui/Icon';
+import { editorCommand } from '../../state/actions';
 import { MATH_EDIT_EVENT, type MathEditDetail } from '../../editor/math';
 
 /** Inserts a footnote marker at the cursor and moves focus to its text field in the panel under the note. */
@@ -42,6 +43,8 @@ export const BLOCKS: BlockItem[] = [
   { id: 'details', label: 'Collapsible section', hint: 'Hide detail until opened', icon: 'disclosure', keywords: 'toggle fold details spoiler hint', run: (e) => e.chain().focus().setDetails().run() },
   { id: 'math', label: 'Formula (inline)', hint: 'LaTeX inside a sentence', icon: 'sigma', keywords: 'latex katex equation maths', run: (e) => { e.chain().focus().insertContent({ type: 'mathInline', attrs: { latex: '' } }).run(); openNewMath(e); } },
   { id: 'footnote', label: 'Footnote', hint: 'A numbered note at the bottom', icon: 'footnote', keywords: 'reference citation source note', run: (e) => insertFootnote(e) },
+  { id: 'image', label: 'Picture', hint: 'From your device', icon: 'image', keywords: 'photo image img upload', run: () => editorCommand('image') },
+  { id: 'file', label: 'File or PDF', hint: 'Attach a document', icon: 'paperclip', keywords: 'attach attachment pdf upload', run: () => editorCommand('file') },
   { id: 'mathblock', label: 'Formula (block)', hint: 'Centred LaTeX display', icon: 'sigma', keywords: 'latex katex equation display maths', run: (e) => { e.chain().focus().insertContent({ type: 'mathBlock', attrs: { latex: '' } }).run(); openNewMath(e); } },
 ];
 

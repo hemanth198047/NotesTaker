@@ -3,7 +3,7 @@ import { isSafeUrl } from './sanitize';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export interface HtmlOptions { titleOf?: (noteId: string) => string | null; notes?: string[] }
+export interface HtmlOptions { titleOf?: (noteId: string) => string | null; notes?: string[]; /** Address to show a stored picture at (a data address for export, a local one on screen). */ imageSrc?: (fileId: string) => string | null; fileName?: (fileId: string) => string | null }
 
 function inline(nodes: PMNode[] = [], o: HtmlOptions): string {
   return nodes.map((n) => {
@@ -39,6 +39,12 @@ function block(n: PMNode, o: HtmlOptions): string {
     case 'blockquote': return `<blockquote>${kids}</blockquote>`;
     case 'codeBlock': return `<pre><code>${esc((n.content ?? []).map((c) => c.text ?? '').join(''))}</code></pre>`;
     case 'horizontalRule': return '<hr>';
+    case 'image': {
+      const src = o.imageSrc?.(String(n.attrs?.fileId));
+      const alt = String(n.attrs?.alt ?? '');
+      return src && /^(data:image\/(png|jpeg|webp|gif);base64,|blob:)/.test(src) ? `<figure class="pic"><img src="${esc(src)}" alt="${esc(alt)}"></figure>` : `<p class="pic-missing">[Picture${alt ? `: ${esc(alt)}` : ''}]</p>`;
+    }
+    case 'attachment': return `<p class="attachment">Attached file: ${esc(String(n.attrs?.name ?? o.fileName?.(String(n.attrs?.fileId)) ?? 'file'))}</p>`;
     case 'mathBlock': return `<pre class="math"><code>${esc(String(n.attrs?.latex ?? ''))}</code></pre>`;
     case 'table': return `<table>${kids}</table>`;
     case 'tableRow': return `<tr>${kids}</tr>`;
@@ -72,6 +78,7 @@ li.task{display:flex;gap:.5em}li.task>div{flex:1}li.task.done>div{color:#5b6475;
 sup.fnref a{text-decoration:none;font-size:.75em;padding:0 .1em}
 .footnotes{font-size:.9em;color:#4a5265;margin-top:2.5em;border-top:1px solid #c9bfae}
 .footnotes h2{font-size:1rem;margin:1em 0 .3em}
+figure.pic{margin:1em 0}figure.pic img{max-width:100%;height:auto;border-radius:4px}.attachment,.pic-missing{color:#4a5265;font-style:italic}
 hr{border:0;border-top:1px solid #c9bfae;margin:2em 0}
 details{margin:1em 0}summary{cursor:pointer;font-weight:600}
 footer{margin-top:3rem;font:13px/1.4 system-ui,sans-serif;color:#5b6475}

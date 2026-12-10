@@ -71,7 +71,7 @@ async def main():
         dl2=await d2.value; bk=json.load(open(await dl2.path())); ok('backup json valid', bk.get('app')=='marginalia' and len(bk.get('notes',[]))>=10)
         # import md
         td=tempfile.mkdtemp(); f=os.path.join(td,'imported.md'); open(f,'w').write('# Imported heading note\n\n- [ ] task one\n- item\n\n**bold** text and <script>alert(1)</script> [x](javascript:alert(1))\n')
-        await pg.locator('input[type=file]').nth(1).set_input_files(f); await pg.wait_for_timeout(700)
+        await pg.locator('input[aria-label="Markdown files"]').set_input_files(f); await pg.wait_for_timeout(700)
         await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
         await pg.locator('.nav-link', has_text='Inbox').click(); await pg.wait_for_timeout(300)
         ok('imported md appears', 'Imported heading note' in await pg.locator('.rows').inner_text())
@@ -83,7 +83,7 @@ async def main():
         await pg2.goto('http://localhost:4173/'); await pg2.wait_for_timeout(400)
         await pg2.get_by_role('button', name='Start with a blank slate').click(); await pg2.wait_for_timeout(400)
         await pg2.get_by_role('button', name='Settings').first.click(); await pg2.wait_for_timeout(300)
-        await pg2.locator('input[type=file]').first.set_input_files(await dl2.path()); await pg2.wait_for_timeout(1000)
+        await pg2.locator('input[aria-label="Backup file"]').set_input_files(await dl2.path()); await pg2.wait_for_timeout(1000)
         await pg2.keyboard.press('Escape'); await pg2.wait_for_timeout(300)
         ok('restore backup in fresh profile', await pg2.locator('.row').count()>=10)
         # keyboard nav

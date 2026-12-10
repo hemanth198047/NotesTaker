@@ -83,6 +83,8 @@ function blockToMd(node: PMNode, depth = 0): string {
       const inner = (body?.content ?? []).map((c) => blockToMd(c)).join('\n\n');
       return `<details${node.attrs?.open ? ' open' : ''}>\n<summary>${inlineToMd(sum?.content).replace(/</g, '&lt;')}</summary>\n\n${inner}\n\n</details>`;
     }
+    case 'image': return `*[Picture${node.attrs?.alt ? `: ${String(node.attrs.alt).replace(/[\[\]*_]/g, ' ')}` : ''}]*`;
+    case 'attachment': return `*[Attached file: ${String(node.attrs?.name ?? 'file').replace(/[\[\]*_]/g, ' ')}]*`;
     default: return (node.content ?? []).map((c) => blockToMd(c, depth)).join('\n\n');
   }
 }

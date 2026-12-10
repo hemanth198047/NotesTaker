@@ -57,7 +57,11 @@ export interface Backup {
   /** Every answer given while studying, for statistics. Absent in older backups. */
   reviewLog?: import('./stats').ReviewLog[];
   focusLog?: import('./stats').FocusLog[];
+  /** Pictures, PDFs and attachments, with their bytes as base64. Absent in older backups. */
+  files?: BackupFile[];
 }
+
+export type BackupFile = import('./files').FileMeta & { data: string };
 
 export const SCHEMA_VERSION = 1;
 export const LIMITS = { title: 300, tag: 50, tags: 50, docBytes: 5_000_000, notebookName: 80 };

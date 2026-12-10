@@ -11,9 +11,13 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "licenses": "node scripts/licenses.mjs",
-    "coverage:inventory": "python3 scripts/coverage.py"
+    "coverage:inventory": "python3 scripts/coverage.py",
+    "prebuild": "node scripts/copy-assets.mjs",
+    "predev": "node scripts/copy-assets.mjs",
+    "pretest": "node scripts/copy-assets.mjs"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "@tiptap/extension-details": "^3.35.2",
     "@tiptap/extension-highlight": "^3.35.2",
     "@tiptap/extension-list": "^3.35.2",
@@ -25,8 +29,10 @@
     "idb": "^8.0.4",
     "katex": "^0.19.1",
     "minisearch": "^7.2.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

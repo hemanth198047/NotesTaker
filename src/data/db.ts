@@ -3,6 +3,7 @@ import type { Note, Notebook } from '../domain/types';
 import type { Version } from '../domain/versions';
 import type { CardState } from '../domain/srs';
 import type { ReviewLog } from '../domain/stats';
+import type { FileMeta } from '../domain/files';
 
 export interface MarginaliaDB extends DBSchema {
   notes: { key: string; value: Note; indexes: { state: string; notebookId: string; updatedAt: number } };
@@ -10,11 +11,12 @@ export interface MarginaliaDB extends DBSchema {
   settings: { key: string; value: { key: string; value: unknown } };
   meta: { key: string; value: { key: string; value: unknown } };
   cards: { key: string; value: CardState };
+  files: { key: string; value: FileMeta & { blob: Blob }; indexes: { noteId: string } };
   revlog: { key: string; value: ReviewLog; indexes: { cardId: string; at: number } };
   versions: { key: string; value: Version; indexes: { noteId: string; savedAt: number } };
 }
 
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 
 export function openMarginalia(name = 'marginalia'): Promise<IDBPDatabase<MarginaliaDB>> {
   return openDB<MarginaliaDB>(name, DB_VERSION, {
@@ -40,6 +42,10 @@ export function openMarginalia(name = 'marginalia'): Promise<IDBPDatabase<Margin
         const log = db.createObjectStore('revlog', { keyPath: 'id' });
         log.createIndex('cardId', 'cardId');
         log.createIndex('at', 'at');
+      }
+      if (oldVersion < 5) {
+        const files = db.createObjectStore('files', { keyPath: 'id' });
+        files.createIndex('noteId', 'noteId');
       }
       // Future versions: add stores in `if (oldVersion < 2) { ... }` blocks, never edit the blocks above.
     },

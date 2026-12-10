@@ -20,6 +20,8 @@ python3 tests/e2e/flow_stage2_5.py   # flashcards, cloze, review sessions, sched
 python3 tests/e2e/axe_stage2_5.py    # axe on the Stage 2.5 screens
 python3 tests/e2e/flow_stage3_1.py   # calculator, footnotes, outliner, slides, graph, calendar, courses and exam plan, statistics, timer (fake clock), Anki export, phone layout
 python3 tests/e2e/axe_stage3_1.py    # axe on the Stage 3.1 screens (set SHOTS=dir to also save screenshots)
+python3 tests/e2e/flow_stage3_2.py   # pictures, paste/drop, OCR, pen, hidden-box cards, files, PDF viewer and highlights, search, exports, backup, offline, phone (needs Pillow; makes its own fixtures)
+python3 tests/e2e/axe_stage3_2.py    # axe on the Stage 3.2 screens
 python3 tests/e2e/screenshots.py     # writes screenshots/ (git-ignored)
 ```
 Edit the Chrome path in each script if yours is not `/usr/bin/google-chrome`.

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { useStore } from '../../state/store';
-import { closeDialog, gradeCard, newCardsLeftToday, openNote } from '../../state/actions';
+import { closeDialog, fileUrl, gradeCard, newCardsLeftToday, openNote } from '../../state/actions';
 import { allCards } from '../../state/cardsCache';
 import { buildQueue, previewLabels, formatInterval, type Grade } from '../../domain/srs';
 import { studyPlan } from '../../domain/exam';
@@ -10,6 +10,23 @@ import { dateKey } from '../../domain/dates';
 import { courseCards } from '../../state/courses';
 import type { Card, Part } from '../../domain/cards';
 import { displayTitle } from '../../domain/notes';
+
+/** Picture with every box drawn; the one being asked about stays solid until the answer is shown. */
+function OcclusionFace({ card, shown }: { card: Card; shown: boolean }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const img = card.image!;
+  useEffect(() => { let live = true; void fileUrl(img.fileId).then((u) => { if (live) setUrl(u); }); return () => { live = false; }; }, [img.fileId]);
+  return (
+    <div className="occ-face">
+      {url ? <img src={url} alt="Study picture with hidden labels" /> : <div className="occ-loading">Loading picture…</div>}
+      {img.rects.map((r, i) => {
+        const target = i === img.target;
+        if (shown && target) return <span key={i} className="occ-box occ-reveal" style={{ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%` }} />;
+        return <span key={i} className={`occ-box${target ? ' occ-target' : ''}`} style={{ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%` }}>{target ? '?' : ''}</span>;
+      })}
+    </div>
+  );
+}
 
 function Parts({ parts }: { parts: Part[] }) {
   return <>{parts.map((p, i) => (p.kind === 'hidden' ? <span key={i} className="cloze-hidden">{p.text}</span> : p.kind === 'answer' ? <strong key={i} className="cloze-answer">{p.text}</strong> : <span key={i}>{p.text}</span>))}</>;
@@ -100,6 +117,7 @@ export function ReviewDialog({ noteId, notebookId }: { noteId?: string; notebook
         <div className="review">
           <p className="review-progress" aria-live="polite">{queue.length} left · {done} answered</p>
           <div className="card-face" aria-label={shown ? 'Answer side' : 'Question side'}>
+            {card.kind === 'occlusion' && card.image ? <OcclusionFace card={card} shown={shown} /> : null}
             <p className="card-front"><Parts parts={shown ? card.back : card.front} /></p>
             {shown && card.kind === 'basic' && <p className="card-question"><span className="sr-only">Question: </span><Parts parts={card.front} /></p>}
           </div>

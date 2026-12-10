@@ -5,6 +5,7 @@ import type { TagStyle } from '../domain/colors';
 import type { SavedQuery, SmartQuery } from '../domain/queries';
 import type { Algo, CardState } from '../domain/srs';
 import type { ReviewLog, FocusLog } from '../domain/stats';
+import type { FileMeta } from '../domain/files';
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 export type Theme = 'system' | 'light' | 'dark';
@@ -30,6 +31,8 @@ export type DialogState =
   | { kind: 'history'; id: string }
   | { kind: 'pickBeside' }
   | { kind: 'review'; noteId?: string; notebookId?: string }
+  | { kind: 'image'; fileId: string }
+  | { kind: 'pdf'; fileId: string }
   | { kind: 'stats' }
   | { kind: 'timer' }
   | { kind: 'graph'; noteId?: string }
@@ -72,6 +75,8 @@ export interface AppState {
   cardStates: Record<string, CardState>;
   /** How many new cards have been started today, so the daily allowance holds across sessions. */
   newToday: { date: string; count: number };
+  /** What is known about each stored file (not the bytes). */
+  files: Record<string, FileMeta>;
   reviewLog: ReviewLog[];
   focusLog: FocusLog[];
   /** A running study timer. `endsAt` is a clock time, so it survives a reload. */
@@ -106,6 +111,7 @@ const initial: AppState = {
   editorEpoch: 0,
   cardStates: {},
   newToday: { date: '', count: 0 },
+  files: {},
   reviewLog: [],
   focusLog: [],
   timer: null,
