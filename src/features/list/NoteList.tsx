@@ -4,6 +4,8 @@ import { swatchById } from '../../domain/colors';
 import { useStore, type ListView } from '../../state/store';
 import { index, newNote, openDialog, setDrawer, emptyTrash, restoreNote, confirmDeleteForever, go, setListView, clearSelection, toggleSelected, selectRange, selectAll, bulkArchive, bulkTrash, bulkPin } from '../../state/actions';
 import { notesForView } from '../../state/selectors';
+import { runSaved } from '../../state/queryRun';
+import { describeQuery } from '../../domain/queries';
 import { displayTitle, previewText } from '../../domain/notes';
 import { makeSnippet, type Segment } from '../../domain/search';
 import { routeHref, viewTitle, type View } from '../../app/route';
@@ -89,7 +91,14 @@ export function NoteList() {
       note: n, segs: makeSnippet(n.text || n.title, h.terms.length ? h.terms : q.split(/\s+/)),
     }));
   }, [view, q, notes]);
-  const plain = useMemo(() => (view.kind === 'search' ? [] : notesForView(all, view, Object.values(notebooks))), [all, view, notebooks]);
+  const savedQueries = useStore((s) => s.savedQueries);
+  const smart = view.kind === 'smart' ? savedQueries.find((x) => x.id === view.id) : undefined;
+  const plain = useMemo(() => {
+    if (view.kind === 'search') return [];
+    if (view.kind === 'smart') return smart ? runSaved(smart.query, all, Object.values(notebooks)) : [];
+    return notesForView(all, view, Object.values(notebooks));
+  }, [all, view, notebooks, smart]);
+  const alreadySaved = view.kind === 'search' && savedQueries.some((x) => x.kind === 'search' && x.query.text.toLowerCase() === q.trim().toLowerCase());
   const rows = results ? results.map((r) => r.note) : plain;
   listIds.current = rows.map((r) => r.id);
 
@@ -113,7 +122,7 @@ export function NoteList() {
   };
 
   const name = view.kind === 'notebook' ? notebooks[view.id]?.name : undefined;
-  const heading = viewTitle(view.kind === 'library' ? { kind: 'all' } : view, name);
+  const heading = viewTitle(view.kind === 'library' ? { kind: 'all' } : view, name, smart?.name);
   const count = rows.length;
 
   return (
@@ -143,6 +152,8 @@ export function NoteList() {
         <h1 className="list-title">{heading}</h1>
         <span className="list-count" aria-live="polite">{ready ? `${count} ${count === 1 ? 'note' : 'notes'}` : ''}</span>
         {view.kind === 'trash' && count > 0 && <button type="button" className="btn btn-quiet btn-sm" onClick={emptyTrash}>Empty Trash</button>}
+        {smart && <button type="button" className="btn btn-quiet btn-sm" onClick={() => openDialog({ kind: 'savedQuery', id: smart.id, qkind: 'smart' })}><Icon name="edit" size={16} /> Edit rule</button>}
+        {view.kind === 'search' && q.trim() && !alreadySaved && <button type="button" className="btn btn-quiet btn-sm" onClick={() => openDialog({ kind: 'savedQuery', id: null, qkind: 'search', seed: { text: q.trim() } })}><Icon name="bookmark" size={16} /> Save search</button>}
         <MenuButton label="List layout" icon="list" items={(['comfortable', 'compact', 'cards'] as ListView[]).map((v) => ({ label: v === 'comfortable' ? 'Comfortable list' : v === 'compact' ? 'Compact list' : 'Cards', checked: listView === v, onSelect: () => setListView(v) }))} />
         <button type="button" className="icon-btn new-btn" aria-label="New note" title="New note (N)" onClick={() => newNote()}><Icon name="plus" /></button>
       </header>
@@ -156,6 +167,8 @@ export function NoteList() {
         {q && <button type="button" className="icon-btn small" aria-label="Clear search" onClick={() => { setQuery(''); searchRef.current?.focus(); }}><Icon name="x" size={16} /></button>}
       </div>
 
+      {view.kind === 'smart' && smart && <p className="list-note"><Icon name="smart" size={16} /> {describeQuery(smart.query, Object.values(notebooks))}</p>}
+      {view.kind === 'smart' && !smart && ready && <p className="list-note"><Icon name="alert" size={16} /> This smart folder no longer exists.</p>}
       {view.kind === 'trash' && count > 0 && <p className="list-note"><Icon name="info" size={16} /> Notes in Trash are deleted for good after {retention} days.</p>}
 
       <div className="list-scroll">
@@ -188,6 +201,7 @@ function Empty({ view, q, hasAny }: { view: View; q: string; hasAny: boolean }) 
     case 'trash': title = 'Trash is empty'; body = 'Deleted notes wait here for a while so you can change your mind.'; action = null; break;
     case 'inbox': title = 'Inbox is clear'; body = 'New notes without a notebook land here. Sort them when you have a minute.'; break;
     case 'notebook': title = 'This notebook is empty'; body = 'Notes you add while it is open are filed here.'; break;
+    case 'smart': title = 'No notes match this rule yet'; body = 'This folder fills itself as notes start to match. Use Edit rule to change what it looks for.'; action = null; break;
     case 'tag': title = `Nothing tagged #${view.path}`; body = 'Add the tag from a note and it will show up here.'; action = null; break;
     default: if (!hasAny) { title = 'Your notes will live here'; }
   }

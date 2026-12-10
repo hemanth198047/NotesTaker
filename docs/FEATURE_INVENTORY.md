@@ -67,12 +67,12 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | C01 | Notebooks (one per course or subject) | Evernote S4; Joplin S8; OneNote S5; Notability subjects S12 | sidebar; M: Notebooks tab | none | S1 | Done |
 | C02 | Nested notebooks and sections | OneNote section groups S5; Joplin sub-notebooks S8; Apple subfolders S6 | tree with expand/collapse | depth limit 4 for usability | S2 | Done |
 | C03 | Tags, including nested tags (`course/topic`) | Bear S14; Standard Notes S13; Evernote S4 | sidebar tag tree; tag picker in editor | none | S1 (flat + `/` paths) | In progress |
-| C04 | Inline `#tags` in text | Bear S14; Keep hashtag labels S7 | autocomplete popover | parsing must ignore code blocks and URLs | S2 | Planned |
-| C05 | Wiki links `[[Note]]` and backlinks panel | Obsidian S2; Bear S14; Roam S10; Logseq S9; RemNote S11 | autocomplete; backlinks panel D/T, sheet on M | rename updates links (needs stable note IDs, see DATA_MODEL) | S2 | Planned |
-| C06 | Unlinked mentions | Obsidian Backlinks S2; Roam S10 | panel under backlinks | index cost, run on idle | S2 | Planned |
+| C04 | Inline `#tags` in text | Bear S14; Keep hashtag labels S7 | autocomplete popover | parsing must ignore code blocks and URLs | S2 | Done |
+| C05 | Wiki links `[[Note]]` and backlinks panel | Obsidian S2; Bear S14; Roam S10; Logseq S9; RemNote S11 | autocomplete; backlinks panel D/T, sheet on M | rename updates links (needs stable note IDs, see DATA_MODEL) | S2 | Done |
+| C06 | Unlinked mentions | Obsidian Backlinks S2; Roam S10 | panel under backlinks | index cost, run on idle | S2 | Done |
 | C07 | Graph view | Obsidian S2; Roam S10; Logseq S9 | D/T interactive; M list-first fallback | unusable at scale per reviews S10, so ship local graph first | S3 | Backlog |
 | C08 | Block references and transclusion | Roam S10; Logseq S9; Notion synced blocks S1 | same | needs per-block IDs in schema (reserved from S1) | S4 | Backlog |
-| C09 | Smart folders (saved filters that stay current) | Apple Notes S6; Logseq/Roam queries S9 S10 | same | built on the search query model | S2 | Planned |
+| C09 | Smart folders (saved filters that stay current) | Apple Notes S6; Logseq/Roam queries S9 S10 | same | built on the search query model | S2 | Done |
 | C10 | Properties (typed metadata) and table/board views | Obsidian Properties and Bases S2; Notion databases S1 | table view D/T; M card list | schema stability, see DATA_MODEL `properties` | S4 | Backlog |
 | C11 | Relations and rollups | Notion S1 | D/T only | depends on C10 | S8 | Backlog |
 | C12 | Canvas / whiteboard of notes | Obsidian Canvas S2; Logseq whiteboards S9 | D/T pan-zoom; M view-only first | pointer-event based, touch tested | S4 | Backlog |
@@ -85,7 +85,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 |---|---|---|---|---|---|---|
 | D01 | Full-text search with highlighted snippets and typo tolerance | baseline; Evernote S4 | `/` focuses search on D; M: search tab | local index (MiniSearch, MIT); index kept in memory, rebuilt from IndexedDB | S1 | Done |
 | D02 | Filters by notebook, tag, type, colour, date | Keep filters S7; Evernote operators S4 | filter chips | none | S1 (notebook, tag, state) / S2 (rest) | In progress |
-| D03 | Saved searches | Apple smart folders S6; Evernote S4 | sidebar section | same as C09 | S2 | Planned |
+| D03 | Saved searches | Apple smart folders S6; Evernote S4 | sidebar section | same as C09 | S2 | Done |
 | D04 | Quick switcher and command palette | Obsidian S2 | `Ctrl/Cmd+K`; M: search button opens the same sheet | keyboard and screen-reader tested | S1 | Done |
 | D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Evernote S4; OneNote audio search S5 | same | depends on E02, E05, E11; OCR runs on-device | S3 | Backlog |
 | D06 | Handwriting search | Notability S12; Keep S7 | same | on-device recognition is heavy; see E09 | S6 | Backlog |

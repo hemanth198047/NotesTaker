@@ -7,6 +7,7 @@ import { Details, DetailsSummary, DetailsContent } from '@tiptap/extension-detai
 import { isSafeUrl } from '../domain/sanitize';
 import { MathInline, MathBlock } from './math';
 import { Find } from './find';
+import { WikiLink } from './wikiLink';
 
 export function buildExtensions() {
   return [
@@ -21,7 +22,7 @@ export function buildExtensions() {
     TableRow, TableHeader, TableCell,
     Details.configure({ persist: true, HTMLAttributes: { class: 'details' } }),
     DetailsSummary, DetailsContent,
-    MathInline, MathBlock,
+    MathInline, MathBlock, WikiLink,
     Find,
     Placeholder.configure({ placeholder: 'Start writing. Type “/” for blocks, “- [ ] ” for a checklist or “## ” for a heading.' }),
   ];

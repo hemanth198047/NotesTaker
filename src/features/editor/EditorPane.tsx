@@ -5,6 +5,8 @@ import { MATH_EDIT_EVENT, type MathEditDetail } from '../../editor/math';
 import { BLOCKS, SlashMenu } from './Blocks';
 import { MathDialog } from './MathDialog';
 import { FindBar } from './FindBar';
+import { SuggestMenu } from './Suggest';
+import { LinksPanel } from './LinksPanel';
 import { OutlineList, OutlinePanel, useOutline } from './Outline';
 import { useIsPhone } from '../../ui/useMedia';
 import { toggleFocus, toggleOutline } from '../../state/actions';
@@ -17,6 +19,7 @@ import {
 import { isSafeUrl } from '../../domain/sanitize';
 import { readingMinutes, wordCount } from '../../domain/notes';
 import { normalizeTag } from '../../domain/tags';
+import { inlineTagsOf } from '../../domain/inlineTags';
 import { Icon, type IconName } from '../../ui/Icon';
 import { MenuButton } from '../../ui/Menu';
 import { Dialog } from '../../ui/Dialog';
@@ -148,6 +151,7 @@ function TagBar({ note }: { note: Note }) {
   const [draft, setDraft] = useState('');
   const suggestions = useMemo(() => [...new Set(Object.values(notes).flatMap((n) => n.tags))].sort(), [notes]);
   const locked = note.state === 'trashed';
+  const inline = inlineTagsOf(note);
   const add = () => {
     const t = normalizeTag(draft);
     setDraft('');
@@ -169,8 +173,8 @@ function TagBar({ note }: { note: Note }) {
       <ul className="chips" aria-label="Tags">
         {note.tags.map((t) => (
           <li key={t} className="chip">
-            <span>#{t}</span>
-            {!locked && <button type="button" aria-label={`Remove tag ${t}`} onClick={() => setTags(note.id, note.tags.filter((x) => x !== t))}><Icon name="x" size={12} /></button>}
+            <span title={inline.includes(t) ? 'Typed in the text. Delete it there to remove the tag.' : undefined}>#{t}</span>
+            {!locked && !inline.includes(t) && <button type="button" aria-label={`Remove tag ${t}`} onClick={() => setTags(note.id, note.tags.filter((x) => x !== t))}><Icon name="x" size={12} /></button>}
           </li>
         ))}
       </ul>
@@ -319,6 +323,7 @@ export function EditorPane({ note }: { note: Note }) {
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); editor?.commands.focus('start'); } }} />
           <TagBar note={note} />
           <EditorContent editor={editor} className="ed-content" />
+          <LinksPanel note={note} />
         </div>
       </div>
       {editor && outlineOpen && !phone && <OutlinePanel editor={editor} items={outline} onClose={() => toggleOutline(false)} />}
@@ -330,6 +335,7 @@ export function EditorPane({ note }: { note: Note }) {
       </footer>
       {linkOpen && editor && <LinkDialog editor={editor} onClose={() => setLinkOpen(false)} />}
       {editor && !trashed && <SlashMenu editor={editor} />}
+      {editor && !trashed && <SuggestMenu editor={editor} noteId={note.id} />}
       {editor && mathEdit && <MathDialog editor={editor} pos={mathEdit.pos} initial={mathEdit.latex} block={mathEdit.block} onClose={() => { setMathEdit(null); setTimeout(() => editor.commands.focus(), 0); }} />}
       {editor && outlineOpen && phone && (
         <Dialog title="Outline" size="sm" onClose={() => toggleOutline(false)}><OutlineList editor={editor} items={outline} onJump={() => toggleOutline(false)} /></Dialog>

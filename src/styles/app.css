@@ -508,3 +508,29 @@ textarea.field { resize: vertical; min-height: 96px; line-height: 1.5; }
 .app[data-focus='true'] .sidebar, .app[data-focus='true'] .list-pane, .app[data-focus='true'] .tabbar, .app[data-focus='true'] .toolbar, .app[data-focus='true'] .ed-head, .app[data-focus='true'] .ed-foot, .app[data-focus='true'] .meta-bar, .app[data-focus='true'] .outline-panel, .app[data-focus='true'] .banners { display: none !important; }
 .app[data-focus='true'] .ed-scroll { padding-top: 6vh; }
 .app[data-focus='true'] .main-pane { display: flex !important; }
+
+/* Stage 2.3: wiki links, links panel, smart folders */
+.wikilink { color: var(--accent-text, var(--accent)); text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; cursor: pointer; border-radius: 3px; padding: 0 1px; }
+.wikilink:hover { background: var(--surface-2); text-decoration-style: solid; }
+.wikilink:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 1px; }
+.wikilink.wl-missing { color: var(--ink-2); text-decoration-style: wavy; cursor: not-allowed; }
+.wikilink.wl-trashed { color: var(--ink-2); text-decoration-line: line-through; }
+.ProseMirror-selectednode.wikilink, .wikilink.ProseMirror-selectednode { background: var(--surface-2); outline: 2px solid var(--accent); }
+.links-panel { margin: 32px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); font-family: var(--font-ui); }
+.links-panel details + details { margin-top: 6px; }
+.links-panel summary { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 6px 4px; color: var(--ink-2); font-size: .875rem; font-weight: 600; border-radius: var(--r-sm); }
+.links-panel summary:hover { color: var(--ink); background: var(--surface-2); }
+.links-count { font-weight: 500; font-variant-numeric: tabular-nums; background: var(--surface-2); border-radius: 99px; padding: 0 8px; font-size: .75rem; }
+.link-list { list-style: none; margin: 4px 0 0; padding: 0 0 0 4px; }
+.link-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px; border-radius: var(--r-sm); }
+.link-row:hover { background: var(--surface-2); }
+.link-row-title { color: var(--ink); text-decoration: none; padding: 6px 4px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-row-title:hover { text-decoration: underline; }
+.chip span[title] { cursor: help; }
+.field-hint { color: var(--ink-2); font-size: .875rem; margin: 6px 0 0; }
+.field-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 599px) { .field-row { grid-template-columns: 1fr; } }
+.check-row { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.check { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.field-hint.spaced, .field-row.spaced, .check-row.spaced { margin-top: 14px; }

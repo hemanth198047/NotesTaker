@@ -1,9 +1,10 @@
 import type { PMNode } from './types';
+import { NOTE_ID_RE } from './links';
 
 const NODES = new Set([
   'doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem',
   'blockquote', 'codeBlock', 'horizontalRule', 'hardBreak', 'text',
-  'table', 'tableRow', 'tableHeader', 'tableCell', 'details', 'detailsSummary', 'detailsContent', 'mathInline', 'mathBlock',
+  'table', 'tableRow', 'tableHeader', 'tableCell', 'details', 'detailsSummary', 'detailsContent', 'mathInline', 'mathBlock', 'wikiLink',
 ]);
 export const MAX_LATEX = 2000;
 const intAttr = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 50 ? n : 1; };
@@ -41,6 +42,11 @@ function sanitizeNode(node: PMNode): PMNode | PMNode[] {
   if (node.type === 'mathInline' || node.type === 'mathBlock') {
     const latex = typeof node.attrs?.latex === 'string' ? node.attrs.latex.slice(0, MAX_LATEX) : '';
     return { type: node.type, attrs: { latex } };
+  }
+  if (node.type === 'wikiLink') {
+    const id = node.attrs?.noteId;
+    if (typeof id !== 'string' || !NOTE_ID_RE.test(id)) return [];
+    return { type: 'wikiLink', attrs: { noteId: id, title: typeof node.attrs?.title === 'string' ? node.attrs.title.slice(0, 300) : '' } };
   }
   if (node.type === 'tableCell' || node.type === 'tableHeader') clean.attrs = { colspan: intAttr(node.attrs?.colspan), rowspan: intAttr(node.attrs?.rowspan), colwidth: null };
   else if (node.type === 'details') clean.attrs = { open: node.attrs?.open === true };

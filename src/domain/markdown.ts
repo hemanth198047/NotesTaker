@@ -2,6 +2,11 @@ import type { Note, PMNode } from './types';
 import { docToText, emptyDoc } from './notes';
 import { isSafeUrl, sanitizeDoc } from './sanitize';
 
+/** Lets Markdown export show a linked note's current title and import find a note by title. Set once by the app. */
+export interface LinkResolver { titleOf(id: string): string | null; idOf(title: string): string | null }
+let resolver: LinkResolver | null = null;
+export function setLinkResolver(r: LinkResolver | null) { resolver = r; }
+
 /* ------------------------------------------------------------------ export */
 
 const esc = (s: string) => s.replace(/([\\*_`\[\]~$])/g, '\\$1').replace(/==/g, '\\=\\=');
@@ -10,6 +15,7 @@ function inlineToMd(nodes: PMNode[] = []): string {
   return nodes.map((n) => {
     if (n.type === 'hardBreak') return '  \n';
     if (n.type === 'mathInline') { const l = String(n.attrs?.latex ?? '').replace(/[$\n]/g, ' ').trim(); return l ? `$${l}$` : ''; }
+    if (n.type === 'wikiLink') { const t = (resolver?.titleOf(String(n.attrs?.noteId)) ?? String(n.attrs?.title ?? '')).replace(/[\[\]|\n]/g, ' ').trim(); return t ? `[[${t}]]` : ''; }
     if (n.type !== 'text') return '';
     const raw = n.text ?? '';
     const marks = (n.marks ?? []).map((m) => m.type);
@@ -96,9 +102,10 @@ const protect = (s: string) => s.replace(/\\([\\`*_{}\[\]()#+\-.!~=>|$])/g, (_m,
 const restore = (s: string) => s.replace(/[\ue000-\ue07f]/g, (c) => String.fromCharCode(c.charCodeAt(0) - PUA));
 
 type Mark = { type: string; attrs?: Record<string, unknown> };
-interface Pattern { re: RegExp; kind: 'math' | 'code' | 'link' | 'bold' | 'strike' | 'highlight' | 'italic' }
+interface Pattern { re: RegExp; kind: 'wiki' | 'math' | 'code' | 'link' | 'bold' | 'strike' | 'highlight' | 'italic' }
 const PATTERNS: Pattern[] = [
   { re: /`([^`]+)`/, kind: 'code' },
+  { re: /\[\[([^\[\]\n|]{1,300})\]\]/, kind: 'wiki' },
   { re: /(?<![\\$\w])\$(?=[^\s$])([^$\n]+?)(?<=[^\s$])\$(?![\d$\w])/, kind: 'math' },
   { re: /\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/, kind: 'link' },
   { re: /\*\*(?=\S)(.+?)(?<=\S)\*\*(?!\*)/, kind: 'bold' },
@@ -125,7 +132,11 @@ function parseInline(src: string, marks: Mark[] = []): PMNode[] {
   const before = textNode(src.slice(0, idx), marks);
   const after = parseInline(src.slice(idx + m[0].length), marks);
   let mid: PMNode[];
-  if (p.kind === 'math') mid = [{ type: 'mathInline', attrs: { latex: restore(m[1]) } }];
+  if (p.kind === 'wiki') {
+    const title = restore(m[1]).trim();
+    const id = resolver?.idOf(title) ?? null;
+    mid = id ? [{ type: 'wikiLink', attrs: { noteId: id, title } }] : textNode(`[[${m[1]}]]`, marks);
+  } else if (p.kind === 'math') mid = [{ type: 'mathInline', attrs: { latex: restore(m[1]) } }];
   else if (p.kind === 'code') mid = textNode(m[1], [...marks, { type: 'code' }]);
   else if (p.kind === 'link') {
     const href = restore(m[2]);

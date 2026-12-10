@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { Note, Notebook } from '../domain/types';
 import type { Route } from '../app/route';
 import type { TagStyle } from '../domain/colors';
+import type { SavedQuery, SmartQuery } from '../domain/queries';
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 export type Theme = 'system' | 'light' | 'dark';
@@ -24,6 +25,7 @@ export type DialogState =
   | { kind: 'tagStyle'; path: string }
   | { kind: 'bulkTag'; ids: string[] }
   | { kind: 'bulkMove'; ids: string[] }
+  | { kind: 'savedQuery'; id: string | null; qkind: 'smart' | 'search'; seed?: Partial<SmartQuery> }
   | { kind: 'confirm'; title: string; body: string; confirmLabel: string; danger?: boolean; run: () => void };
 
 export type ListView = 'comfortable' | 'compact' | 'cards';
@@ -53,6 +55,7 @@ export interface AppState {
   selectAnchor: string | null;
   focusMode: boolean;
   outlineOpen: boolean;
+  savedQueries: SavedQuery[];
 }
 
 const initial: AppState = {
@@ -76,6 +79,7 @@ const initial: AppState = {
   selectAnchor: null,
   focusMode: false,
   outlineOpen: false,
+  savedQueries: [],
 };
 
 let state = initial;

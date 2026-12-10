@@ -12,8 +12,13 @@ import { newId } from '../domain/ids';
 import { canMoveNotebook, depthOf, MAX_NOTEBOOK_DEPTH } from '../domain/notebooks';
 import { isSwatchId, cleanTagStyles, type TagStyle } from '../domain/colors';
 import { routeHref, type View, parseRoute } from '../app/route';
+import { LinkIndex, linkMention } from '../domain/links';
+import { syncInlineTags } from '../domain/inlineTags';
+import { cleanSavedQueries, cleanQuery, type SavedQuery, type SmartQuery } from '../domain/queries';
 
 export const index = new SearchIndex();
+/** Which notes link to which. Kept in step with every save. */
+export const links = new LinkIndex();
 let repo: Repo | null = null;
 let deviceId = 'local';
 
@@ -66,6 +71,7 @@ export function retrySaveNow() {
 export function hasUnsavedWrites() { return pending.size > 0; }
 
 function commit(n: Note) {
+  links.set(n);
   store.set((s) => ({ notes: { ...s.notes, [n.id]: n }, save: 'saving' }));
   index.upsert(n);
   pending.set(n.id, n);
@@ -96,7 +102,10 @@ export async function init() {
     const live = notes.filter((n) => !expired.includes(n));
 
     index.rebuild(live);
+    links.rebuild(live);
+    const savedQueries = cleanSavedQueries(await repo.getSetting<unknown>('savedQueries', []));
     store.set({
+      savedQueries,
       ready: true,
       notes: Object.fromEntries(live.map((n) => [n.id, n])),
       notebooks: Object.fromEntries(notebooks.map((b) => [b.id, b])),
@@ -259,7 +268,11 @@ export function editNote(id: string, patch: { title?: string; doc?: PMNode }) {
   if (!n) return;
   const next: Partial<Note> = {};
   if (patch.title !== undefined) next.title = patch.title.slice(0, 300);
-  if (patch.doc) { next.doc = patch.doc; next.text = docToText(patch.doc); }
+  if (patch.doc) {
+    next.doc = patch.doc; next.text = docToText(patch.doc);
+    const s = syncInlineTags({ doc: patch.doc, tags: n.tags, properties: n.properties });
+    next.tags = s.tags; next.properties = s.properties;
+  }
   try { validateNote({ ...n, ...next }); } catch (e) {
     store.set({ save: 'error', saveError: e instanceof Error ? e.message : 'Invalid note' });
     return;
@@ -311,7 +324,7 @@ export async function deleteForever(ids: string[]) {
   try {
     for (const id of ids) pending.delete(id);
     await repo.deleteNotes(ids);
-    ids.forEach((id) => index.remove(id));
+    ids.forEach((id) => { index.remove(id); links.remove(id); });
     store.set((s) => {
       const notes = { ...s.notes };
       ids.forEach((id) => delete notes[id]);
@@ -458,7 +471,7 @@ export function exportNoteMarkdown(id: string) {
 
 export function exportBackup() {
   const s = store.get();
-  const b = makeBackup(Object.values(s.notes), Object.values(s.notebooks));
+  const b = makeBackup(Object.values(s.notes), Object.values(s.notebooks), Date.now(), s.savedQueries);
   const stamp = new Date().toISOString().slice(0, 10);
   download(`Marginalia backup ${stamp}.json`, JSON.stringify(b), 'application/json');
   toast(`Backup downloaded (${b.notes.length} notes). It is not encrypted, so keep it somewhere private.`, 'success');
@@ -492,7 +505,10 @@ export async function restoreBackupFile(file: File) {
     const plan = planRestore(Object.values(s.notes), Object.values(s.notebooks), incoming);
     await repo.putNotebooks(plan.notebooks);
     await repo.putNotes(plan.notes);
-    plan.notes.forEach((n) => index.upsert(n));
+    plan.notes.forEach((n) => { index.upsert(n); links.set(n); });
+    const have = new Set(s.savedQueries.map((q) => q.id));
+    const addedQueries = (incoming.savedQueries ?? []).filter((q) => !have.has(q.id));
+    if (addedQueries.length) await persistQueries([...s.savedQueries, ...addedQueries]);
     store.set((st) => ({
       notes: { ...st.notes, ...Object.fromEntries(plan.notes.map((n) => [n.id, n])) },
       notebooks: { ...st.notebooks, ...Object.fromEntries(plan.notebooks.map((b) => [b.id, b])) },
@@ -501,6 +517,50 @@ export async function restoreBackupFile(file: File) {
   } catch (e) {
     toast(e instanceof Error ? e.message : "Couldn't restore that file.", 'error');
   }
+}
+
+/* ----------------------------------------------- smart folders, saved searches */
+
+async function persistQueries(list: SavedQuery[]) {
+  store.set({ savedQueries: list });
+  try { await repo?.setSetting('savedQueries', list); } catch { toast("Couldn't save that change.", 'error'); }
+}
+
+export function saveQuery(id: string | null, name: string, kind: 'smart' | 'search', query: SmartQuery): string {
+  const clean = cleanQuery(query);
+  const list = store.get().savedQueries;
+  const existing = id ? list.find((q) => q.id === id) : undefined;
+  const rec: SavedQuery = { id: existing?.id ?? newId(), name: name.trim().slice(0, 80) || 'Untitled', kind: existing?.kind ?? kind, query: clean, createdAt: existing?.createdAt ?? Date.now() };
+  void persistQueries(existing ? list.map((q) => (q.id === rec.id ? rec : q)) : [...list, rec]);
+  return rec.id;
+}
+
+export function deleteQuery(id: string) {
+  const list = store.get().savedQueries;
+  const gone = list.find((q) => q.id === id);
+  if (!gone) return;
+  void persistQueries(list.filter((q) => q.id !== id));
+  if (store.get().route.view.kind === 'smart' && (store.get().route.view as { id: string }).id === id) go('#/all');
+  toast(`Removed “${gone.name}”. Your notes were not changed.`, 'info', { label: 'Undo', run: () => void persistQueries([...store.get().savedQueries, gone]) });
+}
+
+/** Turns the first plain mention of a note's title in another note into a [[link]]. */
+export function linkMentionIn(sourceId: string, targetId: string): boolean {
+  const s = store.get().notes[sourceId];
+  const t = store.get().notes[targetId];
+  if (!s || !t) return false;
+  const label = t.title.trim();
+  const doc = linkMention(s.doc, label, targetId, label);
+  if (!doc) return false;
+  editNote(sourceId, { doc });
+  return true;
+}
+
+/** Creates an empty note for an unresolved [[link]] and returns its id. Does not navigate. */
+export function createNoteForLink(title: string): string {
+  const n = createNote({ title: title.trim().slice(0, 300), deviceId, notebookId: store.get().route.view.kind === 'notebook' ? (store.get().route.view as { id: string }).id : null });
+  commit(n);
+  return n.id;
 }
 
 /* --------------------------------------------------------------- app level */

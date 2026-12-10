@@ -42,9 +42,13 @@ export function getCommands(s: AppState = store.get()): Command[] {
     { id: 'go.trash', title: 'Go to Trash', icon: 'trash', run: () => goView({ kind: 'trash' }) },
     { id: 'go.search', title: 'Search notes', icon: 'search', shortcut: '/', run: () => { goView({ kind: 'search', q: '' }); setTimeout(() => document.getElementById('list-search')?.focus(), 0); } },
     { id: 'nb.new', title: 'New notebook…', icon: 'book', run: () => openDialog({ kind: 'notebook', id: null }) },
+    { id: 'smart.new', title: 'New smart folder…', icon: 'smart', keywords: 'saved filter rule query', run: () => openDialog({ kind: 'savedQuery', id: null, qkind: 'smart' }) },
   );
   for (const b of Object.values(s.notebooks).sort((a, c) => a.sort - c.sort)) {
     cmds.push({ id: `go.nb.${b.id}`, title: `Go to notebook: ${b.name}`, icon: 'book', keywords: 'notebook course', run: () => goView({ kind: 'notebook', id: b.id }) });
+  }
+  for (const q of s.savedQueries) {
+    cmds.push({ id: `go.q.${q.id}`, title: `Go to ${q.kind === 'smart' ? 'smart folder' : 'saved search'}: ${q.name}`, icon: q.kind === 'smart' ? 'smart' : 'bookmark', keywords: 'saved', run: () => goView(q.kind === 'smart' ? { kind: 'smart', id: q.id } : { kind: 'search', q: q.query.text }) });
   }
   cmds.push(
     { id: 'theme.light', title: 'Theme: Light', icon: 'sun', keywords: 'appearance', run: () => setTheme('light') },

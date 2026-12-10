@@ -2,6 +2,7 @@ import { isSwatchId } from './colors';
 import { LIMITS, SCHEMA_VERSION, type Note, type PMNode } from './types';
 import { newId } from './ids';
 import { normalizeTags } from './tags';
+import { syncInlineTags } from './inlineTags';
 
 export class ValidationError extends Error {}
 
@@ -16,6 +17,7 @@ export function docToText(doc: PMNode): string {
     if (node.type === 'text') { line.s += node.text ?? ''; return; }
     if (node.type === 'hardBreak') { line.s += '\n'; return; }
     if (node.type === 'mathInline') { line.s += String(node.attrs?.latex ?? ''); return; }
+    if (node.type === 'wikiLink') { line.s += String(node.attrs?.title ?? ''); return; }
     if (node.type === 'mathBlock') { lines.push(String(node.attrs?.latex ?? '')); return; }
     const isBlock = ['paragraph', 'heading', 'codeBlock', 'horizontalRule', 'detailsSummary'].includes(node.type);
     if (isBlock) {
@@ -66,6 +68,7 @@ export interface NewNoteInit {
 export function createNote(init: NewNoteInit): Note {
   const now = init.now ?? Date.now();
   const doc = init.doc ?? emptyDoc();
+  const synced = syncInlineTags({ doc, tags: normalizeTags(init.tags ?? []), properties: init.properties ?? {} });
   return {
     id: newId(now),
     schemaVersion: SCHEMA_VERSION,
@@ -73,13 +76,13 @@ export function createNote(init: NewNoteInit): Note {
     doc,
     text: docToText(doc),
     notebookId: init.notebookId ?? null,
-    tags: normalizeTags(init.tags ?? []),
+    tags: synced.tags,
     pinned: false,
     favorite: false,
     state: 'active',
     trashedAt: null,
     color: null,
-    properties: init.properties ?? {},
+    properties: synced.properties,
     createdAt: now,
     updatedAt: now,
     rev: 1,

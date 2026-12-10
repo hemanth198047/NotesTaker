@@ -4,11 +4,12 @@ import { SCHEMA_VERSION } from './types';
 import { docToText, validateNote } from './notes';
 import { sanitizeDoc } from './sanitize';
 import { normalizeTags } from './tags';
+import { cleanSavedQueries, type SavedQuery } from './queries';
 
 export class BackupError extends Error {}
 
-export function makeBackup(notes: Note[], notebooks: Notebook[], now = Date.now()): Backup {
-  return { app: 'marginalia', version: 1, exportedAt: now, notes, notebooks };
+export function makeBackup(notes: Note[], notebooks: Notebook[], now = Date.now(), savedQueries: SavedQuery[] = []): Backup {
+  return { app: 'marginalia', version: 1, exportedAt: now, notes, notebooks, savedQueries };
 }
 
 const str = (v: unknown, d = '') => (typeof v === 'string' ? v : d);
@@ -63,7 +64,7 @@ export function parseBackup(json: string): Backup {
       updatedAt: num(b.updatedAt, Date.now()),
       state: b.state === 'trashed' ? 'trashed' : 'active',
     }));
-  return { app: 'marginalia', version: 1, exportedAt: num(r.exportedAt), notes, notebooks };
+  return { app: 'marginalia', version: 1, exportedAt: num(r.exportedAt), notes, notebooks, savedQueries: cleanSavedQueries(r.savedQueries) };
 }
 
 /** Which incoming records should be written: new ones, and ones newer than what we have. */

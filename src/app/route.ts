@@ -7,6 +7,7 @@ export type View =
   | { kind: 'notebook'; id: string }
   | { kind: 'tag'; path: string }
   | { kind: 'search'; q: string }
+  | { kind: 'smart'; id: string }
   | { kind: 'library' };
 
 export interface Route { view: View; noteId: string | null; create: boolean }
@@ -31,6 +32,7 @@ export function parseRoute(hash: string): Route {
     case 'library': view = { kind: 'library' }; break;
     case 'notebook': view = arg ? { kind: 'notebook', id: arg } : { kind: 'all' }; break;
     case 'tag': view = arg ? { kind: 'tag', path: segs.slice(1).join('/') } : { kind: 'all' }; break;
+    case 'smart': view = arg ? { kind: 'smart', id: arg } : { kind: 'all' }; break;
     case 'search': view = { kind: 'search', q: segs.slice(1).join('/') }; break;
     default: view = { kind: 'all' };
   }
@@ -42,6 +44,7 @@ const enc = encodeURIComponent;
 export function viewPath(v: View): string {
   switch (v.kind) {
     case 'notebook': return `notebook/${enc(v.id)}`;
+    case 'smart': return `smart/${enc(v.id)}`;
     case 'tag': return `tag/${v.path.split('/').map(enc).join('/')}`;
     case 'search': return `search/${enc(v.q)}`;
     default: return v.kind;
@@ -56,7 +59,7 @@ export function sameView(a: View, b: View): boolean {
   return viewPath(a) === viewPath(b);
 }
 
-export function viewTitle(v: View, notebookName?: string): string {
+export function viewTitle(v: View, notebookName?: string, savedName?: string): string {
   switch (v.kind) {
     case 'all': return 'All notes';
     case 'inbox': return 'Inbox';
@@ -66,6 +69,7 @@ export function viewTitle(v: View, notebookName?: string): string {
     case 'notebook': return notebookName ?? 'Notebook';
     case 'tag': return `#${v.path}`;
     case 'search': return 'Search';
+    case 'smart': return savedName ?? 'Smart folder';
     case 'library': return 'Library';
   }
 }

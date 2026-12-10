@@ -50,6 +50,8 @@ export interface Backup {
   exportedAt: number;
   notes: Note[];
   notebooks: Notebook[];
+  /** Smart folders and saved searches. Absent in older backups. */
+  savedQueries?: import('./queries').SavedQuery[];
 }
 
 export const SCHEMA_VERSION = 1;

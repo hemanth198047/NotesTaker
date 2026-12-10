@@ -6,9 +6,11 @@ import { swatchById } from '../../domain/colors';
 import { buildTagTree, type TagNode } from '../../domain/tags';
 import { routeHref, sameView, type View } from '../../app/route';
 import { BRAND } from '../../brand';
+import type { SavedQuery } from '../../domain/queries';
 import { Icon, type IconName } from '../../ui/Icon';
 import { MenuButton } from '../../ui/Menu';
-import { deleteNotebook, newNote, openDialog, setDrawer, setTheme, toggleNotebookCollapsed } from '../../state/actions';
+import { runSaved } from '../../state/queryRun';
+import { deleteQuery, deleteNotebook, newNote, openDialog, setDrawer, setTheme, toggleNotebookCollapsed } from '../../state/actions';
 
 function NavLink({ view, icon, label, count, current, dot }: { view: View; icon?: IconName; label: string; count?: number; current: View; dot?: string }) {
   const active = sameView(view, current);
@@ -76,7 +78,32 @@ function NotebookRow({ node, current, counts }: { node: NotebookNode; current: V
   );
 }
 
+function SavedRow({ q, current, count }: { q: SavedQuery; current: View; count?: number }) {
+  const smart = q.kind === 'smart';
+  const view: View = smart ? { kind: 'smart', id: q.id } : { kind: 'search', q: q.query.text };
+  const active = sameView(view, current);
+  return (
+    <li>
+      <div className="nb-row">
+        <span className="twisty-spacer" />
+        <a href={routeHref(view)} className={`nav-link${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
+          <Icon name={smart ? 'smart' : 'bookmark'} size={18} />
+          <span className="nav-label">{q.name}</span>
+          {count !== undefined && count > 0 && <span className="nav-count">{count}</span>}
+        </a>
+        <MenuButton label={`Options for ${q.name}`} buttonClassName="icon-btn small nb-more" items={[
+          { label: smart ? 'Edit rule' : 'Rename', icon: 'edit', onSelect: () => openDialog({ kind: 'savedQuery', id: q.id, qkind: q.kind }) },
+          { label: smart ? 'Delete folder' : 'Delete search', icon: 'trash', danger: true, onSelect: () => openDialog({
+            kind: 'confirm', title: `Delete “${q.name}”?`, body: 'Only the saved rule is removed. Your notes are not changed.', confirmLabel: 'Delete', danger: true, run: () => deleteQuery(q.id),
+          }) },
+        ]} />
+      </div>
+    </li>
+  );
+}
+
 export function Sidebar() {
+  const saved = useStore((s) => s.savedQueries);
   const notes = useStore((s) => s.notes);
   const notebooks = useStore((s) => s.notebooks);
   const route = useStore((s) => s.route);
@@ -87,6 +114,9 @@ export function Sidebar() {
   const tags = useMemo(() => buildTagTree(all.filter((n) => n.state === 'active')), [all]);
   const tree = useMemo(() => buildNotebookTree(Object.values(notebooks)), [notebooks]);
   const rolled = useMemo(() => rolledNotebookCounts(counts.byNotebook, Object.values(notebooks)), [counts, notebooks]);
+  const savedCounts = useMemo(() => Object.fromEntries(saved.filter((q) => q.kind === 'smart').map((q) => [q.id, runSaved(q.query, all, Object.values(notebooks)).length])), [saved, all, notebooks]);
+  const smartList = saved.filter((q) => q.kind === 'smart');
+  const searchList = saved.filter((q) => q.kind === 'search');
   const cur = route.view;
   const nextTheme = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light';
 
@@ -122,6 +152,22 @@ export function Sidebar() {
             {tree.length === 0 && <p className="side-hint">Make a notebook for each course or project.</p>}
             <ul className="nb-tree">{tree.map((n) => <NotebookRow key={n.notebook.id} node={n} current={cur} counts={rolled} />)}</ul>
           </div>
+
+          <div className="nav-heading">
+            <h2>Smart folders</h2>
+            <button type="button" className="icon-btn small" aria-label="New smart folder" title="New smart folder" onClick={() => openDialog({ kind: 'savedQuery', id: null, qkind: 'smart' })}><Icon name="plus" size={16} /></button>
+          </div>
+          <div className="nav-group">
+            {smartList.length === 0 && <p className="side-hint">Save a rule, like “tagged exam, edited this week”, and it keeps itself up to date.</p>}
+            <ul className="nb-tree">{smartList.map((q) => <SavedRow key={q.id} q={q} current={cur} count={savedCounts[q.id]} />)}</ul>
+          </div>
+
+          {searchList.length > 0 && (
+            <>
+              <div className="nav-heading"><h2>Saved searches</h2></div>
+              <ul className="nb-tree">{searchList.map((q) => <SavedRow key={q.id} q={q} current={cur} />)}</ul>
+            </>
+          )}
 
           {tags.length > 0 && (
             <>
