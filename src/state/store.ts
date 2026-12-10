@@ -24,6 +24,7 @@ export interface Toast {
 export type DialogState =
   | null
   | { kind: 'settings' }
+  | { kind: 'sync' }
   | { kind: 'shortcuts' }
   | { kind: 'palette' }
   | { kind: 'templates' }
@@ -55,6 +56,15 @@ export interface Reading { font: 'serif' | 'sans' | 'mono'; size: number; width:
 export const DEFAULT_READING: Reading = { font: 'serif', size: 17, width: 'medium', spacing: 'normal' };
 export interface Prefs { reading: Reading; theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[]; versionRetentionDays: number; srsAlgo: Algo; newPerDay: number; desiredRetention: number; focusMin: number; breakMin: number; speechOk: boolean }
 
+export interface SyncState {
+  account: string | null;
+  status: 'off' | 'idle' | 'syncing' | 'error' | 'offline';
+  last: number | null;
+  error: string | null;
+  pending: number;
+  activity: import('../sync/merge').ActivityItem[];
+}
+
 export interface AppState {
   ready: boolean;
   loadError: string | null;
@@ -85,6 +95,7 @@ export interface AppState {
   splitId: string | null;
   /** Bumped to make open editors reload their note from the store (after a restore or an edit made elsewhere). */
   editorEpoch: number;
+  sync: SyncState;
   cardStates: Record<string, CardState>;
   /** How many new cards have been started today, so the daily allowance holds across sessions. */
   newToday: { date: string; count: number };
@@ -131,6 +142,7 @@ const initial: AppState = {
   dbView: { mode: 'table', groupBy: null, sortBy: 'updated', sortDir: 'desc', filter: '', notebookId: null },
   splitId: null,
   editorEpoch: 0,
+  sync: { account: null, status: 'off', last: null, error: null, pending: 0, activity: [] },
   cardStates: {},
   newToday: { date: '', count: 0 },
   files: {},

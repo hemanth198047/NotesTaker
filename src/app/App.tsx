@@ -16,6 +16,7 @@ import { Presentation } from '../features/present/Presentation';
 import { HistoryDialog } from '../features/editor/HistoryDialog';
 import { PickBesideDialog } from '../features/editor/PickBesideDialog';
 import { SavedQueryDialog } from '../features/sidebar/SavedQueryDialog';
+import { SyncDialog } from '../features/settings/SyncDialog';
 import { BulkMoveDialog, BulkTagDialog, ConfirmDialog, NoteColorDialog, NotebookDialog, TagStyleDialog, SettingsDialog, ShortcutsDialog, TemplatesDialog } from '../features/settings/Dialogs';
 import { Welcome } from '../features/onboarding/Welcome';
 import { Toasts } from '../ui/Toasts';
@@ -105,6 +106,7 @@ function DialogHost() {
   if (!d) return null;
   switch (d.kind) {
     case 'settings': return <SettingsDialog />;
+    case 'sync': return <SyncDialog />;
     case 'shortcuts': return <ShortcutsDialog />;
     case 'palette': return <Palette />;
     case 'templates': return <TemplatesDialog />;

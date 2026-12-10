@@ -22,6 +22,7 @@ export function SettingsDialog() {
   const prefs = useStore((s) => s.prefs);
   const persisted = useStore((s) => s.persisted);
   const online = useStore((s) => s.online);
+  const syncAccount = useStore((s) => s.sync.account);
   const hasSamples = useStore((s) => Object.values(s.notes).some((n) => n.properties.sample === true));
   const installable = useSyncExternalStore(onInstallChange, canInstall, () => false);
   const [stats, setStats] = useState<{ count: number; bytes: number } | null>(null);
@@ -47,7 +48,11 @@ export function SettingsDialog() {
 
       <section className="set-sec" aria-labelledby="set-data">
         <h3 id="set-data">Your data</h3>
-        <p className="muted">Notes are stored in this browser on this device. There is no account and nothing is uploaded.</p>
+        <p className="muted">{syncAccount ? `Notes are stored in this browser and synced to your account (${syncAccount}).` : 'Notes are stored in this browser on this device. There is no account and nothing is uploaded unless you turn on sync.'}</p>
+        <div className="set-row">
+          <div><strong>Sync across devices</strong><p className="muted">{syncAccount ? 'Signed in. Open to see status and the conflict activity log.' : 'Optional. Needs the Marginalia sync server.'}</p></div>
+          <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'sync' })}><Icon name="refresh" size={18} /> {syncAccount ? 'Sync settings' : 'Set up sync'}</button>
+        </div>
         <div className="set-row">
           <div><strong>Export flashcards for Anki</strong><p className="muted">Your Question:: Answer and cloze lines as Anki text files.</p></div>
           <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'anki' })}><Icon name="cards" size={18} /> Export…</button>

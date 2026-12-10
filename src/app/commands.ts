@@ -22,6 +22,7 @@ export function getCommands(s: AppState = store.get()): Command[] {
     { id: 'daily.today', title: "Open today's note", icon: 'calendar', keywords: 'daily journal diary', run: () => openToday() },
     { id: 'review.start', title: 'Review flashcards', icon: 'cards', keywords: 'study spaced repetition anki cloze quiz', run: () => openDialog({ kind: 'review' }) },
     { id: 'go.calendar', title: 'Go to Calendar', icon: 'calendar', keywords: 'month agenda exam due', run: () => goView({ kind: 'calendar' }) },
+    { id: 'sync.open', title: 'Sync across devices…', icon: 'refresh', keywords: 'account sign in cloud devices server conflicts activity', run: () => openDialog({ kind: 'sync' }) },
     { id: 'go.canvas', title: 'Go to Canvas', icon: 'graph', keywords: 'whiteboard map board arrows layout', run: () => goView({ kind: 'canvas', id: null }) },
     { id: 'go.database', title: 'Go to Table and board', icon: 'table', keywords: 'properties database kanban status columns', run: () => goView({ kind: 'database' }) },
     { id: 'go.courses', title: 'Go to Courses', icon: 'school', keywords: 'exam plan study notebooks dashboard', run: () => goView({ kind: 'courses' }) },

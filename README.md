@@ -35,7 +35,7 @@ Browser checks (Playwright with Chrome) are described in [`tests/e2e/README.md`]
 
 ## Configure
 
-There is no configuration and there are no secrets. The app makes no network requests apart from loading its own files, including the PDF and text-recognition engines, which are copied from `node_modules` into `public/ocr/` and `public/pdfjs/` by `scripts/copy-assets.mjs` (run automatically by `npm run dev`, `build` and `test`; both folders are git-ignored). The production build adds a Content Security Policy to `index.html`: `default-src 'self'` plus `script-src 'self' 'wasm-unsafe-eval'`, which the text-recognition engine's WebAssembly needs, and `img-src` and `media-src` allowing `data:`/`blob:` for stored pictures and recordings. Recording needs https (or localhost). Dictation and transcripts use the browser's own speech recognition, which in Chrome and Edge sends audio to the browser maker; it is off until the person allows it.
+There are no secrets in the app. By default it makes no network requests apart from loading its own files (and, only if you turn on sync, calls to the sync server on the same origin), including the PDF and text-recognition engines, which are copied from `node_modules` into `public/ocr/` and `public/pdfjs/` by `scripts/copy-assets.mjs` (run automatically by `npm run dev`, `build` and `test`; both folders are git-ignored). The production build adds a Content Security Policy to `index.html`: `default-src 'self'` plus `script-src 'self' 'wasm-unsafe-eval'`, which the text-recognition engine's WebAssembly needs, and `img-src` and `media-src` allowing `data:`/`blob:` for stored pictures and recordings. Recording needs https (or localhost). Dictation and transcripts use the browser's own speech recognition, which in Chrome and Edge sends audio to the browser maker; it is off until the person allows it.
 
 ## Deploy
 
@@ -45,6 +45,16 @@ There is no configuration and there are no secrets. The app makes no network req
 - Set `Cache-Control: no-cache` on `index.html` and `sw.js`; hashed files under `assets/` can be cached for a year.
 - Each build changes the service worker's version hash. Open tabs show an "Update ready" banner; the new version takes over only when the user accepts, so editing is never interrupted.
 - Optional response headers: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `frame-ancestors 'none'` (this one must be a header, not a meta tag).
+
+## Sync server (optional)
+
+Sync across devices needs the small server in `server/`. It uses only Node built-ins (Node 22.5 or newer, for the built-in SQLite) and has no dependencies to install.
+
+```bash
+npm run build && npm run server      # http://127.0.0.1:8787 serves the app and the /api together
+```
+
+Environment variables: `PORT` (default 8787), `HOST` (default 127.0.0.1; set `0.0.0.0` only behind HTTPS), `SYNC_DB` (default `server/data/sync.sqlite`, git-ignored). Then open the app from that address, Settings → Sync across devices, and create an account. The app and API must share one origin because the Content Security Policy only allows `connect-src 'self'`. Put it behind an HTTPS reverse proxy for real use; passwords are stored as scrypt hashes and session tokens as SHA-256 hashes, but note content is **not yet end-to-end encrypted** on the server. Back up the SQLite file to back up the accounts. There is no password reset or email yet. Only SQLite is implemented behind the `SyncStore` shape; a Postgres adapter is not written.
 
 ## Backup
 

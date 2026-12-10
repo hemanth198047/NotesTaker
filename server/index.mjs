@@ -1,0 +1,15 @@
+// npm run server  ->  http://localhost:8787 (app and API on one origin)
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join, dirname } from 'node:path';
+import { SqliteStore } from './store.mjs';
+import { createApp } from './app.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const port = Number(process.env.PORT ?? 8787);
+const dbPath = process.env.SYNC_DB ?? join(root, 'server', 'data', 'sync.sqlite');
+if (dbPath !== ':memory:') mkdirSync(dirname(dbPath), { recursive: true });
+const store = new SqliteStore(dbPath);
+const server = createApp({ store, distDir: join(root, 'dist') });
+server.listen(port, process.env.HOST ?? '127.0.0.1', () => console.log(`Marginalia sync server on http://${process.env.HOST ?? '127.0.0.1'}:${port} (data: ${dbPath})`));
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { server.close(); store.close(); process.exit(0); });

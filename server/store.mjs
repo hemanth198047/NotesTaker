@@ -1,0 +1,78 @@
+// SyncStore: the storage behind the sync server. This is the SQLite adapter (node:sqlite, built into
+// Node 22). Every query is scoped by user id. A Postgres adapter would implement the same methods.
+import { DatabaseSync } from 'node:sqlite';
+import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+
+const sha = (s) => createHash('sha256').update(s).digest('hex');
+export const COLLECTIONS = ['notes', 'notebooks'];
+
+export class SqliteStore {
+  constructor(path = ':memory:') {
+    this.db = new DatabaseSync(path);
+    this.db.exec(`
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS counter (k INTEGER PRIMARY KEY CHECK (k = 1), seq INTEGER NOT NULL);
+      INSERT OR IGNORE INTO counter (k, seq) VALUES (1, 0);
+      CREATE TABLE IF NOT EXISTS records (
+        user_id TEXT NOT NULL, coll TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, deleted INTEGER NOT NULL, data TEXT, seq INTEGER NOT NULL,
+        PRIMARY KEY (user_id, coll, id));
+      CREATE INDEX IF NOT EXISTS records_seq ON records (user_id, seq);
+      CREATE TABLE IF NOT EXISTS cids (user_id TEXT NOT NULL, cid TEXT NOT NULL, coll TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY (user_id, cid));
+    `);
+  }
+  close() { this.db.close(); }
+
+  // ---- accounts
+  createUser(email, password) {
+    const e = String(email).trim().toLowerCase();
+    if (this.db.prepare('SELECT 1 FROM users WHERE email = ?').get(e)) return null;
+    const id = 'u' + randomBytes(12).toString('hex'); const salt = randomBytes(16).toString('hex');
+    this.db.prepare('INSERT INTO users (id, email, salt, hash, created_at) VALUES (?, ?, ?, ?, ?)').run(id, e, salt, scryptSync(password, salt, 64).toString('hex'), Date.now());
+    return id;
+  }
+  checkLogin(email, password) {
+    const u = this.db.prepare('SELECT id, salt, hash FROM users WHERE email = ?').get(String(email).trim().toLowerCase());
+    // Always hash, so a wrong email takes as long as a wrong password.
+    const salt = u?.salt ?? '00'.repeat(16); const got = scryptSync(password, salt, 64); const want = Buffer.from(u?.hash ?? '00'.repeat(64), 'hex');
+    return u && timingSafeEqual(got, want) ? u.id : null;
+  }
+  newSession(userId) {
+    const token = randomBytes(32).toString('base64url');
+    this.db.prepare('INSERT INTO sessions (token_hash, user_id, created_at) VALUES (?, ?, ?)').run(sha(token), userId, Date.now());
+    return token;
+  }
+  userForToken(token) { return token ? this.db.prepare('SELECT user_id FROM sessions WHERE token_hash = ?').get(sha(token))?.user_id ?? null : null; }
+  endSession(token) { this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha(token)); }
+
+  // ---- sync
+  /** Applies one change. Idempotent on cid. Returns { status: 'ok' | 'conflict', rev, current? }. */
+  applyChange(userId, ch) {
+    const seen = this.db.prepare('SELECT rev FROM cids WHERE user_id = ? AND cid = ?').get(userId, ch.cid);
+    if (seen) return { status: 'ok', rev: seen.rev, duplicate: true };
+    const cur = this.db.prepare('SELECT rev, deleted, data FROM records WHERE user_id = ? AND coll = ? AND id = ?').get(userId, ch.coll, ch.id);
+    const curRev = cur?.rev ?? 0;
+    if (ch.baseRev !== curRev) return { status: 'conflict', rev: curRev, current: cur ? { rev: cur.rev, deleted: !!cur.deleted, data: cur.data ? JSON.parse(cur.data) : null } : null };
+    const rev = curRev + 1;
+    const seq = this.db.prepare('UPDATE counter SET seq = seq + 1 WHERE k = 1 RETURNING seq').get().seq;
+    this.db.prepare('INSERT INTO records (user_id, coll, id, rev, deleted, data, seq) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, coll, id) DO UPDATE SET rev = excluded.rev, deleted = excluded.deleted, data = excluded.data, seq = excluded.seq')
+      .run(userId, ch.coll, ch.id, rev, ch.deleted ? 1 : 0, ch.deleted ? null : JSON.stringify(ch.data), seq);
+    this.db.prepare('INSERT INTO cids (user_id, cid, coll, id, rev) VALUES (?, ?, ?, ?, ?)').run(userId, ch.cid, ch.coll, ch.id, rev);
+    return { status: 'ok', rev };
+  }
+  /** Applies a batch atomically per change, so a crash leaves each change either fully applied or not. */
+  applyChanges(userId, list) {
+    return list.map((ch) => { this.db.exec('BEGIN IMMEDIATE'); try { const r = this.applyChange(userId, ch); this.db.exec('COMMIT'); return { cid: ch.cid, ...r }; } catch (e) { this.db.exec('ROLLBACK'); throw e; } });
+  }
+  /** The latest state of every record changed after the cursor (at most `limit`), oldest first. */
+  changesSince(userId, cursor, limit = 200) {
+    const rows = this.db.prepare('SELECT coll, id, rev, deleted, data, seq FROM records WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT ?').all(userId, cursor, limit + 1);
+    const more = rows.length > limit; const use = more ? rows.slice(0, limit) : rows;
+    return { changes: use.map((r) => ({ coll: r.coll, id: r.id, rev: r.rev, deleted: !!r.deleted, data: r.data ? JSON.parse(r.data) : null, seq: r.seq })), cursor: use.length ? use[use.length - 1].seq : cursor, more };
+  }
+  /** Every record of one user, as a canonical list (used by tests and by account export). */
+  dump(userId) {
+    return this.db.prepare('SELECT coll, id, rev, deleted, data FROM records WHERE user_id = ? ORDER BY coll, id').all(userId).map((r) => ({ ...r, deleted: !!r.deleted, data: r.data ? JSON.parse(r.data) : null }));
+  }
+}

@@ -411,6 +411,11 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
   }, [editor, id]);
 
   useEffect(() => {
+    window.addEventListener('marginalia:flush', flush); // sync asks for unsaved typing to be saved first
+    return () => window.removeEventListener('marginalia:flush', flush);
+  }, [flush]);
+
+  useEffect(() => {
     const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
     window.addEventListener('visibilitychange', onHide);
     document.addEventListener('visibilitychange', onHide);

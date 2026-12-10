@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173 --host",
     "typecheck": "tsc --noEmit",
+    "server": "node --disable-warning=ExperimentalWarning server/index.mjs",
     "test": "vitest run",
     "licenses": "node scripts/licenses.mjs",
     "coverage:inventory": "python3 scripts/coverage.py",

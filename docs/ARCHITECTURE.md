@@ -67,13 +67,23 @@ Editor changes are debounced (600 ms idle, forced on blur, tab hide and `pagehid
 - Update flow: new service worker waits, UI shows "Update ready, reload", never forces a reload mid-edit.
 - iOS: no install prompt, no Background Sync; settings show Add-to-Home-Screen steps.
 
-## 5. Sync design (S4, designed now so S1 does not block it)
+## 5. Sync design (S4, built in 4.3a)
 
-- Client: every mutation appends to `oplog`; a `SyncTarget` interface (`push(ops)`, `pull(since)`) hides the transport.
-- Server: authenticated REST + WebSocket; idempotent by `opId`; per-user storage partition; rate limits.
-- Text: Yjs updates per note. Metadata: per-field LWW. Deletes: tombstones.
-- Conflicts never discard text. Metadata conflicts are resolved by LWW and logged in a visible "Activity" list.
-- Failure handling: exponential backoff with jitter, queue survives reloads, duplicate op IDs ignored by the server, partial batches acknowledged per op.
+**What syncs (4.3a):** notes and notebooks. **Stays local for now:** settings, property definitions, canvases, saved queries, flashcard state and the review log, and attachment files (their blobs). These are planned for 4.3b or later; until then F05 is "In progress".
+
+**Server** (`server/`, Node built-ins only): one origin serves `dist/` and `/api`, so the production CSP (`connect-src 'self'`) needs no change and the service worker passes `/api/*` straight to the network. Storage is behind a small `SyncStore` shape; the implemented adapter is SQLite (`node:sqlite`). Tables: `users` (scrypt hash), `sessions` (SHA-256 of the token), `records` (user, collection, id, `rev`, tombstone flag, JSON, `seq`), `cids` (unique per user, so a retried change is applied once) and one counter that gives every write a global increasing `seq`. Every query is scoped by the user id found from the token. Limits: 12 MB request body, 4 MB record, 200 changes per request, per-IP and per-user rate limits.
+
+**Protocol**: `POST /api/sync { cursor, changes[] }`. Each change is `{ cid, coll, id, baseRev, deleted, data }`. The server accepts a change only if `baseRev` equals the record's current `rev` (it then becomes `rev + 1`); otherwise it answers `conflict` with the current record. The response also carries every record changed after `cursor` (latest state only, paged by 200). Ordering uses server `rev` and `seq`, never device clocks.
+
+**Client**: the repo marks a record dirty in the *same IndexedDB transaction* as every local write, so a crash cannot lose a mark. Marks are coalesced per record (the outbox is state-based: the current record is sent at push time, not a log of keystrokes). IndexedDB v6 adds a `sync` store holding the dirty marks, a *base snapshot* per record (the exact copy the server holds), the cursor, the account and the Activity log. The engine (`src/sync/engine.ts`) pushes, then merges what came back with `src/sync/merge.ts` (pure, unit-tested). Writes from the server go through `applyNote`/`applyNotebook`, which refuse if the record was written locally since it was read, so a keystroke is never overwritten, and they do not mark the record dirty. Server data is untrusted: it is cleaned (`sanitizeDoc`, field coercion, id checks) before it is stored.
+
+**Merge rules** (three-way against the base snapshot): a field changed on one side takes that side; changed the same way on both takes it; changed differently on both: the server's value wins and an Activity entry says so. The **note body is never resolved by choosing**: the local body is kept and the other device's body is saved as a new "(conflict copy)" note, so no text is lost. Property values merge key by key. **Edits beat deletes** in both directions (delete on one device and edit on the other keeps the edit and logs it).
+
+**When it runs**: on open, on coming back online, when the tab becomes visible, about 2.5 s after a local change, every 60 s while open, and from "Sync now". Before each run the editor is asked to save pending typing, and a note open in the editor is re-opened if sync changed it. iOS has no Background Sync API, so nothing syncs while the app is closed.
+
+**First sign-in** on a device with notes marks everything dirty and merges by id; it never replaces either side.
+
+**Not done**: Yjs/CRDT text merging (deferred: TipTap's collaboration extension replaces the History extension and would rework undo, block ids, versions and embeds; the conflict-copy rule is the interim answer); WebSocket push (sync is poll-and-trigger); Postgres adapter; end-to-end encryption (K items); attachments; password reset and email verification.
 
 ## 6. Security and privacy
 

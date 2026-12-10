@@ -143,3 +143,10 @@ Later versions add `revisions`, `attachments`, `links`, `cards`, `reviews`, `tas
 - **Canvas**: `{ id, name, nodes[], edges[], createdAt, updatedAt }`. A node is `{ id, kind: 'note'|'text', x, y, w, h, noteId? , text? }` (world coordinates, width 120–1200, height 60–1200); an edge is `{ id, from, to, label }`. Ids match `[0-9A-Za-z_-]{3,40}`; at most 500 nodes and 1000 edges. Cleaning drops bad ids, duplicates, dangling, self and repeated-direction arrows.
 - **Storage**: settings records `canvas:<id>` (one per canvas) and `canvasIds` (list). No IndexedDB version change.
 - **Backup**: `canvases` is added; older backups without it still restore. A restored canvas replaces an existing one only if it is newer.
+
+## Additions in Stage 4.3a (sync)
+
+- **IndexedDB v6**: new store `sync` (`{ key, value }`). Keys: `dirty/<coll>/<id>` = `{ n }` (a counter, so a write during a request is not cleared by it), `base/<coll>/<id>` = `{ rev, deleted, data }` (what the server holds), `cursor`, `account` = `{ email, token, since }`, `lastSync`, `activity` (newest first, at most 200: `{ id, at, kind, recId, title, message }`). The token is a random session token for this device, kept in the browser's IndexedDB like all other data; signing out deletes the whole store.
+- **Server schema** (SQLite): `users(id, email, salt, hash, created_at)`, `sessions(token_hash, user_id, created_at)`, `counter(seq)`, `records(user_id, coll, id, rev, deleted, data, seq)` primary key `(user_id, coll, id)`, `cids(user_id, cid, coll, id, rev)` primary key `(user_id, cid)`.
+- Synced collections: `notes`, `notebooks`. A hard delete (empty Trash) is a tombstone on the server.
+

@@ -10,38 +10,100 @@ import type { ReviewLog } from '../domain/stats';
 import type { FileMeta } from '../domain/files';
 
 /** The only module that talks to IndexedDB. Everything else goes through this. */
+export type SyncColl = 'notes' | 'notebooks';
+export interface SyncBase { rev: number; deleted: boolean; data: unknown }
+export interface SyncAccount { email: string; token: string; since: number }
+
 export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
+  // While signed in to sync, every local write marks its record dirty in the same transaction, so a
+  // crash can never leave a change unmarked. Writes made by the sync engine itself use `apply*`.
+  let syncOn = false;
+  const dirtyKey = (c: SyncColl, id: string) => `dirty/${c}/${id}`;
+  async function mark(tx: { objectStore: (n: 'sync') => { get(k: string): Promise<{ value: unknown } | undefined>; put(v: { key: string; value: unknown }): Promise<unknown> } }, c: SyncColl, id: string) {
+    const st = tx.objectStore('sync'); const prev = (await st.get(dirtyKey(c, id)))?.value as { n: number } | undefined;
+    await st.put({ key: dirtyKey(c, id), value: { n: (prev?.n ?? 0) + 1 } });
+  }
   return {
+    setSyncOn(on: boolean) { syncOn = on; },
+    async getNote(id: string): Promise<Note | undefined> { const n = await db.get('notes', id); return n ? migrateNote(n) : undefined; },
+    async getNotebook(id: string): Promise<Notebook | undefined> { return db.get('notebooks', id); },
+    /** Marks every record dirty (first sign-in: the account gets everything this device has). */
+    async markAllDirty() {
+      const tx = db.transaction(['notes', 'notebooks', 'sync'], 'readwrite');
+      for (const id of await tx.objectStore('notes').getAllKeys()) await mark(tx, 'notes', String(id));
+      for (const id of await tx.objectStore('notebooks').getAllKeys()) await mark(tx, 'notebooks', String(id));
+      await tx.done;
+    },
+    sync: {
+      async get<T>(key: string): Promise<T | undefined> { return (await db.get('sync', key))?.value as T | undefined; },
+      async set(key: string, value: unknown) { await db.put('sync', { key, value }); },
+      async del(key: string) { await db.delete('sync', key); },
+      async dirty(): Promise<{ coll: SyncColl; id: string; n: number }[]> {
+        const rows = await db.getAll('sync', IDBKeyRange.bound('dirty/', 'dirty/\uffff'));
+        return rows.map((r) => { const [, coll, ...rest] = r.key.split('/'); return { coll: coll as SyncColl, id: rest.join('/'), n: (r.value as { n: number }).n }; });
+      },
+      async dirtyN(c: SyncColl, id: string): Promise<number | null> { return ((await db.get('sync', dirtyKey(c, id)))?.value as { n: number } | undefined)?.n ?? null; },
+      /** Clears the mark only if nothing was written since `n` (a write during the request keeps it). */
+      async clearDirty(c: SyncColl, id: string, n: number) {
+        const tx = db.transaction('sync', 'readwrite'); const cur = (await tx.store.get(dirtyKey(c, id)))?.value as { n: number } | undefined;
+        if (cur && cur.n === n) await tx.store.delete(dirtyKey(c, id)); await tx.done;
+      },
+      async dirtyForce(c: SyncColl, id: string) { const tx = db.transaction('sync', 'readwrite'); await mark(tx, c, id); await tx.done; },
+      async base(c: SyncColl, id: string): Promise<SyncBase | undefined> { return (await db.get('sync', `base/${c}/${id}`))?.value as SyncBase | undefined; },
+      async setBase(c: SyncColl, id: string, b: SyncBase) { await db.put('sync', { key: `base/${c}/${id}`, value: b }); },
+      async clearAll() { await db.clear('sync'); },
+      /** Writes a record received from the server. Does not mark it dirty. Refuses (returns false) if the
+       *  record was written locally since `expectedN` was read, so a keystroke is never overwritten. */
+      async applyNote(n: Note | null, id: string, expectedN: number | null): Promise<boolean> {
+        const tx = db.transaction(['notes', 'sync'], 'readwrite');
+        const cur = ((await tx.objectStore('sync').get(dirtyKey('notes', id)))?.value as { n: number } | undefined)?.n ?? null;
+        if (cur !== expectedN) { await tx.done; return false; }
+        if (n) await tx.objectStore('notes').put(validateNote(n)); else await tx.objectStore('notes').delete(id);
+        await tx.done; return true;
+      },
+      async applyNotebook(b: Notebook | null, id: string, expectedN: number | null): Promise<boolean> {
+        const tx = db.transaction(['notebooks', 'sync'], 'readwrite');
+        const cur = ((await tx.objectStore('sync').get(dirtyKey('notebooks', id)))?.value as { n: number } | undefined)?.n ?? null;
+        if (cur !== expectedN) { await tx.done; return false; }
+        if (b) await tx.objectStore('notebooks').put(b); else await tx.objectStore('notebooks').delete(id);
+        await tx.done; return true;
+      },
+    },
     async allNotes(): Promise<Note[]> {
       return (await db.getAll('notes')).map(migrateNote);
     },
     async putNote(n: Note) {
-      await db.put('notes', validateNote(n));
+      const valid = validateNote(n);
+      if (!syncOn) { await db.put('notes', valid); return; }
+      const tx = db.transaction(['notes', 'sync'], 'readwrite'); await tx.objectStore('notes').put(valid); await mark(tx, 'notes', valid.id); await tx.done;
     },
     async putNotes(ns: Note[]) {
       const valid = ns.map(validateNote); // validate everything before writing anything
-      const tx = db.transaction('notes', 'readwrite');
-      await Promise.all([...valid.map((n) => tx.store.put(n)), tx.done]);
+      const tx = db.transaction(['notes', 'sync'], 'readwrite');
+      for (const n of valid) { await tx.objectStore('notes').put(n); if (syncOn) await mark(tx, 'notes', n.id); }
+      await tx.done;
     },
     async deleteNote(id: string) {
-      await db.delete('notes', id);
+      const tx = db.transaction(['notes', 'sync'], 'readwrite'); await tx.objectStore('notes').delete(id); if (syncOn) await mark(tx, 'notes', id); await tx.done;
     },
     async deleteNotes(ids: string[]) {
-      const tx = db.transaction('notes', 'readwrite');
-      await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done]);
+      const tx = db.transaction(['notes', 'sync'], 'readwrite');
+      for (const id of ids) { await tx.objectStore('notes').delete(id); if (syncOn) await mark(tx, 'notes', id); }
+      await tx.done;
     },
     async allNotebooks(): Promise<Notebook[]> {
       return (await db.getAll('notebooks')).sort((a, b) => a.sort - b.sort);
     },
     async putNotebook(b: Notebook) {
-      await db.put('notebooks', b);
+      const tx = db.transaction(['notebooks', 'sync'], 'readwrite'); await tx.objectStore('notebooks').put(b); if (syncOn) await mark(tx, 'notebooks', b.id); await tx.done;
     },
     async putNotebooks(bs: Notebook[]) {
-      const tx = db.transaction('notebooks', 'readwrite');
-      await Promise.all([...bs.map((b) => tx.store.put(b)), tx.done]);
+      const tx = db.transaction(['notebooks', 'sync'], 'readwrite');
+      for (const b of bs) { await tx.objectStore('notebooks').put(b); if (syncOn) await mark(tx, 'notebooks', b.id); }
+      await tx.done;
     },
     async deleteNotebook(id: string) {
-      await db.delete('notebooks', id);
+      const tx = db.transaction(['notebooks', 'sync'], 'readwrite'); await tx.objectStore('notebooks').delete(id); if (syncOn) await mark(tx, 'notebooks', id); await tx.done;
     },
     async getSetting<T>(key: string, fallback: T): Promise<T> {
       const r = await db.get('settings', key);

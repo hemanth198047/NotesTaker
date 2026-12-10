@@ -1,0 +1,110 @@
+// The sync server: one origin that serves the built app (dist/) and the /api. Node built-ins only.
+import { createServer } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { join, extname, normalize, sep } from 'node:path';
+import { COLLECTIONS } from './store.mjs';
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm', '.txt': 'text/plain', '.map': 'application/json', '.gz': 'application/gzip' };
+const ID_RE = /^[0-9A-Za-z_-]{3,64}$/;
+export const LIMITS = { body: 12 * 1024 * 1024, record: 4 * 1024 * 1024, batch: 200, page: 200 };
+
+class Limiter {
+  constructor(max, windowMs) { this.max = max; this.windowMs = windowMs; this.hits = new Map(); }
+  take(key, now = Date.now()) {
+    const h = (this.hits.get(key) ?? []).filter((t) => now - t < this.windowMs);
+    if (h.length >= this.max) { this.hits.set(key, h); return false; }
+    h.push(now); this.hits.set(key, h); if (this.hits.size > 5000) this.hits.clear(); return true;
+  }
+}
+
+const json = (res, status, body, extra = {}) => { const s = JSON.stringify(body); res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra }); res.end(s); };
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const parts = [];
+    req.on('data', (c) => { size += c.length; if (size > LIMITS.body) { reject(Object.assign(new Error('too large'), { status: 413 })); req.destroy(); } else parts.push(c); });
+    req.on('end', () => { try { resolve(parts.length ? JSON.parse(Buffer.concat(parts).toString('utf8')) : {}); } catch { reject(Object.assign(new Error('bad json'), { status: 400 })); } });
+    req.on('error', reject);
+  });
+}
+
+/** Checks one pushed change. Returns an error string or null. */
+export function checkChange(ch) {
+  if (!ch || typeof ch !== 'object') return 'not an object';
+  if (typeof ch.cid !== 'string' || !ID_RE.test(ch.cid)) return 'bad cid';
+  if (!COLLECTIONS.includes(ch.coll)) return 'bad collection';
+  if (typeof ch.id !== 'string' || !ID_RE.test(ch.id)) return 'bad id';
+  if (!Number.isInteger(ch.baseRev) || ch.baseRev < 0) return 'bad baseRev';
+  if (!ch.deleted) {
+    if (!ch.data || typeof ch.data !== 'object' || Array.isArray(ch.data)) return 'bad data';
+    if (ch.data.id !== ch.id) return 'data id mismatch';
+    if (JSON.stringify(ch.data).length > LIMITS.record) return 'record too large';
+  }
+  return null;
+}
+
+export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
+  const authLimit = new Limiter(rate.auth, 60_000); const syncLimit = new Limiter(rate.sync, 60_000);
+  const bearer = (req) => { const m = /^Bearer\s+([\w-]{20,100})$/.exec(req.headers.authorization ?? ''); return m ? m[1] : null; };
+
+  async function api(req, res, url) {
+    const ip = req.socket.remoteAddress ?? 'x';
+    if (url.pathname === '/api/health') return json(res, 200, { ok: true });
+    if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+    if (url.pathname === '/api/register' || url.pathname === '/api/login') {
+      if (!authLimit.take(ip)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' });
+      const b = await readBody(req);
+      const email = typeof b.email === 'string' ? b.email.trim() : ''; const password = typeof b.password === 'string' ? b.password : '';
+      if (!/^[^\s@]{1,64}@[^\s@]{1,190}$/.test(email) || email.length > 254) return json(res, 400, { error: 'Enter a valid email address.' });
+      if (url.pathname === '/api/register') {
+        if (password.length < 8 || password.length > 200) return json(res, 400, { error: 'Use a password of 8 to 200 characters.' });
+        const id = store.createUser(email, password);
+        if (!id) return json(res, 409, { error: 'That email already has an account.' });
+        return json(res, 200, { token: store.newSession(id), email: email.toLowerCase() });
+      }
+      const id = store.checkLogin(email, password);
+      if (!id) return json(res, 401, { error: 'Wrong email or password.' });
+      return json(res, 200, { token: store.newSession(id), email: email.toLowerCase() });
+    }
+    const token = bearer(req); const userId = store.userForToken(token);
+    if (!userId) return json(res, 401, { error: 'Not signed in.' });
+    if (url.pathname === '/api/logout') { store.endSession(token); return json(res, 200, { ok: true }); }
+    if (url.pathname === '/api/sync') {
+      if (!syncLimit.take(userId)) return json(res, 429, { error: 'Slow down.' });
+      const b = await readBody(req);
+      const cursor = Number.isInteger(b.cursor) && b.cursor >= 0 ? b.cursor : 0;
+      const list = Array.isArray(b.changes) ? b.changes : [];
+      if (list.length > LIMITS.batch) return json(res, 400, { error: 'Too many changes in one request.' });
+      for (const ch of list) { const bad = checkChange(ch); if (bad) return json(res, 400, { error: `Rejected a change: ${bad}.` }); }
+      const results = store.applyChanges(userId, list);
+      return json(res, 200, { results, ...store.changesSince(userId, cursor, LIMITS.page) });
+    }
+    return json(res, 404, { error: 'No such endpoint.' });
+  }
+
+  async function serveStatic(req, res, url) {
+    if (!distDir) return json(res, 404, { error: 'No app build is served here.' });
+    if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'method' });
+    let rel = decodeURIComponent(url.pathname); if (rel.endsWith('/')) rel += 'index.html';
+    let file = normalize(join(distDir, rel));
+    if (!file.startsWith(distDir + sep) && file !== distDir) return json(res, 403, { error: 'forbidden' });
+    let st = await stat(file).catch(() => null);
+    if (!st?.isFile()) { file = join(distDir, 'index.html'); st = await stat(file).catch(() => null); if (!st) return json(res, 404, { error: 'Build the app first (npm run build).' }); }
+    const body = await readFile(file);
+    const isSw = file.endsWith(`${sep}sw.js`);
+    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': isSw || file.endsWith('index.html') ? 'no-cache' : 'public, max-age=3600', 'x-content-type-options': 'nosniff' });
+    res.end(req.method === 'HEAD' ? undefined : body);
+  }
+
+  return createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? '/', 'http://x');
+      if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+      return await serveStatic(req, res, url);
+    } catch (e) {
+      const status = e.status ?? 500;
+      if (!res.headersSent) json(res, status, { error: status === 500 ? 'Server error.' : e.message });
+      if (status === 500) console.error(e);
+    }
+  });
+}

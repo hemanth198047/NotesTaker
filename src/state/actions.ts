@@ -1,3 +1,5 @@
+import { syncOnce, signIn as signInSync, signOut as signOutSync, readActivity, SyncError, type SyncDeps } from '../sync/engine';
+import type { SyncState } from './store';
 import { store, DEFAULT_READING, type DbView, type Prefs, type Theme, type ListView, type Reading } from './store';
 import { openRepo, type Repo } from '../data/repo';
 import type { BackupFile, Note, Notebook, PMNode } from '../domain/types';
@@ -101,6 +103,7 @@ export function markDirty() {
 export async function init() {
   try {
     repo = watched(await openRepo());
+    repo.setSyncOn(!!(await repo.sync.get('account'))); // before any write below, so nothing goes untracked
     startSync();
     const [notes, notebooks, prefs, dev] = await Promise.all([
       repo.allNotes(),
@@ -148,6 +151,7 @@ export async function init() {
       prefs: { ...store.get().prefs, ...prefs, tagStyles: cleanTagStyles(prefs.tagStyles), reading: cleanReading(prefs.reading), collapsedNotebooks: Array.isArray(prefs.collapsedNotebooks) ? prefs.collapsedNotebooks : [] },
     });
     applyTheme(prefs.theme);
+    void startSyncIfSignedIn();
     setLinkResolver({
       titleOf: (id) => store.get().notes[id]?.title.trim() || null,
       idOf: (title) => Object.values(store.get().notes).find((n) => n.state !== 'trashed' && n.title.trim().toLowerCase() === title.toLowerCase())?.id ?? null,
@@ -805,7 +809,7 @@ function watched(r: Repo): Repo {
     get(t, k, recv) {
       const f = Reflect.get(t, k, recv);
       if (typeof f !== 'function' || typeof k !== 'string' || !SYNC_WRITES.test(k)) return f;
-      return async (...a: unknown[]) => { const out = await (f as (...x: unknown[]) => unknown).apply(t, a); notifyOthers(); return out; };
+      return async (...a: unknown[]) => { const out = await (f as (...x: unknown[]) => unknown).apply(t, a); notifyOthers(); if (/Note|Notebook/.test(k)) scheduleSync(); return out; };
     },
   });
 }
@@ -1233,3 +1237,96 @@ export const removeCanvasNode = (id: string, nid: string) => editCanvas(id, (c) 
 export const setCanvasText = (id: string, nid: string, text: string) => editCanvas(id, (c) => ({ ...c, nodes: c.nodes.map((n) => (n.id === nid && n.kind === 'text' ? { ...n, text } : n)) }));
 export const connectCanvas = (id: string, from: string, to: string) => editCanvas(id, (c) => addEdge(c, `e${newId().slice(-10)}`, from, to));
 export const disconnectCanvas = (id: string, eid: string) => editCanvas(id, (c) => ({ ...c, edges: c.edges.filter((e) => e.id !== eid) }));
+
+/* ------------------------------------------------------ cross-device sync (F05, F06) */
+
+let syncing = false;
+let syncAgain = false;
+let syncTimer: ReturnType<typeof setTimeout> | null = null;
+let syncIntervalSet = false;
+
+const syncDeps = (): SyncDeps => ({
+  repo: repo!, fetch: (i, o) => fetch(i, o), newId: () => newId(),
+  onApplied: () => { void reloadFromStorage(); notifyOthers(); },
+});
+
+async function refreshSyncState(patch: Partial<SyncState> = {}) {
+  if (!repo) return;
+  const acc = await repo.sync.get<{ email: string }>('account');
+  const pending = acc ? (await repo.sync.dirty()).length : 0;
+  const last = (await repo.sync.get<number>('lastSync')) ?? null;
+  const activity = acc ? await readActivity(repo) : [];
+  store.set((s) => ({ sync: { ...s.sync, account: acc?.email ?? null, pending, last, activity, status: acc ? (s.sync.status === 'off' ? 'idle' : s.sync.status) : 'off', ...patch } }));
+}
+
+/** Called once the database is open: turns on change tracking if this device is signed in, and starts syncing. */
+async function startSyncIfSignedIn() {
+  if (!repo) return;
+  const acc = await repo.sync.get<{ email: string }>('account');
+  repo.setSyncOn(!!acc);
+  await refreshSyncState();
+  if (!acc) return;
+  void syncNow();
+  if (!syncIntervalSet && typeof window !== 'undefined') {
+    syncIntervalSet = true;
+    window.addEventListener('online', () => { store.set((s) => ({ sync: { ...s.sync, status: s.sync.status === 'offline' ? 'idle' : s.sync.status } })); void syncNow(); });
+    window.addEventListener('offline', () => store.set((s) => ({ sync: { ...s.sync, status: s.sync.account ? 'offline' : 'off' } })));
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void syncNow(); });
+    setInterval(() => { if (document.visibilityState === 'visible') void syncNow(); }, 60_000);
+  }
+}
+
+/** Waits until queued editor saves have reached the database, so they are part of what is synced. */
+async function settleWrites() {
+  window.dispatchEvent(new Event('marginalia:flush'));
+  for (let i = 0; i < 100 && pending.size; i++) await new Promise((r) => setTimeout(r, 20));
+}
+
+export async function syncNow(): Promise<boolean> {
+  if (!repo || !store.get().sync.account) return false;
+  if (syncing) { syncAgain = true; return false; }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) { store.set((s) => ({ sync: { ...s.sync, status: 'offline' } })); return false; }
+  syncing = true; store.set((s) => ({ sync: { ...s.sync, status: 'syncing', error: null } }));
+  let ok = false;
+  try {
+    await settleWrites();
+    const r = await syncOnce(syncDeps());
+    ok = true;
+    await refreshSyncState({ status: 'idle', error: null });
+    if (r.conflicts) toast('Some changes from another device were merged. See Activity in Sync settings.', 'info');
+  } catch (e) {
+    const err = e instanceof SyncError ? e : new SyncError('Sync failed.', 'server');
+    if (err.kind === 'auth') { await repo.sync.del('account'); repo.setSyncOn(false); }
+    await refreshSyncState({ status: err.kind === 'network' ? 'offline' : 'error', error: err.message });
+  } finally {
+    syncing = false;
+    if (syncAgain) { syncAgain = false; scheduleSync(300); }
+  }
+  return ok;
+}
+
+/** Syncs soon after a local change (debounced). */
+export function scheduleSync(delay = 2500) {
+  if (!store.get().sync.account) return;
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => { syncTimer = null; void syncNow(); }, delay);
+}
+
+export async function syncSignIn(mode: 'login' | 'register', email: string, password: string): Promise<string | null> {
+  if (!repo) return 'The app is still starting.';
+  try {
+    await settleWrites();
+    await signInSync(syncDeps(), mode, email, password);
+  } catch (e) { return e instanceof Error ? e.message : 'Could not sign in.'; }
+  await refreshSyncState({ status: 'idle', error: null });
+  void startSyncIfSignedIn();
+  void syncNow();
+  return null;
+}
+
+export async function syncSignOut() {
+  if (!repo) return;
+  await signOutSync(syncDeps());
+  store.set((s) => ({ sync: { ...s.sync, account: null, status: 'off', last: null, error: null, pending: 0, activity: [] } }));
+  toast('Signed out. Your notes stay on this device.', 'success');
+}

@@ -120,9 +120,9 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | F02 | Long retention of history | Standard Notes Extended S13 | settings: keep 30 days / forever | storage use shown | S2 | Done |
 | F03 | Offline-first operation | Joplin S8; Craft S15; Standard Notes S13 | every read/write hits IndexedDB first | Safari may evict storage after ~7 days idle unless installed, so request `navigator.storage.persist()` and warn S17 | S1 | Done |
 | F04 | Offline and connection states in UI | baseline | banner + header icon | never block editing while offline | S1 | Done |
-| F05 | Cross-device sync | all; Joplin delta sync S8 | background when open | needs backend; iOS has no Background Sync API so sync runs while app is open and on resume S17 | S4 | Planned |
-| F06 | Conflict handling (no silent data loss) | baseline; own | conflict copy + merge UI | field-level LWW for metadata, CRDT for text (Yjs) | S4 | Planned |
-| F07 | Choose or self-host storage | Joplin sync targets S8 | settings | adapters behind one `SyncTarget` interface | S4 | Backlog |
+| F05 | Cross-device sync | all; Joplin delta sync S8 | background when open | needs backend; iOS has no Background Sync API so sync runs while app is open and on resume S17. 4.3a: notes and notebooks sync through the self-hosted server; settings, properties, canvases, saved queries, flashcards and attachments do not yet | S4 | In progress |
+| F06 | Conflict handling (no silent data loss) | baseline; own | conflict copy + merge UI | three-way field merge; conflicting text kept as a conflict copy (Yjs deferred); 4.3a: rules and Activity list done, no side-by-side merge screen | S4 | In progress |
+| F07 | Choose or self-host storage | Joplin sync targets S8 | settings | adapters behind one `SyncTarget` interface; 4.3a: self-hosted SQLite server only, no Postgres, WebDAV or cloud drive adapters | S4 | In progress |
 | F08 | Idempotent writes and failed-save retry queue | own | invisible unless failing | op log with client-generated IDs | S1 (local) / S4 (remote) | In progress |
 
 ## G. Study and productivity workflows

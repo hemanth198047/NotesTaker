@@ -32,3 +32,8 @@ screenshots/
 public/ocr/
 public/pdfjs/
 __pycache__/
+
+# Sync server data
+server/data/
+*.sqlite
+*.sqlite-*

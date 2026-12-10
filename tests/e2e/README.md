@@ -30,6 +30,8 @@ python3 tests/e2e/flow_stage4_1.py   # block ids, properties, table and board, e
 python3 tests/e2e/axe_stage4_1.py    # axe on the Stage 4.1 screens
 python3 tests/e2e/flow_stage4_2.py   # canvas: cards, drag, keyboard, arrows, pan and zoom, persistence, backup, phone touch pan
 python3 tests/e2e/axe_stage4_2.py    # axe on the canvas screens
+python3 tests/e2e/flow_stage4_3.py   # sync: two browser profiles and a real server (it starts and stops the server itself on port 4180; needs a fresh `npm run build`)
+python3 tests/e2e/axe_stage4_3.py    # axe on the sync dialog (also starts its own server)
 python3 tests/e2e/screenshots.py     # writes screenshots/ (git-ignored)
 ```
 Edit the Chrome path in each script if yours is not `/usr/bin/google-chrome`.
