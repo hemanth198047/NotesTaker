@@ -4,11 +4,12 @@ import { isSafeUrl, sanitizeDoc } from './sanitize';
 
 /* ------------------------------------------------------------------ export */
 
-const esc = (s: string) => s.replace(/([\\*_`\[\]~])/g, '\\$1').replace(/==/g, '\\=\\=');
+const esc = (s: string) => s.replace(/([\\*_`\[\]~$])/g, '\\$1').replace(/==/g, '\\=\\=');
 
 function inlineToMd(nodes: PMNode[] = []): string {
   return nodes.map((n) => {
     if (n.type === 'hardBreak') return '  \n';
+    if (n.type === 'mathInline') { const l = String(n.attrs?.latex ?? '').replace(/[$\n]/g, ' ').trim(); return l ? `$${l}$` : ''; }
     if (n.type !== 'text') return '';
     const raw = n.text ?? '';
     const marks = (n.marks ?? []).map((m) => m.type);
@@ -61,6 +62,19 @@ function blockToMd(node: PMNode, depth = 0): string {
         return lines.join('\n');
       }).join('\n');
     }
+    case 'mathBlock': return `$$\n${String(node.attrs?.latex ?? '').replace(/\$\$/g, '$ $')}\n$$`;
+    case 'table': {
+      const rows = (node.content ?? []).map((r) => (r.content ?? []).map((c) => (c.content ?? []).map((p) => inlineToMd(p.content)).join(' ').replace(/\|/g, '\\|').replace(/\n/g, ' ').trim()));
+      if (!rows.length) return '';
+      const width = Math.max(...rows.map((r) => r.length));
+      const fmt = (r: string[]) => `| ${Array.from({ length: width }, (_, i) => r[i] ?? '').join(' | ')} |`;
+      return [fmt(rows[0]), `| ${Array.from({ length: width }, () => '---').join(' | ')} |`, ...rows.slice(1).map(fmt)].join('\n');
+    }
+    case 'details': {
+      const [sum, body] = node.content ?? [];
+      const inner = (body?.content ?? []).map((c) => blockToMd(c)).join('\n\n');
+      return `<details${node.attrs?.open ? ' open' : ''}>\n<summary>${inlineToMd(sum?.content).replace(/</g, '&lt;')}</summary>\n\n${inner}\n\n</details>`;
+    }
     default: return (node.content ?? []).map((c) => blockToMd(c, depth)).join('\n\n');
   }
 }
@@ -78,13 +92,14 @@ export function noteToMarkdown(note: Pick<Note, 'title' | 'doc'>): string {
 /* ------------------------------------------------------------------ import */
 
 const PUA = 0xe000;
-const protect = (s: string) => s.replace(/\\([\\`*_{}\[\]()#+\-.!~=>|])/g, (_m, c: string) => String.fromCharCode(PUA + c.charCodeAt(0)));
+const protect = (s: string) => s.replace(/\\([\\`*_{}\[\]()#+\-.!~=>|$])/g, (_m, c: string) => String.fromCharCode(PUA + c.charCodeAt(0)));
 const restore = (s: string) => s.replace(/[\ue000-\ue07f]/g, (c) => String.fromCharCode(c.charCodeAt(0) - PUA));
 
 type Mark = { type: string; attrs?: Record<string, unknown> };
-interface Pattern { re: RegExp; kind: 'code' | 'link' | 'bold' | 'strike' | 'highlight' | 'italic' }
+interface Pattern { re: RegExp; kind: 'math' | 'code' | 'link' | 'bold' | 'strike' | 'highlight' | 'italic' }
 const PATTERNS: Pattern[] = [
   { re: /`([^`]+)`/, kind: 'code' },
+  { re: /(?<![\\$\w])\$(?=[^\s$])([^$\n]+?)(?<=[^\s$])\$(?![\d$\w])/, kind: 'math' },
   { re: /\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/, kind: 'link' },
   { re: /\*\*(?=\S)(.+?)(?<=\S)\*\*(?!\*)/, kind: 'bold' },
   { re: /~~(.+?)~~/, kind: 'strike' },
@@ -110,7 +125,8 @@ function parseInline(src: string, marks: Mark[] = []): PMNode[] {
   const before = textNode(src.slice(0, idx), marks);
   const after = parseInline(src.slice(idx + m[0].length), marks);
   let mid: PMNode[];
-  if (p.kind === 'code') mid = textNode(m[1], [...marks, { type: 'code' }]);
+  if (p.kind === 'math') mid = [{ type: 'mathInline', attrs: { latex: restore(m[1]) } }];
+  else if (p.kind === 'code') mid = textNode(m[1], [...marks, { type: 'code' }]);
   else if (p.kind === 'link') {
     const href = restore(m[2]);
     mid = isSafeUrl(href) ? parseInline(m[1], [...marks, { type: 'link', attrs: { href } }]) : parseInline(m[1], marks);
@@ -167,10 +183,19 @@ function buildTree(flat: Item[]): Item[] {
   return root;
 }
 
+const RE_SEP = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+function isTableStart(line: string, next?: string): boolean {
+  return next !== undefined && line.includes('|') && RE_SEP.test(next) && next.includes('-') && (next.includes('|') || splitRow(line).length > 1);
+}
+function splitRow(line: string): string[] {
+  const t = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return t.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+}
+
 function parseBlocks(lines: string[]): PMNode[] {
   const out: PMNode[] = [];
   let i = 0;
-  const startsBlock = (l: string) => RE_HEAD.test(l) || RE_HR.test(l) || RE_FENCE.test(l) || /^\s{0,3}>/.test(l) || RE_LIST.test(l);
+  const startsBlock = (l: string) => /^\s{0,3}\$\$/.test(l) || isTableStart(l) || RE_HEAD.test(l) || RE_HR.test(l) || RE_FENCE.test(l) || /^\s{0,3}>/.test(l) || RE_LIST.test(l);
   while (i < lines.length) {
     const line = lines[i];
     if (!line.trim()) { i++; continue; }
@@ -184,6 +209,28 @@ function parseBlocks(lines: string[]): PMNode[] {
       if (fence[2]) node.attrs = { language: fence[2] };
       if (body.length) node.content = [{ type: 'text', text: body.join('\n') }];
       out.push(node);
+      continue;
+    }
+    const mathLine = /^\s{0,3}\$\$(.*)$/.exec(line);
+    if (mathLine) {
+      const one = /^\s{0,3}\$\$(.+?)\$\$\s*$/.exec(line);
+      if (one) { out.push({ type: 'mathBlock', attrs: { latex: one[1].trim() } }); i++; continue; }
+      const body: string[] = mathLine[1].trim() ? [mathLine[1].trim()] : [];
+      i++;
+      while (i < lines.length && !/^\s*\$\$\s*$/.test(lines[i]) && !/\$\$\s*$/.test(lines[i])) body.push(lines[i++]);
+      if (i < lines.length) { const last = lines[i].replace(/\$\$\s*$/, '').trim(); if (last) body.push(last); i++; }
+      out.push({ type: 'mathBlock', attrs: { latex: body.join('\n').trim() } });
+      continue;
+    }
+    if (isTableStart(line, lines[i + 1])) {
+      const rows: string[][] = [splitRow(line)];
+      i += 2;
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim()) rows.push(splitRow(lines[i++]));
+      const width = Math.max(...rows.map((r) => r.length));
+      out.push({ type: 'table', content: rows.map((r, ri) => ({ type: 'tableRow', content: Array.from({ length: width }, (_, ci) => {
+        const inl = parseInline(protect(r[ci] ?? ''));
+        return { type: ri === 0 ? 'tableHeader' : 'tableCell', attrs: { colspan: 1, rowspan: 1, colwidth: null }, content: [inl.length ? { type: 'paragraph', content: inl } : { type: 'paragraph' }] };
+      }) })) });
       continue;
     }
     if (RE_HR.test(line) && !RE_LIST.test(line)) { out.push({ type: 'horizontalRule' }); i++; continue; }

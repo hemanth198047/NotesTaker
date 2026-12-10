@@ -27,7 +27,9 @@ export type DialogState =
   | { kind: 'confirm'; title: string; body: string; confirmLabel: string; danger?: boolean; run: () => void };
 
 export type ListView = 'comfortable' | 'compact' | 'cards';
-export interface Prefs { theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[] }
+export interface Reading { font: 'serif' | 'sans' | 'mono'; size: number; width: 'narrow' | 'medium' | 'wide'; spacing: 'tight' | 'normal' | 'relaxed' }
+export const DEFAULT_READING: Reading = { font: 'serif', size: 17, width: 'medium', spacing: 'normal' };
+export interface Prefs { reading: Reading; theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[] }
 
 export interface AppState {
   ready: boolean;
@@ -49,6 +51,8 @@ export interface AppState {
   /** Ids of notes ticked for a bulk action, in the order they were ticked. */
   selection: string[];
   selectAnchor: string | null;
+  focusMode: boolean;
+  outlineOpen: boolean;
 }
 
 const initial: AppState = {
@@ -56,7 +60,7 @@ const initial: AppState = {
   loadError: null,
   notes: {},
   notebooks: {},
-  prefs: { theme: 'system', retentionDays: 30, welcomeDone: false, listView: 'comfortable', tagStyles: {}, collapsedNotebooks: [] },
+  prefs: { reading: DEFAULT_READING, theme: 'system', retentionDays: 30, welcomeDone: false, listView: 'comfortable', tagStyles: {}, collapsedNotebooks: [] },
   save: 'idle',
   saveError: null,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -70,6 +74,8 @@ const initial: AppState = {
   lastBrowseHash: '#/all',
   selection: [],
   selectAnchor: null,
+  focusMode: false,
+  outlineOpen: false,
 };
 
 let state = initial;

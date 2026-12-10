@@ -48,6 +48,18 @@ const P = {
   dots: 'M5 12h.01M12 12h.01M19 12h.01',
   keyboard: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10',
   shield: 'M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z',
+  table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
+  sigma: 'M18 5H7l6 7-6 7h11',
+  outline: 'M4 6h16M8 12h12M12 18h8',
+  focus: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  disclosure: 'M5 8l5 4-5 4M13 8h6M13 16h6',
+  blocks: 'M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM16 13v6M13 16h6',
+  findIcon: 'M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM14.5 14.5L20 20M8 10h4',
+  rowAdd: 'M4 6h16v6H4zM12 15v5M9.5 17.5h5',
+  colAdd: 'M6 4h6v16H6zM15 12h5M17.5 9.5v5',
+  rowDel: 'M4 6h16v6H4zM9.5 17.5h5',
+  colDel: 'M6 4h6v16H6zM15 12h5',
+  tableDel: 'M4 5h16v14H4zM4 10h16M10 5v14M13 13l5 5M18 13l-5 5',
 } as const;
 
 export type IconName = keyof typeof P;

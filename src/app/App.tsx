@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { store, useStore } from '../state/store';
 import {
-  closeNote, go, goView, handleRouteChange, init, newNote, openDialog, openNote, setOnline,
+  closeNote, go, goView, handleRouteChange, init, newNote, openDialog, openNote, setOnline, toggleFocus,
 } from '../state/actions';
 import { Sidebar } from '../features/sidebar/Sidebar';
 import { NoteList, listIds } from '../features/list/NoteList';
@@ -14,6 +14,7 @@ import { Icon } from '../ui/Icon';
 import { applyUpdate } from './pwa';
 import { BRAND } from '../brand';
 import { routeHref } from './route';
+import { readingVars } from './reading';
 
 function typing(t: EventTarget | null) {
   const el = t as HTMLElement | null;
@@ -26,12 +27,14 @@ function useGlobalKeys() {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); openDialog({ kind: 'palette' }); return; }
+      if (e.key === 'Escape' && store.get().focusMode && !document.querySelector('[role="dialog"],[role="menu"]')) { toggleFocus(false); return; }
       if (e.defaultPrevented || mod || e.altKey || typing(e.target)) {
         if (e.key === 'Escape' && !document.querySelector('[role="dialog"],[role="menu"]') && matchMedia('(max-width: 699px)').matches && !typing(e.target)) closeNote();
         return;
       }
       if (document.querySelector('[role="dialog"]')) return;
       if (e.key === 'n') { e.preventDefault(); newNote(); }
+      else if (e.key === 'f' && currentNoteId()) { e.preventDefault(); toggleFocus(); }
       else if (e.key === '/') { e.preventDefault(); const el = document.getElementById('list-search'); if (el) el.focus(); else go('#/search/'); }
       else if (e.key === '?') { e.preventDefault(); openDialog({ kind: 'shortcuts' }); }
       else if (e.key === 'j' || e.key === 'k') {
@@ -126,6 +129,9 @@ function MainPane() {
 export function App() {
   const route = useStore((s) => s.route);
   const loadError = useStore((s) => s.loadError);
+  const focus = useStore((s) => s.focusMode);
+  const reading = useStore((s) => s.prefs.reading);
+  const readingStyle = readingVars(reading);
   const welcome = useStore((s) => s.ready && Object.keys(s.notes).length === 0 && !s.prefs.welcomeDone);
   useGlobalKeys();
 
@@ -151,7 +157,7 @@ export function App() {
   }
 
   return (
-    <div className="app" data-note-open={route.noteId ? 'true' : 'false'} data-view={route.view.kind} data-welcome={welcome ? 'true' : 'false'}>
+    <div className="app" data-note-open={route.noteId ? 'true' : 'false'} data-view={route.view.kind} data-welcome={welcome ? 'true' : 'false'} data-focus={focus ? 'true' : 'false'} style={readingStyle}>
       <a className="skip" href="#main">Skip to the note</a>
       <Banners />
       <div className="shell">

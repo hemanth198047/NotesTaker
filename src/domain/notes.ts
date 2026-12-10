@@ -15,7 +15,9 @@ export function docToText(doc: PMNode): string {
   const walk = (node: PMNode, line: { s: string }) => {
     if (node.type === 'text') { line.s += node.text ?? ''; return; }
     if (node.type === 'hardBreak') { line.s += '\n'; return; }
-    const isBlock = ['paragraph', 'heading', 'codeBlock', 'horizontalRule'].includes(node.type);
+    if (node.type === 'mathInline') { line.s += String(node.attrs?.latex ?? ''); return; }
+    if (node.type === 'mathBlock') { lines.push(String(node.attrs?.latex ?? '')); return; }
+    const isBlock = ['paragraph', 'heading', 'codeBlock', 'horizontalRule', 'detailsSummary'].includes(node.type);
     if (isBlock) {
       const l = { s: '' };
       (node.content ?? []).forEach((c) => walk(c, l));

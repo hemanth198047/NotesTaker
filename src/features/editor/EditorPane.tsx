@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import Highlight from '@tiptap/extension-highlight';
-import { TaskItem, TaskList } from '@tiptap/extension-list';
-import { Placeholder } from '@tiptap/extensions';
+import { buildExtensions } from '../../editor/extensions';
+import { MATH_EDIT_EVENT, type MathEditDetail } from '../../editor/math';
+import { BLOCKS, SlashMenu } from './Blocks';
+import { MathDialog } from './MathDialog';
+import { FindBar } from './FindBar';
+import { OutlineList, OutlinePanel, useOutline } from './Outline';
+import { useIsPhone } from '../../ui/useMedia';
+import { toggleFocus, toggleOutline } from '../../state/actions';
 import type { Note } from '../../domain/types';
 import { useStore } from '../../state/store';
 import {
@@ -81,7 +85,7 @@ function Toolbar({ editor, onLink }: { editor: Editor; onLink: () => void }) {
       highlight: e.isActive('highlight'), h1: e.isActive('heading', { level: 1 }), h2: e.isActive('heading', { level: 2 }),
       bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'),
       quote: e.isActive('blockquote'), code: e.isActive('codeBlock'), link: e.isActive('link'),
-      canUndo: e.can().undo(), canRedo: e.can().redo(),
+      canUndo: e.can().undo(), canRedo: e.can().redo(), inTable: e.isActive('table'), headerRow: e.isActive('tableHeader'),
     }),
   });
   const B = (icon: IconName, label: string, active: boolean, run: () => void, disabled = false, shortcut = '') => (
@@ -93,7 +97,11 @@ function Toolbar({ editor, onLink }: { editor: Editor; onLink: () => void }) {
   const c = () => editor.chain().focus();
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
   return (
+    <>
     <div className="toolbar" role="toolbar" aria-label="Formatting" aria-orientation="horizontal">
+      <MenuButton label="Insert block" icon="blocks" align="start" buttonClassName="tb-btn" title="Insert block (type / in the text)"
+        items={BLOCKS.map((b) => ({ label: b.label, icon: b.icon, hint: b.hint, onSelect: () => b.run(editor) }))} />
+      <span className="tb-sep" role="separator" />
       {B('undo', 'Undo', false, () => c().undo().run(), !s.canUndo, `${mod}Z`)}
       {B('redo', 'Redo', false, () => c().redo().run(), !s.canRedo, `${mod}⇧Z`)}
       <span className="tb-sep" role="separator" />
@@ -115,6 +123,20 @@ function Toolbar({ editor, onLink }: { editor: Editor; onLink: () => void }) {
       {B('divider', 'Divider', false, () => c().setHorizontalRule().run())}
       {B('link', 'Link', s.link, onLink)}
     </div>
+    {s.inTable && (
+      <div className="toolbar table-tools" role="toolbar" aria-label="Table">
+        {B('rowAdd', 'Add row below', false, () => c().addRowAfter().run())}
+        {B('rowAdd', 'Add row above', false, () => c().addRowBefore().run())}
+        {B('colAdd', 'Add column right', false, () => c().addColumnAfter().run())}
+        {B('colAdd', 'Add column left', false, () => c().addColumnBefore().run())}
+        <span className="tb-sep" role="separator" />
+        {B('rowDel', 'Delete row', false, () => c().deleteRow().run())}
+        {B('colDel', 'Delete column', false, () => c().deleteColumn().run())}
+        {B('table', 'Toggle header row', s.headerRow, () => c().toggleHeaderRow().run())}
+        {B('tableDel', 'Delete table', false, () => c().deleteTable().run())}
+      </div>
+    )}
+    </>
   );
 }
 
@@ -172,6 +194,11 @@ export function EditorPane({ note }: { note: Note }) {
   const nbHue = useStore((s) => (note.notebookId ? s.notebooks[note.notebookId]?.hue : undefined));
   const trashed = note.state === 'trashed';
   const [linkOpen, setLinkOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [mathEdit, setMathEdit] = useState<MathEditDetail | null>(null);
+  const outlineOpen = useStore((s) => s.outlineOpen);
+  const phone = useIsPhone();
+  const rootRef = useRef<HTMLElement>(null);
   const [title, setTitle] = useState(note.title);
   const [stats, setStats] = useState(() => wordCount(note.text));
   const docTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -183,16 +210,7 @@ export function EditorPane({ note }: { note: Note }) {
   const isNew = note.rev === 1 && !note.title && !note.text;
 
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        heading: { levels: [1, 2, 3] },
-        link: { openOnClick: false, autolink: true, defaultProtocol: 'https', isAllowedUri: (url, ctx) => ctx.defaultValidate(url) && isSafeUrl(url) },
-      }),
-      Highlight,
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      Placeholder.configure({ placeholder: 'Start writing. Type “- [ ] ” for a checklist or “## ” for a heading.' }),
-    ],
+    extensions: buildExtensions(),
     content: note.doc,
     editable: !trashed,
     editorProps: { attributes: { class: 'prose', 'aria-label': 'Note body', 'aria-multiline': 'true', spellcheck: 'true', dir: 'auto' } },
@@ -204,6 +222,23 @@ export function EditorPane({ note }: { note: Note }) {
       docTimer.current = setTimeout(flush, 600);
     },
   }, [id]);
+
+  const outline = useOutline(editor);
+
+  useEffect(() => {
+    if (!editor) return;
+    const dom = editor.view.dom;
+    const onMath = (e: Event) => setMathEdit((e as CustomEvent<MathEditDetail>).detail);
+    dom.addEventListener(MATH_EDIT_EVENT, onMath);
+    const onCmd = (e: Event) => {
+      const name = (e as CustomEvent<string>).detail;
+      if (name === 'find') setFindOpen(true);
+      else if (name === 'outline') toggleOutline();
+      else if (name === 'insert') editor.chain().focus().insertContent('/').run();
+    };
+    window.addEventListener('marginalia:editor', onCmd);
+    return () => { dom.removeEventListener(MATH_EDIT_EVENT, onMath); window.removeEventListener('marginalia:editor', onCmd); };
+  }, [editor]);
 
   const flush = useCallback(() => {
     if (docTimer.current) { clearTimeout(docTimer.current); docTimer.current = null; }
@@ -239,6 +274,10 @@ export function EditorPane({ note }: { note: Note }) {
     { label: note.pinned ? 'Unpin' : 'Pin to top', icon: 'pin' as const, onSelect: () => togglePin(note.id), disabled: trashed },
     { label: note.favorite ? 'Remove from favourites' : 'Add to favourites', icon: 'star' as const, onSelect: () => toggleFavorite(note.id), disabled: trashed },
     { label: 'Duplicate', icon: 'copy' as const, onSelect: () => { flush(); duplicate(note.id); } },
+    { label: 'Find in note', icon: 'search' as const, hint: 'Ctrl+F', onSelect: () => setFindOpen(true), disabled: trashed },
+    { label: 'Outline', icon: 'outline' as const, onSelect: () => toggleOutline() },
+    { label: 'Focus mode', icon: 'focus' as const, hint: 'F', onSelect: () => toggleFocus(true) },
+    { separator: true, label: '' },
     { label: 'Colour…', icon: 'highlight' as const, onSelect: () => openDialog({ kind: 'noteColor', ids: [note.id] }), disabled: trashed },
     { label: 'Download as Markdown', icon: 'download' as const, onSelect: () => { flush(); exportNoteMarkdown(note.id); } },
     { separator: true, label: '' },
@@ -249,7 +288,7 @@ export function EditorPane({ note }: { note: Note }) {
   ];
 
   return (
-    <article className="editor-pane" aria-label="Note editor" style={nbHue !== undefined ? ({ '--nb': `var(--hue-${nbHue % 8})` } as React.CSSProperties) : undefined}>
+    <article ref={rootRef} className={`editor-pane${outlineOpen && !phone ? ' with-outline' : ''}`} aria-label="Note editor" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f' && !trashed) { e.preventDefault(); setFindOpen(true); } }} style={nbHue !== undefined ? ({ '--nb': `var(--hue-${nbHue % 8})` } as React.CSSProperties) : undefined}>
       <header className="ed-head">
         <button type="button" className="icon-btn back-btn" aria-label="Back to notes" onClick={() => { flush(); closeNote(); }}><Icon name="back" /></button>
         <SaveState />
@@ -269,7 +308,10 @@ export function EditorPane({ note }: { note: Note }) {
       )}
 
       {editor && !trashed && <Toolbar editor={editor} onLink={() => setLinkOpen(true)} />}
+      {editor && findOpen && <FindBar editor={editor} onClose={() => setFindOpen(false)} />}
+      <button type="button" className="btn btn-secondary btn-sm focus-exit" onClick={() => toggleFocus(false)}><Icon name="focus" size={16} /> Exit focus mode</button>
 
+      <div className="ed-body">
       <div className="ed-scroll">
         <div className="ed-col">
           <input ref={titleRef} className="title-input" value={title} placeholder="Untitled" aria-label="Note title" maxLength={300} readOnly={trashed}
@@ -279,12 +321,19 @@ export function EditorPane({ note }: { note: Note }) {
           <EditorContent editor={editor} className="ed-content" />
         </div>
       </div>
+      {editor && outlineOpen && !phone && <OutlinePanel editor={editor} items={outline} onClose={() => toggleOutline(false)} />}
+      </div>
 
       <footer className="ed-foot">
         <span>{stats} {stats === 1 ? 'word' : 'words'}{stats > 0 && <> · {readingMinutes(stats)} min read</>}</span>
         <span className="foot-date">Edited {formatFull(note.updatedAt)}</span>
       </footer>
       {linkOpen && editor && <LinkDialog editor={editor} onClose={() => setLinkOpen(false)} />}
+      {editor && !trashed && <SlashMenu editor={editor} />}
+      {editor && mathEdit && <MathDialog editor={editor} pos={mathEdit.pos} initial={mathEdit.latex} block={mathEdit.block} onClose={() => { setMathEdit(null); setTimeout(() => editor.commands.focus(), 0); }} />}
+      {editor && outlineOpen && phone && (
+        <Dialog title="Outline" size="sm" onClose={() => toggleOutline(false)}><OutlineList editor={editor} items={outline} onJump={() => toggleOutline(false)} /></Dialog>
+      )}
     </article>
   );
 }

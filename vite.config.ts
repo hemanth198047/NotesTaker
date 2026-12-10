@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 const CSP = [
   "default-src 'self'",
   "img-src 'self' data: blob:",
+  "font-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
   "connect-src 'self'",
   "manifest-src 'self'",
@@ -25,7 +26,8 @@ function pwa(): Plugin {
       handler: (html) => html.replace('<!--CSP-->', `<meta http-equiv="Content-Security-Policy" content="${CSP}" />`),
     },
     generateBundle(_opts, bundle) {
-      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
+      // Fonts: every browser that can run this app takes woff2, so the woff and ttf fallbacks KaTeX ships are not cached.
+      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !/\.(woff|ttf)$/.test(f));
       const extra = ['./', 'offline.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
       const list = [...new Set([...files, ...extra])];
       const version = createHash('sha256').update(list.join('|') + files.map((f) => {

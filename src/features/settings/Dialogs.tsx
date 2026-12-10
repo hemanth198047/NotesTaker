@@ -3,7 +3,7 @@ import { Dialog } from '../../ui/Dialog';
 import { Icon, type IconName } from '../../ui/Icon';
 import { useStore, type Theme } from '../../state/store';
 import {
-  closeDialog, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme,
+  closeDialog, resetReading, setReading, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme,
 } from '../../state/actions';
 import { NOTEBOOK_HUES, BRAND } from '../../brand';
 import { SWATCHES, TAG_ICONS, type TagIcon } from '../../domain/colors';
@@ -40,6 +40,8 @@ export function SettingsDialog() {
           ))}
         </div>
       </section>
+
+      <ReadingSection />
 
       <section className="set-sec" aria-labelledby="set-data">
         <h3 id="set-data">Your data</h3>
@@ -95,6 +97,36 @@ export function SettingsDialog() {
   );
 }
 
+function Seg<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void }) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => <button key={v} type="button" role="radio" aria-checked={value === v} className={value === v ? 'on' : ''} onClick={() => onPick(v)}>{text}</button>)}
+    </div>
+  );
+}
+
+function ReadingSection() {
+  const r = useStore((s) => s.prefs.reading);
+  return (
+    <section className="set-sec" aria-labelledby="set-read">
+      <h3 id="set-read">Reading</h3>
+      <p className="muted">How notes look while you read and write. Saved on this device only.</p>
+      <div className="set-row"><div><strong>Font</strong></div>
+        <Seg label="Font" value={r.font} options={[['serif', 'Serif'], ['sans', 'Sans'], ['mono', 'Mono']]} onPick={(font) => setReading({ font })} /></div>
+      <div className="set-row"><div><strong>Text size</strong><p className="muted">{r.size} px</p></div>
+        <input type="range" min={14} max={24} step={1} value={r.size} aria-label="Text size" onChange={(e) => setReading({ size: Number(e.target.value) })} /></div>
+      <div className="set-row"><div><strong>Line width</strong></div>
+        <Seg label="Line width" value={r.width} options={[['narrow', 'Narrow'], ['medium', 'Medium'], ['wide', 'Wide']]} onPick={(width) => setReading({ width })} /></div>
+      <div className="set-row"><div><strong>Line spacing</strong></div>
+        <Seg label="Line spacing" value={r.spacing} options={[['tight', 'Tight'], ['normal', 'Normal'], ['relaxed', 'Relaxed']]} onPick={(spacing) => setReading({ spacing })} /></div>
+      <div className="reading-preview prose" aria-label="Preview">
+        <p>The Krebs cycle turns acetyl-CoA into carbon dioxide while loading carriers with electrons. Reading comfort matters when a chapter runs long.</p>
+      </div>
+      <button type="button" className="btn btn-quiet btn-sm" onClick={resetReading}>Reset to defaults</button>
+    </section>
+  );
+}
+
 const SHORTCUTS: [string, string][] = [
   ['Ctrl/⌘ K', 'Open the command palette'],
   ['N', 'New note (when not typing)'],
@@ -110,6 +142,10 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl/⌘ Shift B', 'Quote'],
   ['Ctrl/⌘ E', 'Inline code'],
   ['Ctrl/⌘ Alt C', 'Code block'],
+  ['/', 'In the text: insert a block (table, formula, collapsible section…)'],
+  ['Ctrl/⌘ F', 'Find in the open note (Enter / Shift+Enter to step)'],
+  ['F', 'Focus mode on a note (Esc to leave)'],
+  ['$x^2$', 'Type between dollar signs to write an inline formula'],
   ['Ctrl/⌘ Z / Shift Z', 'Undo / redo'],
   ['Tab / Shift Tab', 'Indent / outdent a list item'],
 ];

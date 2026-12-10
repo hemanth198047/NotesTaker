@@ -44,19 +44,19 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | B01 | Rich text: headings, bold, italic, underline, strike, highlight, quote, lists | baseline; Bear S14, Evernote S4 | D: toolbar + shortcuts; M: scrollable toolbar above keyboard | content stored as sanitised ProseMirror JSON | S1 | Done |
 | B02 | Markdown shortcuts while typing, and Markdown source mode | Bear S14; Joplin S8; Obsidian S2; Standard Notes S13 | shortcuts all sizes; source view D/T | round-trip fidelity tested for supported nodes | S1 (shortcuts) / S2 (source mode) | In progress |
 | B03 | Checklists with tap-to-complete | Apple Notes S6; Keep S7; Bear S14 | same; 44 px touch targets | none | S1 | Done |
-| B04 | Tables | Apple Notes S6; Bear S14; Notion S1 | D/T: edit controls; M: horizontal scroll | wide tables need scroll container | S2 | Planned |
+| B04 | Tables | Apple Notes S6; Bear S14; Notion S1 | D/T: edit controls; M: horizontal scroll | wide tables need scroll container | S2 | Done |
 | B05 | Code blocks with syntax highlighting | Notion S1; RemNote S11; Standard Notes code editor S13 | same | highlighter adds bundle weight, lazy-load | S1 (blocks) / S2 (highlighting) | In progress |
-| B06 | Math: inline and block LaTeX | RemNote S11; Joplin S8; Notion S1 | same | KaTeX (MIT) lazy-loaded; also needed for flashcards | S2 | Planned |
+| B06 | Math: inline and block LaTeX | RemNote S11; Joplin S8; Notion S1 | same | KaTeX (MIT) lazy-loaded; also needed for flashcards | S2 | Done |
 | B07 | Links and web embeds | Notion S1; Logseq S9; RemNote S11 | link editing popover; embeds sandboxed iframes | embeds contact third parties: off by default, user opt-in | S1 (links) / S5 (embeds) | In progress |
-| B08 | Collapsible sections | Bear fold sections S14; Logseq S9 | same | none | S2 | Planned |
+| B08 | Collapsible sections | Bear fold sections S14; Logseq S9 | same | none | S2 | Done |
 | B09 | Horizontal dividers | Apple Notes S6 | same | none | S1 | Done |
 | B10 | Outliner mode (nested bullets as first-class blocks) | Logseq S9; Roam S10; RemNote S11 | same; Tab/Shift-Tab on D, buttons on M | accidental indent on mobile scroll reported in RemNote reviews S11, so indent is button-only on touch | S3 | Backlog |
-| B11 | Slash menu to insert blocks | Roam S10; Notion S1 | `/` on all; M also has a `+` button | none | S2 | Planned |
-| B12 | Reading typography settings (font, size, line width, theme) | Bear S14 | settings sheet | stored per device | S2 | Planned |
-| B13 | Focus mode (hides chrome) | Joplin distraction-free S8; own | `F` on D; M tap to hide bars | none | S2 | Planned |
+| B11 | Slash menu to insert blocks | Roam S10; Notion S1 | `/` on all; M also has a `+` button | none | S2 | Done |
+| B12 | Reading typography settings (font, size, line width, theme) | Bear S14 | settings sheet | stored per device | S2 | Done |
+| B13 | Focus mode (hides chrome) | Joplin distraction-free S8; own | `F` on D; M tap to hide bars | none | S2 | Done |
 | B14 | Presentation mode | Notion S1; Notability with laser pointer S12; Obsidian Slides S2 | D/T full-screen; M landscape | needs Fullscreen API; iOS Safari limits it to video, so M uses a fixed-viewport view | S3 | Backlog |
 | B15 | Spellcheck and RTL text | Bear RTL S14 | browser spellcheck; `dir="auto"` | RTL toolbar mirroring tested in S8 | S1 (spellcheck, dir auto) / S8 (full RTL UI) | In progress |
-| B16 | Outline (table of contents) panel | Obsidian Outline S2 | D/T side panel; M sheet | derived from headings | S2 | Planned |
+| B16 | Outline (table of contents) panel | Obsidian Outline S2 | D/T side panel; M sheet | derived from headings | S2 | Done |
 | B17 | Inline calculations ("math notes") | Apple Math Notes S6; Roam calc S10 | same | evaluate with a safe expression parser, never `eval` | S3 | Backlog |
 | B18 | Footnotes | Obsidian Footnotes view S2 | same | none | S3 | Backlog |
 
@@ -90,7 +90,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Evernote S4; OneNote audio search S5 | same | depends on E02, E05, E11; OCR runs on-device | S3 | Backlog |
 | D06 | Handwriting search | Notability S12; Keep S7 | same | on-device recognition is heavy; see E09 | S6 | Backlog |
 | D07 | Queries embedded in notes | Logseq S9; Roam S10 | same | needs C10 | S4 | Backlog |
-| D08 | Find within a note | Apple find in transcript S6 | `Ctrl/Cmd+F` inside editor | none | S2 | Planned |
+| D08 | Find within a note | Apple find in transcript S6 | `Ctrl/Cmd+F` inside editor | none | S2 | Done |
 
 ## E. Media and capture
 

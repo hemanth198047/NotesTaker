@@ -1,4 +1,4 @@
-import { store, type Prefs, type Theme, type ListView } from './store';
+import { store, DEFAULT_READING, type Prefs, type Theme, type ListView, type Reading } from './store';
 import { openRepo, type Repo } from '../data/repo';
 import type { Note, Notebook, PMNode } from '../domain/types';
 import { createNote, docToText, duplicateNote, isExpiredTrash, validateNote } from '../domain/notes';
@@ -100,7 +100,7 @@ export async function init() {
       ready: true,
       notes: Object.fromEntries(live.map((n) => [n.id, n])),
       notebooks: Object.fromEntries(notebooks.map((b) => [b.id, b])),
-      prefs: { ...store.get().prefs, ...prefs, tagStyles: cleanTagStyles(prefs.tagStyles), collapsedNotebooks: Array.isArray(prefs.collapsedNotebooks) ? prefs.collapsedNotebooks : [] },
+      prefs: { ...store.get().prefs, ...prefs, tagStyles: cleanTagStyles(prefs.tagStyles), reading: cleanReading(prefs.reading), collapsedNotebooks: Array.isArray(prefs.collapsedNotebooks) ? prefs.collapsedNotebooks : [] },
     });
     applyTheme(prefs.theme);
     void checkStorage();
@@ -148,6 +148,23 @@ async function savePrefs(p: Partial<Prefs>) {
 export function setTheme(t: Theme) { applyTheme(t); void savePrefs({ theme: t }); }
 export function setRetention(days: number) { void savePrefs({ retentionDays: days }); }
 export function setListView(v: ListView) { void savePrefs({ listView: v }); }
+
+export function cleanReading(raw: unknown): Reading {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Reading>;
+  const size = Number(r.size);
+  return {
+    font: r.font === 'sans' || r.font === 'mono' ? r.font : 'serif',
+    size: Number.isFinite(size) ? Math.min(24, Math.max(14, Math.round(size))) : DEFAULT_READING.size,
+    width: r.width === 'narrow' || r.width === 'wide' ? r.width : 'medium',
+    spacing: r.spacing === 'tight' || r.spacing === 'relaxed' ? r.spacing : 'normal',
+  };
+}
+export function setReading(p: Partial<Reading>) { void savePrefs({ reading: cleanReading({ ...store.get().prefs.reading, ...p }) }); }
+export function resetReading() { void savePrefs({ reading: DEFAULT_READING }); }
+export function toggleFocus(on = !store.get().focusMode) { store.set({ focusMode: on }); }
+export function toggleOutline(on = !store.get().outlineOpen) { store.set({ outlineOpen: on }); }
+/** Editor-level commands that palette entries and keys can trigger without importing the editor. */
+export const editorCommand = (name: 'find' | 'outline' | 'insert') => window.dispatchEvent(new CustomEvent('marginalia:editor', { detail: name }));
 export function toggleNotebookCollapsed(id: string) {
   const cur = store.get().prefs.collapsedNotebooks;
   void savePrefs({ collapsedNotebooks: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });

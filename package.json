@@ -14,13 +14,16 @@
     "coverage:inventory": "python3 scripts/coverage.py"
   },
   "dependencies": {
+    "@tiptap/extension-details": "^3.35.2",
     "@tiptap/extension-highlight": "^3.35.2",
     "@tiptap/extension-list": "^3.35.2",
+    "@tiptap/extension-table": "^3.35.2",
     "@tiptap/extensions": "^3.35.2",
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
     "idb": "^8.0.4",
+    "katex": "^0.19.1",
     "minisearch": "^7.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

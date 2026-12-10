@@ -3,7 +3,10 @@ import type { PMNode } from './types';
 const NODES = new Set([
   'doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem',
   'blockquote', 'codeBlock', 'horizontalRule', 'hardBreak', 'text',
+  'table', 'tableRow', 'tableHeader', 'tableCell', 'details', 'detailsSummary', 'detailsContent', 'mathInline', 'mathBlock',
 ]);
+export const MAX_LATEX = 2000;
+const intAttr = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 50 ? n : 1; };
 const MARKS = new Set(['bold', 'italic', 'strike', 'underline', 'code', 'link', 'highlight']);
 const SAFE_PROTOCOLS = ['http:', 'https:', 'mailto:', 'tel:'];
 
@@ -35,7 +38,13 @@ function sanitizeNode(node: PMNode): PMNode | PMNode[] {
   });
   if (!NODES.has(node.type)) return children;
   const clean: PMNode = { type: node.type };
-  if (node.attrs && typeof node.attrs === 'object') clean.attrs = { ...node.attrs };
+  if (node.type === 'mathInline' || node.type === 'mathBlock') {
+    const latex = typeof node.attrs?.latex === 'string' ? node.attrs.latex.slice(0, MAX_LATEX) : '';
+    return { type: node.type, attrs: { latex } };
+  }
+  if (node.type === 'tableCell' || node.type === 'tableHeader') clean.attrs = { colspan: intAttr(node.attrs?.colspan), rowspan: intAttr(node.attrs?.rowspan), colwidth: null };
+  else if (node.type === 'details') clean.attrs = { open: node.attrs?.open === true };
+  else if (node.attrs && typeof node.attrs === 'object') clean.attrs = { ...node.attrs };
   if (node.type === 'text') {
     clean.text = typeof node.text === 'string' ? node.text : '';
     if (!clean.text) return [];
@@ -44,5 +53,17 @@ function sanitizeNode(node: PMNode): PMNode | PMNode[] {
     return clean;
   }
   if (children.length) clean.content = children;
+  // A table must contain rows, and a collapsible section needs its summary and body; otherwise the editor would reject the note.
+  if ((node.type === 'table' || node.type === 'tableRow') && !children.length) return [];
+  if (node.type === 'details') return repairDetails(clean, children);
   return clean;
+}
+
+function repairDetails(clean: PMNode, children: PMNode[]): PMNode | PMNode[] {
+  const summary = children.find((c) => c.type === 'detailsSummary') ?? { type: 'detailsSummary' };
+  const body = children.find((c) => c.type === 'detailsContent') ?? { type: 'detailsContent', content: [{ type: 'paragraph' }] };
+  const fixed = { ...summary };
+  if (fixed.content) fixed.content = fixed.content.filter((c) => c.type === 'text' || c.type === 'hardBreak');
+  const bodyFixed = body.content?.length ? body : { type: 'detailsContent', content: [{ type: 'paragraph' }] };
+  return { ...clean, content: [fixed, bodyFixed] };
 }
