@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 
+const openDialogs: symbol[] = []; // topmost last, so Esc closes only the front one
 const FOCUSABLE = 'a[href],button:not([disabled]),textarea,input:not([disabled]),select,[tabindex]:not([tabindex="-1"])';
 
 interface Props {
@@ -18,6 +19,21 @@ interface Props {
 export function Dialog({ title, onClose, children, footer, size = 'md', hideTitle, className = '' }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+
+  const token = useRef(Symbol('dialog'));
+  const closeRef = useRef(onClose); closeRef.current = onClose;
+  useEffect(() => {
+    // When the focused control disappears or is disabled, focus falls to the page and the dialog's own key handler never hears Esc.
+    const id = token.current; openDialogs.push(id);
+    const onDoc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || openDialogs[openDialogs.length - 1] !== id) return;
+      if (ref.current?.contains(document.activeElement) && document.activeElement !== document.body) return; // the dialog's own handler takes it
+      e.stopPropagation(); // the app-level Escape handler must not also act (on a phone it would close the note behind)
+      closeRef.current();
+    };
+    document.addEventListener('keydown', onDoc);
+    return () => { document.removeEventListener('keydown', onDoc); const i = openDialogs.indexOf(id); if (i >= 0) openDialogs.splice(i, 1); };
+  }, []);
 
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;

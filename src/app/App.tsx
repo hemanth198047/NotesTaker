@@ -31,6 +31,9 @@ import { BRAND } from '../brand';
 import { routeHref } from './route';
 import { readingVars } from './reading';
 import { useMedia } from '../ui/useMedia';
+import { DatabasePane } from '../features/list/DatabasePane';
+import { PropsDialog } from '../features/list/PropsDialog';
+import { EmbedDialog } from '../features/editor/EmbedDialog';
 
 function typing(t: EventTarget | null) {
   const el = t as HTMLElement | null;
@@ -119,6 +122,8 @@ function DialogHost() {
     case 'pdf': return <Suspense fallback={null}><PdfDialog fileId={d.fileId} /></Suspense>;
     case 'sketch': return <Suspense fallback={null}><SketchDialog fileId={d.fileId} /></Suspense>;
     case 'scan': return <Suspense fallback={null}><ScanDialog noteId={d.noteId} /></Suspense>;
+    case 'props': return <PropsDialog />;
+    case 'embed': return <EmbedDialog noteId={d.noteId} />;
     case 'audio': return <AudioDialog fileId={d.fileId} />;
     case 'speechConsent': return <SpeechConsentDialog then={d.then} />;
     case 'pickBeside': return <PickBesideDialog />;
@@ -131,11 +136,13 @@ function MainPane() {
   const noteId = useStore((s) => s.route.noteId);
   const note = useStore((s) => (s.route.noteId ? s.notes[s.route.noteId] : undefined));
   const ready = useStore((s) => s.ready);
+  const view = useStore((s) => s.route.view.kind);
   const empty = useStore((s) => Object.keys(s.notes).length === 0);
   const welcomeDone = useStore((s) => s.prefs.welcomeDone);
   const split = useStore((s) => (s.splitId && s.notes[s.splitId]?.state !== 'trashed' ? s.notes[s.splitId] : undefined));
   const epoch = useStore((s) => s.editorEpoch);
   const wide = useMedia('(min-width: 1100px)');
+  const wideEnough = useMedia('(min-width: 900px)');
   const lecture = useStore((s) => s.lecture);
   const lectureWide = useMedia('(min-width: 900px)');
   const [lectureTab, setLectureTab] = useState<'notes' | 'materials'>('notes');
@@ -169,6 +176,7 @@ function MainPane() {
     );
   }
   if (empty && !welcomeDone) return <Welcome />;
+  if (view === 'database' && wideEnough) return <DatabasePane />; // on narrow screens the list column shows it instead
   return (
     <div className="main-empty">
       <div className="empty-art"><Icon name="notes" size={28} /></div>

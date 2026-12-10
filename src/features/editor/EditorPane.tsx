@@ -7,6 +7,7 @@ import { MathDialog } from './MathDialog';
 import { FindBar } from './FindBar';
 import { SuggestMenu } from './Suggest';
 import { LinksPanel } from './LinksPanel';
+import { PropertiesPanel } from './PropertiesPanel';
 import { FootnotesPanel } from './FootnotesPanel';
 import { startRecording, stopRecording, typedWhileRecording, pauseRecording, resumeRecording } from '../../state/recording';
 import { listen, speechSupported } from '../../media/speech';
@@ -260,7 +261,8 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
     content: note.doc,
     editable: !trashed,
     editorProps: { attributes: { class: 'prose', 'aria-label': 'Note body', 'aria-multiline': 'true', spellcheck: 'true', dir: 'auto' } },
-    onUpdate: ({ editor: e }) => {
+    onUpdate: ({ editor: e, transaction }) => {
+      if (transaction.getMeta('blockIdsInit')) return; // ids added silently on open; they are saved with the next real edit
       markDirty();
       dirtyDoc.current = true;
       setStats(wordCount(e.getText({ blockSeparator: '\n' })));
@@ -372,6 +374,12 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
       if (d.noteId !== id || editor.isDestroyed || secondary) return;
       editor.chain().focus().insertContentAt(editor.state.selection.to, { type: 'attachment', attrs: { fileId: d.fileId, name: d.name, size: d.size } }).run();
     };
+    const onEmbed = (e: Event) => {
+      const d = (e as CustomEvent<{ noteId: string; attrs: Record<string, string> }>).detail;
+      if (d.noteId !== id || editor.isDestroyed || secondary) return;
+      editor.chain().focus().insertContentAt(editor.state.selection.to, { type: 'blockEmbed', attrs: d.attrs }).run();
+    };
+    window.addEventListener('marginalia:insert-embed', onEmbed);
     window.addEventListener('marginalia:insert-attach', onAttach);
     window.addEventListener('marginalia:remove-file', onRemove);
     window.addEventListener('marginalia:insert-text', onText); window.addEventListener('marginalia:set-alt', onAlt);
@@ -387,10 +395,12 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
       else if (name === 'record-plain') void startRecording(id, false);
       else if (name === 'dictate') toggleDictate();
       else if (name === 'sketch') void newSketch();
+      else if (name === 'embed') openDialog({ kind: 'embed', noteId: id });
+      else if (name === 'query') editor.chain().focus().insertContent({ type: 'queryBlock', attrs: { q: '' } }).run();
       else if (name === 'scan') openDialog({ kind: 'scan', noteId: id });
     };
     if (!secondary) window.addEventListener('marginalia:editor', onCmd);
-    return () => { dom.removeEventListener(MATH_EDIT_EVENT, onMath); dom.removeEventListener(FILE_EVENT, onOpen); dom.removeEventListener(DROP_EVENT, onDrop); window.removeEventListener('marginalia:editor', onCmd); window.removeEventListener('marginalia:insert-text', onText); window.removeEventListener('marginalia:insert-attach', onAttach); window.removeEventListener('marginalia:remove-file', onRemove); window.removeEventListener('marginalia:set-alt', onAlt); };
+    return () => { dom.removeEventListener(MATH_EDIT_EVENT, onMath); dom.removeEventListener(FILE_EVENT, onOpen); dom.removeEventListener(DROP_EVENT, onDrop); window.removeEventListener('marginalia:editor', onCmd); window.removeEventListener('marginalia:insert-text', onText); window.removeEventListener('marginalia:insert-attach', onAttach); window.removeEventListener('marginalia:insert-embed', onEmbed); window.removeEventListener('marginalia:remove-file', onRemove); window.removeEventListener('marginalia:set-alt', onAlt); };
   }, [editor, secondary, id, insertFiles]);
 
   const flush = useCallback(() => {
@@ -451,7 +461,7 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
   ];
 
   return (
-    <article ref={rootRef} className={`editor-pane${note.properties.outliner === true ? ' outliner-mode' : ''}${secondary ? ' split-secondary' : ''}${outlineOpen && !phone ? ' with-outline' : ''}`} aria-label="Note editor" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f' && !trashed) { e.preventDefault(); setFindOpen(true); } }} style={nbHue !== undefined ? ({ '--nb': `var(--hue-${nbHue % 8})` } as React.CSSProperties) : undefined}>
+    <article ref={rootRef} data-note-id={note.id} className={`editor-pane${note.properties.outliner === true ? ' outliner-mode' : ''}${secondary ? ' split-secondary' : ''}${outlineOpen && !phone ? ' with-outline' : ''}`} aria-label="Note editor" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f' && !trashed) { e.preventDefault(); setFindOpen(true); } }} style={nbHue !== undefined ? ({ '--nb': `var(--hue-${nbHue % 8})` } as React.CSSProperties) : undefined}>
       <header className="ed-head">
         {secondary
           ? <button type="button" className="icon-btn" aria-label="Close this pane" title="Close this pane" onClick={() => { flush(); closeSplit(); }}><Icon name="x" /></button>
@@ -490,6 +500,7 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
             onChange={(e) => onTitle(e.target.value)} dir="auto" enterKeyHint="next"
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); editor?.commands.focus('start'); } }} />
           <TagBar note={note} />
+          <PropertiesPanel note={note} readOnly={trashed} />
           <EditorContent editor={editor} className="ed-content" />
           {editor && <FootnotesPanel editor={editor} readOnly={trashed} />}
           <LinksPanel note={note} />

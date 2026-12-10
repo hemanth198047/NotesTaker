@@ -57,6 +57,8 @@ export interface Backup {
   /** Every answer given while studying, for statistics. Absent in older backups. */
   reviewLog?: import('./stats').ReviewLog[];
   focusLog?: import('./stats').FocusLog[];
+  /** Definitions of typed properties. Absent in older backups. */
+  propDefs?: import('./props').PropDef[];
   /** Pictures, PDFs and attachments, with their bytes as base64. Absent in older backups. */
   files?: BackupFile[];
 }

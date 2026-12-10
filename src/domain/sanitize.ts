@@ -1,11 +1,13 @@
 import type { PMNode } from './types';
 import { NOTE_ID_RE } from './links';
 import { isFileId } from './files';
+import { isBlockId, isBlockType } from './blockIds';
+import { cleanEmbedAttrs, MAX_QUERY } from './embeds';
 
 const NODES = new Set([
   'doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem',
   'blockquote', 'codeBlock', 'horizontalRule', 'hardBreak', 'text',
-  'table', 'tableRow', 'tableHeader', 'tableCell', 'details', 'detailsSummary', 'detailsContent', 'mathInline', 'mathBlock', 'wikiLink', 'footnote', 'image', 'attachment',
+  'table', 'tableRow', 'tableHeader', 'tableCell', 'details', 'detailsSummary', 'detailsContent', 'mathInline', 'mathBlock', 'wikiLink', 'footnote', 'image', 'attachment', 'blockEmbed', 'queryBlock',
 ]);
 export const MAX_LATEX = 2000;
 export const MAX_FOOTNOTE = 2000;
@@ -59,10 +61,17 @@ function sanitizeNode(node: PMNode): PMNode | PMNode[] {
     if (typeof id !== 'string' || !NOTE_ID_RE.test(id)) return [];
     return { type: 'wikiLink', attrs: { noteId: id, title: typeof node.attrs?.title === 'string' ? node.attrs.title.slice(0, 300) : '' } };
   }
+  if (node.type === 'blockEmbed') { const a = cleanEmbedAttrs(node.attrs); return a ? { type: 'blockEmbed', attrs: { ...a } } : []; }
+  if (node.type === 'queryBlock') { const q = typeof node.attrs?.q === 'string' ? node.attrs.q.trim().slice(0, MAX_QUERY) : ''; return { type: 'queryBlock', attrs: { q } }; }
   if (node.type === 'tableCell' || node.type === 'tableHeader') clean.attrs = { colspan: intAttr(node.attrs?.colspan), rowspan: intAttr(node.attrs?.rowspan), colwidth: null };
   else if (node.type === 'listItem') { if (node.attrs?.collapsed === true) clean.attrs = { collapsed: true }; }
   else if (node.type === 'details') clean.attrs = { open: node.attrs?.open === true };
   else if (node.attrs && typeof node.attrs === 'object') clean.attrs = { ...node.attrs };
+  if (isBlockType(node.type)) { // block ids are kept only when well formed; everything else stays as it was
+    const bid = node.attrs?.bid; const a = { ...(clean.attrs ?? {}) } as Record<string, unknown>; delete a.bid;
+    if (isBlockId(bid)) a.bid = bid;
+    if (Object.keys(a).length) clean.attrs = a; else delete clean.attrs;
+  }
   if (node.type === 'text') {
     clean.text = typeof node.text === 'string' ? node.text : '';
     if (!clean.text) return [];

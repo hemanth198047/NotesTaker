@@ -11,6 +11,7 @@ export type View =
   | { kind: 'tasks' }
   | { kind: 'calendar' }
   | { kind: 'courses' }
+  | { kind: 'database' }
   | { kind: 'library' };
 
 export interface Route { view: View; noteId: string | null; create: boolean }
@@ -38,6 +39,7 @@ export function parseRoute(hash: string): Route {
     case 'tasks': view = { kind: 'tasks' }; break;
     case 'calendar': view = { kind: 'calendar' }; break;
     case 'courses': view = { kind: 'courses' }; break;
+    case 'database': view = { kind: 'database' }; break;
     case 'smart': view = arg ? { kind: 'smart', id: arg } : { kind: 'all' }; break;
     case 'search': view = { kind: 'search', q: segs.slice(1).join('/') }; break;
     default: view = { kind: 'all' };
@@ -79,6 +81,7 @@ export function viewTitle(v: View, notebookName?: string, savedName?: string): s
     case 'tasks': return 'Tasks';
     case 'calendar': return 'Calendar';
     case 'courses': return 'Courses';
+    case 'database': return 'Table and board';
     case 'library': return 'Library';
   }
 }

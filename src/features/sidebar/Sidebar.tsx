@@ -155,6 +155,7 @@ export function Sidebar() {
             <NavLink view={{ kind: 'tasks' }} icon="checklist" label="Tasks" count={openTasks} current={cur} />
             <NavLink view={{ kind: 'calendar' }} icon="calendar" label="Calendar" current={cur} />
             <NavLink view={{ kind: 'courses' }} icon="school" label="Courses" current={cur} />
+            <NavLink view={{ kind: 'database' }} icon="table" label="Table and board" current={cur} />
             <button type="button" className="nav-link nav-review" onClick={() => { openDialog({ kind: 'review' }); setDrawer(false); }}><Icon name="cards" size={18} /><span className="nav-label">Review</span>{dueCards > 0 && <span className="nav-count">{dueCards}</span>}</button>
             <button type="button" className="nav-link nav-today" onClick={() => { openToday(); setDrawer(false); }}><Icon name="calendar" size={18} /><span className="nav-label">Today</span></button>
           </div>

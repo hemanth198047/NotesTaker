@@ -16,7 +16,7 @@ async def main():
         ok('KaTeX not loaded before any formula', not any('katex' in u for u in reqs))
         # B11 slash menu
         await pg.keyboard.type('/'); await pg.wait_for_timeout(200)
-        ok('slash opens menu with all blocks', await pg.locator('.slash-menu [role=option]').count() == 18)
+        ok('slash opens menu with all blocks', await pg.locator('.slash-menu [role=option]').count() == 20)
         await pg.keyboard.type('head'); await pg.wait_for_timeout(200)
         ok('typing filters the list', await pg.locator('.slash-menu [role=option]').count() == 3)
         await pg.keyboard.press('ArrowDown'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(200)

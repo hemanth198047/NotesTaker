@@ -128,3 +128,12 @@ Later versions add `revisions`, `attachments`, `links`, `cards`, `reviews`, `tas
 - **Ink points** may carry pen pressure as a third value. Widths are a fraction of the page width (0.001 to 0.05).
 - **Scans** are ordinary PDF files (`application/pdf`) named `Scan <date time>.pdf`; with "Make searchable", `text` holds the text read from the pages.
 - No database version change: the new fields are optional and are checked by `cleanMeta`.
+
+## Additions in Stage 4.1
+
+- **Block ids**: `paragraph`, `heading`, `blockquote`, `codeBlock`, `listItem`, `taskItem` and `mathBlock` nodes may carry `attrs.bid` (a 6-40 character id). The editor adds one to any block without one and gives a later duplicate a new id; `sanitizeDoc` keeps only well-formed ids.
+- **Typed properties**: `PropDef { id, name, type, options[], updatedAt }`, type one of text, number, date, checkbox, select, multi, url; at most 60 definitions and 40 options each. Stored as the settings record `propdefs` = `{ defs, updatedAt }`. A note holds `properties.fields = { [propId]: value }`, kept only for known properties and valid for their type (`cleanFields`).
+- **View settings**: settings record `dbView` = `{ mode, groupBy, sortBy, sortDir, filter, notebookId }`.
+- **New document nodes**: `blockEmbed { noteId, blockId, title, text }` (title and text are the last seen, for export and for a missing source) and `queryBlock { q }`.
+- **Backup**: `propDefs` is added; older backups without it still restore.
+- No IndexedDB version change.

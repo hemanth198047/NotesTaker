@@ -71,9 +71,9 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | C05 | Wiki links `[[Note]]` and backlinks panel | Obsidian S2; Bear S14; Roam S10; Logseq S9; RemNote S11 | autocomplete; backlinks panel D/T, sheet on M | rename updates links (needs stable note IDs, see DATA_MODEL) | S2 | Done |
 | C06 | Unlinked mentions | Obsidian Backlinks S2; Roam S10 | panel under backlinks | index cost, run on idle | S2 | Done |
 | C07 | Graph view | Obsidian S2; Roam S10; Logseq S9 | D/T interactive; M list-first fallback | unusable at scale per reviews S10, so ship local graph first | S3 | Done |
-| C08 | Block references and transclusion | Roam S10; Logseq S9; Notion synced blocks S1 | same | needs per-block IDs in schema (reserved from S1) | S4 | Backlog |
+| C08 | Block references and transclusion | Roam S10; Logseq S9; Notion synced blocks S1 | same | needs per-block IDs in schema (reserved from S1) | S4 | In progress |
 | C09 | Smart folders (saved filters that stay current) | Apple Notes S6; Logseq/Roam queries S9 S10 | same | built on the search query model | S2 | Done |
-| C10 | Properties (typed metadata) and table/board views | Obsidian Properties and Bases S2; Notion databases S1 | table view D/T; M card list | schema stability, see DATA_MODEL `properties` | S4 | Backlog |
+| C10 | Properties (typed metadata) and table/board views | Obsidian Properties and Bases S2; Notion databases S1 | table view D/T; M card list | schema stability, see DATA_MODEL `properties` | S4 | Done |
 | C11 | Relations and rollups | Notion S1 | D/T only | depends on C10 | S8 | Backlog |
 | C12 | Canvas / whiteboard of notes | Obsidian Canvas S2; Logseq whiteboards S9 | D/T pan-zoom; M view-only first | pointer-event based, touch tested | S4 | Backlog |
 | C13 | Tag icons and colours | Bear TagCons S14 | tag editor | never colour-only | S2 | Done |
@@ -89,7 +89,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | D04 | Quick switcher and command palette | Obsidian S2 | `Ctrl/Cmd+K`; M: search button opens the same sheet | keyboard and screen-reader tested | S1 | Done |
 | D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Evernote S4; OneNote audio search S5 | same | PDF text and picture text (OCR) are searched since 3.2; recording transcripts are searched since 3.3; OCR runs on-device | S3 | Done |
 | D06 | Handwriting search | Notability S12; Keep S7 | same | on-device recognition is heavy; see E09 | S6 | Backlog |
-| D07 | Queries embedded in notes | Logseq S9; Roam S10 | same | needs C10 | S4 | Backlog |
+| D07 | Queries embedded in notes | Logseq S9; Roam S10 | same | needs C10 | S4 | Done |
 | D08 | Find within a note | Apple find in transcript S6 | `Ctrl/Cmd+F` inside editor | none | S2 | Done |
 
 ## E. Media and capture
@@ -143,7 +143,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | G12 | Review statistics and streaks | Anki add-ons S16 | stats page | local only | S3 | Done |
 | G13 | Lecture mode (audio + notes + slides side by side) | Notability S12; OneNote S5 | D/T split; M tabs | depends on E03, E04, E12 | S3 | Done |
 | G14 | Citation and reference manager link | Logseq Zotero S9 | import `.bib` / DOI lookup | DOI lookup contacts a third party: opt-in | S6 | Backlog |
-| G15 | Kanban board of tasks | Roam component S10 | D/T; M list | depends on C10 | S4 | Backlog |
+| G15 | Kanban board of tasks | Roam component S10 | D/T; M list | depends on C10 | S4 | In progress |
 | G16 | Study session timer | own | header | none | S3 | Done |
 
 ## H. Sharing and collaboration

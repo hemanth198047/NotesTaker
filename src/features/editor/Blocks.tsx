@@ -46,6 +46,8 @@ export const BLOCKS: BlockItem[] = [
   { id: 'image', label: 'Picture', hint: 'From your device', icon: 'image', keywords: 'photo image img upload', run: () => editorCommand('image') },
   { id: 'sketch', label: 'Handwriting', hint: 'A page to write or draw on', icon: 'pen', keywords: 'draw sketch stylus pencil write', run: () => editorCommand('sketch') },
   { id: 'scan', label: 'Scan document', hint: 'Photograph a page into a PDF', icon: 'scan', keywords: 'camera paper pdf crop', run: () => editorCommand('scan') },
+  { id: 'embed', label: 'Embed a block', hint: 'Show a paragraph from another note', icon: 'link', keywords: 'transclusion reference block quote live', run: () => editorCommand('embed') },
+  { id: 'query', label: 'Query', hint: 'A live list of matching notes', icon: 'search', keywords: 'database filter results dataview list', run: () => editorCommand('query') },
   { id: 'file', label: 'File or PDF', hint: 'Attach a document', icon: 'paperclip', keywords: 'attach attachment pdf upload', run: () => editorCommand('file') },
   { id: 'mathblock', label: 'Formula (block)', hint: 'Centred LaTeX display', icon: 'sigma', keywords: 'latex katex equation display maths', run: (e) => { e.chain().focus().insertContent({ type: 'mathBlock', attrs: { latex: '' } }).run(); openNewMath(e); } },
 ];

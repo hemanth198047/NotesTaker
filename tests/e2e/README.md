@@ -26,6 +26,8 @@ python3 tests/e2e/flow_stage3_3.py   # consent, dictation, recording, typing mar
 python3 tests/e2e/axe_stage3_3.py    # axe on the Stage 3.3 screens
 python3 tests/e2e/flow_stage3_4.py   # handwriting pages, emulated pen (pressure, palm rejection), eraser, document scanning to a 2-page PDF (needs Pillow, qpdf and poppler-utils)
 python3 tests/e2e/axe_stage3_4.py    # axe on the Stage 3.4 screens
+python3 tests/e2e/flow_stage4_1.py   # block ids, properties, table and board, embedded blocks and queries, front matter, backup round trip
+python3 tests/e2e/axe_stage4_1.py    # axe on the Stage 4.1 screens
 python3 tests/e2e/screenshots.py     # writes screenshots/ (git-ignored)
 ```
 Edit the Chrome path in each script if yours is not `/usr/bin/google-chrome`.

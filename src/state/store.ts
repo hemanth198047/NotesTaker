@@ -1,3 +1,4 @@
+import type { PropDef } from '../domain/props';
 import { useSyncExternalStore } from 'react';
 import type { Note, Notebook } from '../domain/types';
 import type { Route } from '../app/route';
@@ -9,6 +10,8 @@ import type { FileMeta } from '../domain/files';
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 export type Theme = 'system' | 'light' | 'dark';
+
+export interface DbView { mode: 'table' | 'board'; groupBy: string | null; sortBy: string; sortDir: 'asc' | 'desc'; filter: string; notebookId: string | null }
 
 export interface Toast {
   id: number;
@@ -34,6 +37,8 @@ export type DialogState =
   | { kind: 'image'; fileId: string }
   | { kind: 'audio'; fileId: string }
   | { kind: 'sketch'; fileId: string }
+  | { kind: 'props' }
+  | { kind: 'embed'; noteId: string }
   | { kind: 'scan'; noteId: string }
   | { kind: 'speechConsent'; then: 'dictate' | 'record' }
   | { kind: 'pdf'; fileId: string }
@@ -72,6 +77,8 @@ export interface AppState {
   focusMode: boolean;
   outlineOpen: boolean;
   savedQueries: SavedQuery[];
+  propDefs: PropDef[];
+  dbView: DbView;
   /** A second note shown beside the open one (desktop only). */
   splitId: string | null;
   /** Bumped to make open editors reload their note from the store (after a restore or an edit made elsewhere). */
@@ -117,6 +124,8 @@ const initial: AppState = {
   focusMode: false,
   outlineOpen: false,
   savedQueries: [],
+  propDefs: [],
+  dbView: { mode: 'table', groupBy: null, sortBy: 'updated', sortDir: 'desc', filter: '', notebookId: null },
   splitId: null,
   editorEpoch: 0,
   cardStates: {},

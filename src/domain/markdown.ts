@@ -84,6 +84,8 @@ function blockToMd(node: PMNode, depth = 0): string {
       return `<details${node.attrs?.open ? ' open' : ''}>\n<summary>${inlineToMd(sum?.content).replace(/</g, '&lt;')}</summary>\n\n${inner}\n\n</details>`;
     }
     case 'image': return `*[Picture${node.attrs?.alt ? `: ${String(node.attrs.alt).replace(/[\[\]*_]/g, ' ')}` : ''}]*`;
+    case 'blockEmbed': return `> ${String(node.attrs?.text ?? '').split('\n').join('\n> ')}\n>\n> *Embedded from ${String(node.attrs?.title || 'another note').replace(/[\[\]*_]/g, ' ')}*`;
+    case 'queryBlock': return `*[Query: ${String(node.attrs?.q ?? '').replace(/[\[\]*_]/g, ' ')}]*`;
     case 'attachment': return `*[Attached file: ${String(node.attrs?.name ?? 'file').replace(/[\[\]*_]/g, ' ')}]*`;
     default: return (node.content ?? []).map((c) => blockToMd(c, depth)).join('\n\n');
   }
@@ -99,9 +101,32 @@ export function docToMarkdown(doc: PMNode): string {
 }
 
 /** Markdown for a whole note: title as H1, then body. Underline has no Markdown syntax and is not exported. */
-export function noteToMarkdown(note: Pick<Note, 'title' | 'doc'>): string {
+export function noteToMarkdown(note: Pick<Note, 'title' | 'doc'>, props: [string, string | number | boolean | string[]][] = []): string {
   const body = docToMarkdown(note.doc);
-  return note.title.trim() ? `# ${esc(note.title.trim())}\n\n${body}` : body;
+  const text = note.title.trim() ? `# ${esc(note.title.trim())}\n\n${body}` : body;
+  return props.length ? `${frontMatter(props)}\n\n${text}` : text;
+}
+
+/* ---- properties as YAML front matter (the form Obsidian and most static-site tools read) */
+const yamlStr = (s: string) => (/^[A-Za-z0-9][A-Za-z0-9 _./-]*$/.test(s) && !/^(true|false|yes|no|null|~)$/i.test(s) && !/^-?\d/.test(s) ? s : JSON.stringify(s));
+export function frontMatter(props: [string, string | number | boolean | string[]][]): string {
+  const line = ([k, v]: [string, string | number | boolean | string[]]) => `${yamlStr(k)}: ${Array.isArray(v) ? `[${v.map((x) => JSON.stringify(x)).join(', ')}]` : typeof v === 'string' ? JSON.stringify(v) : String(v)}`;
+  return `---\n${props.map(line).join('\n')}\n---`;
+}
+const unq = (s: string) => { const t = s.trim(); if (t.startsWith('"')) { try { const v = JSON.parse(t); if (typeof v === 'string') return v; } catch { /* fall through */ } } return t.replace(/^'(.*)'$/, '$1'); };
+/** Reads a leading `--- key: value ---` block. Only a block made entirely of `key: value` lines counts, so a divider at the top of a note is left alone. */
+export function splitFrontMatter(md: string): { pairs: [string, string | string[]][]; rest: string } {
+  const m = /^---\n((?:[^\n]+\n)*?)---[ \t]*(?:\n|$)/.exec(md.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, ''));
+  if (!m) return { pairs: [], rest: md };
+  const pairs: [string, string | string[]][] = [];
+  for (const l of m[1].split('\n').filter((x) => x.trim())) {
+    const kv = /^("(?:[^"\\]|\\.)*"|[^:#][^:]*?)\s*:\s*(.*)$/.exec(l); if (!kv) return { pairs: [], rest: md };
+    const key = unq(kv[1]); const raw = kv[2].trim();
+    if (!key) return { pairs: [], rest: md };
+    if (raw.startsWith('[') && raw.endsWith(']')) pairs.push([key, raw.slice(1, -1).split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(unq).filter(Boolean)]);
+    else pairs.push([key, unq(raw)]);
+  }
+  return { pairs, rest: md.slice(m[0].length) };
 }
 
 /* ------------------------------------------------------------------ import */

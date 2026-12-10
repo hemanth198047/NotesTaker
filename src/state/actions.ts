@@ -1,4 +1,4 @@
-import { store, DEFAULT_READING, type Prefs, type Theme, type ListView, type Reading } from './store';
+import { store, DEFAULT_READING, type DbView, type Prefs, type Theme, type ListView, type Reading } from './store';
 import { openRepo, type Repo } from '../data/repo';
 import type { BackupFile, Note, Notebook, PMNode } from '../domain/types';
 import { createNote, docToText, duplicateNote, isExpiredTrash, validateNote } from '../domain/notes';
@@ -17,7 +17,7 @@ import { sanitizeDoc } from '../domain/sanitize';
 import { dateKey, longDate, isDateKey, parseKey } from '../domain/dates';
 import { extractTasks, completeTask, setTaskDue, setTaskChecked } from '../domain/tasks';
 import { shouldSnapshot, versionId, versionsToPrune, type Version } from '../domain/versions';
-import { setLinkResolver, noteToMarkdown } from '../domain/markdown';
+import { setLinkResolver, noteToMarkdown, splitFrontMatter } from '../domain/markdown';
 import { schedule, type Grade, type CardState } from '../domain/srs';
 import { cleanFocusLog, type FocusLog } from '../domain/stats';
 import { noteToHtml } from '../domain/html';
@@ -25,6 +25,7 @@ import { ankiExport } from '../domain/anki';
 import { checkFile, cleanMeta, kindOf, safeName, searchableText, type FileMeta } from '../domain/files';
 import type { Card } from '../domain/cards';
 import { syncInlineTags } from '../domain/inlineTags';
+import { cleanDefs, cleanValue, fieldsOf, withField, MAX_PROPS, type PropDef, type PropType, type PropValue } from '../domain/props';
 import { cleanSavedQueries, cleanQuery, type SavedQuery, type SmartQuery } from '../domain/queries';
 
 export const index = new SearchIndex();
@@ -124,6 +125,8 @@ export async function init() {
     index.rebuild(live, fileTextByNote(fileMetas));
     links.rebuild(live);
     const savedQueries = cleanSavedQueries(await repo.getSetting<unknown>('savedQueries', []));
+    const propDefs = cleanDefs((await repo.getSetting<{ defs?: unknown }>('propdefs', {}))?.defs);
+    const dbView = cleanDbView(await repo.getSetting<unknown>('dbView', null), propDefs);
     const cardList = await repo.allCardStates();
     const newToday = await repo.getSetting<{ date: string; count: number }>('newToday', { date: '', count: 0 });
     const reviewLog = await repo.allReviews();
@@ -132,7 +135,7 @@ export async function init() {
     store.set({
       files: Object.fromEntries(fileMetas.map((m) => [m.id, m])),
       reviewLog, focusLog, timer: timer && typeof timer.endsAt === 'number' ? timer : null,
-      savedQueries,
+      savedQueries, propDefs, dbView,
       cardStates: Object.fromEntries(cardList.map((s) => [s.id, s])),
       newToday,
       ready: true,
@@ -207,7 +210,7 @@ export function resetReading() { void savePrefs({ reading: DEFAULT_READING }); }
 export function toggleFocus(on = !store.get().focusMode) { store.set({ focusMode: on }); }
 export function toggleOutline(on = !store.get().outlineOpen) { store.set({ outlineOpen: on }); }
 /** Editor-level commands that palette entries and keys can trigger without importing the editor. */
-export const editorCommand = (name: 'find' | 'outline' | 'insert' | 'footnote' | 'image' | 'photo' | 'file' | 'record' | 'record-stop' | 'record-plain' | 'sketch' | 'scan' | 'dictate') => window.dispatchEvent(new CustomEvent('marginalia:editor', { detail: name }));
+export const editorCommand = (name: 'find' | 'outline' | 'insert' | 'footnote' | 'image' | 'photo' | 'file' | 'record' | 'record-stop' | 'record-plain' | 'sketch' | 'scan' | 'embed' | 'query' | 'dictate') => window.dispatchEvent(new CustomEvent('marginalia:editor', { detail: name }));
 export function toggleNotebookCollapsed(id: string) {
   const cur = store.get().prefs.collapsedNotebooks;
   void savePrefs({ collapsedNotebooks: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });
@@ -508,7 +511,8 @@ export function download(name: string, content: string, mime: string) {
 export function exportNoteMarkdown(id: string) {
   const n = store.get().notes[id];
   if (!n) return;
-  download(safeFileName(n.title || n.text.split('\n')[0] || 'Untitled', 'md'), noteToMarkdown(n), 'text/markdown');
+  const props = store.get().propDefs.flatMap((d): [string, string | number | boolean | string[]][] => { const v = fieldsOf(n)[d.id]; return v === undefined ? [] : [[d.name, v]]; });
+  download(safeFileName(n.title || n.text.split('\n')[0] || 'Untitled', 'md'), noteToMarkdown(n, props), 'text/markdown');
 }
 
 const MAX_BACKUP_FILE_BYTES = 200 * 1024 * 1024;
@@ -521,7 +525,7 @@ export async function exportBackup() {
   const withFiles = total <= MAX_BACKUP_FILE_BYTES;
   const files: BackupFile[] = [];
   if (withFiles) for (const m of metas) { const blob = await fileBlob(m.id); if (blob) files.push({ ...m, data: await blobToBase64(blob) }); }
-  const b = makeBackup(Object.values(s.notes), Object.values(s.notebooks), Date.now(), s.savedQueries, Object.values(s.cardStates), { reviewLog: s.reviewLog, focusLog: s.focusLog, files });
+  const b = makeBackup(Object.values(s.notes), Object.values(s.notebooks), Date.now(), s.savedQueries, Object.values(s.cardStates), { reviewLog: s.reviewLog, focusLog: s.focusLog, files, propDefs: s.propDefs });
   const stamp = new Date().toISOString().slice(0, 10);
   download(`Marginalia backup ${stamp}.json`, JSON.stringify(b), 'application/json');
   toast(`Backup downloaded (${b.notes.length} notes${files.length ? `, ${files.length} file${files.length === 1 ? '' : 's'}` : ''}). It is not encrypted, so keep it somewhere private.${!withFiles && metas.length ? ' Your pictures and files total over 200 MB, so they were left out of this backup.' : ''}`, withFiles || !metas.length ? 'success' : 'info');
@@ -536,8 +540,10 @@ export async function importMarkdownFiles(files: File[]) {
     if (f.size > MAX_IMPORT_BYTES) { problems.push(`${f.name} is larger than 2 MB`); continue; }
     if (!/\.(md|markdown|txt)$/i.test(f.name)) { problems.push(`${f.name} isn't a Markdown or text file`); continue; }
     try {
-      const { title, doc } = markdownToDoc(await f.text(), f.name.replace(/\.[^.]+$/, ''));
-      commit(createNote({ title, doc, deviceId, notebookId: null, tags: [] }));
+      const raw = await f.text(); const fm = splitFrontMatter(raw);
+      const { title, doc } = markdownToDoc(fm.rest, f.name.replace(/\.[^.]+$/, ''));
+      const fields = await fieldsFromImport(fm.pairs);
+      commit(createNote({ title, doc, deviceId, notebookId: null, tags: [], properties: Object.keys(fields).length ? { fields } : {} }));
       ok++;
     } catch { problems.push(`${f.name} couldn't be read`); }
   }
@@ -553,6 +559,18 @@ export async function restoreBackupFile(file: File) {
     const incoming = parseBackup(await file.text());
     const s = store.get();
     const plan = planRestore(Object.values(s.notes), Object.values(s.notebooks), incoming);
+    // Property definitions: add the ones we lack; a definition with the same name and type as ours is the same property, so its values move to our id.
+    if (incoming.propDefs?.length) {
+      const mine = [...store.get().propDefs]; const remap = new Map<string, string>(); let added = false;
+      for (const d of incoming.propDefs) {
+        const byId = mine.find((m) => m.id === d.id); if (byId) continue;
+        const byName = mine.find((m) => m.name.toLowerCase() === d.name.toLowerCase());
+        if (byName) { if (byName.type === d.type) remap.set(d.id, byName.id); continue; }
+        mine.push(d); added = true;
+      }
+      if (added) await persistDefs(mine);
+      if (remap.size) plan.notes = plan.notes.map((n) => { const f = n.properties?.fields as Record<string, unknown> | undefined; if (!f) return n; const nf: Record<string, unknown> = {}; for (const [k, v] of Object.entries(f)) nf[remap.get(k) ?? k] = v; return { ...n, properties: { ...n.properties, fields: nf } }; });
+    }
     await repo.putNotebooks(plan.notebooks);
     await repo.putNotes(plan.notes);
     plan.notes.forEach((n) => { index.upsert(n); links.set(n); });
@@ -1095,4 +1113,76 @@ export async function downloadFile(id: string) {
   a.href = url; a.download = rec.name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+
+/* ---- typed properties (C10) */
+const newPropId = () => `p${newId().slice(-10)}`;
+export function cleanDbView(raw: unknown, defs: PropDef[]): DbView {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<DbView>;
+  const ids = new Set(defs.map((d) => d.id));
+  const groupBy = typeof r.groupBy === 'string' && ids.has(r.groupBy) ? r.groupBy : null;
+  const sortBy = typeof r.sortBy === 'string' && (['title', 'updated', 'created'].includes(r.sortBy) || ids.has(r.sortBy)) ? r.sortBy : 'updated';
+  return { mode: r.mode === 'board' ? 'board' : 'table', groupBy, sortBy, sortDir: r.sortDir === 'asc' ? 'asc' : 'desc', filter: typeof r.filter === 'string' ? r.filter.slice(0, 300) : '', notebookId: typeof r.notebookId === 'string' ? r.notebookId : null };
+}
+async function persistDefs(defs: PropDef[]) {
+  store.set({ propDefs: defs });
+  try { await repo?.setSetting('propdefs', { defs, updatedAt: Date.now() }); } catch { toast("Couldn't save that property.", 'error'); }
+}
+export function setDbView(patch: Partial<DbView>) {
+  const next = cleanDbView({ ...store.get().dbView, ...patch }, store.get().propDefs);
+  store.set({ dbView: next }); void repo?.setSetting('dbView', next);
+}
+/** Adds a property, or returns the existing one with the same name. */
+export async function addProp(name: string, type: PropType, options: string[] = []): Promise<PropDef | null> {
+  const defs = store.get().propDefs; const nm = name.trim().slice(0, 60);
+  if (!nm) return null;
+  const same = defs.find((d) => d.name.toLowerCase() === nm.toLowerCase()); if (same) return same;
+  if (defs.length >= MAX_PROPS) { toast(`You can have up to ${MAX_PROPS} properties.`, 'error'); return null; }
+  const [def] = cleanDefs([{ id: newPropId(), name: nm, type, options, updatedAt: Date.now() }]);
+  await persistDefs([...defs, def]); return def;
+}
+export async function updateProp(id: string, patch: { name?: string; options?: string[] }) {
+  const defs = store.get().propDefs; const cur = defs.find((d) => d.id === id); if (!cur) return;
+  const taken = patch.name !== undefined && defs.some((d) => d.id !== id && d.name.toLowerCase() === patch.name!.trim().toLowerCase());
+  if (taken) { toast('Another property already has that name.', 'error'); return; }
+  const [next] = cleanDefs([{ ...cur, ...patch, updatedAt: Date.now() }]); if (!next) return;
+  await persistDefs(defs.map((d) => (d.id === id ? next : d)));
+  if (patch.options) { // values that are no longer a choice are dropped from notes
+    for (const n of Object.values(store.get().notes)) { const v = fieldsOf(n)[id]; if (v !== undefined && cleanValue(next, v) === undefined) patchMeta(n.id, { properties: withField(n, next, undefined) }); }
+  }
+}
+export async function deleteProp(id: string) {
+  const defs = store.get().propDefs; if (!defs.some((d) => d.id === id)) return;
+  for (const n of Object.values(store.get().notes)) if (fieldsOf(n)[id] !== undefined) { const f = { ...fieldsOf(n) }; delete f[id]; const props = { ...n.properties }; if (Object.keys(f).length) props.fields = f; else delete props.fields; patchMeta(n.id, { properties: props }); }
+  await persistDefs(defs.filter((d) => d.id !== id));
+  if (store.get().dbView.groupBy === id || store.get().dbView.sortBy === id) setDbView({});
+}
+export function setNoteField(noteId: string, propId: string, value: unknown) {
+  const n = store.get().notes[noteId]; const def = store.get().propDefs.find((d) => d.id === propId); if (!n || !def) return;
+  const props = withField(n, def, value);
+  if (JSON.stringify(props) === JSON.stringify(n.properties)) return;
+  patchMeta(noteId, { properties: props });
+}
+
+/** Turns front matter into property values. A key that matches a property by name sets it; any other key becomes a new text property, so nothing in the file is dropped. */
+async function fieldsFromImport(pairs: [string, string | string[]][]): Promise<Record<string, PropValue>> {
+  const out: Record<string, PropValue> = {};
+  for (const [key, raw] of pairs.slice(0, 40)) {
+    let def = store.get().propDefs.find((d) => d.name.toLowerCase() === key.toLowerCase());
+    if (!def) def = (await addProp(key, 'text')) ?? undefined;
+    if (!def) continue;
+    let value: unknown = Array.isArray(raw) && def.type !== 'multi' ? raw.join(', ') : raw;
+    if ((def.type === 'select' || def.type === 'multi') && value) { // a choice we have not seen becomes a choice
+      const want = Array.isArray(value) ? value : [String(value)]; const missing = want.filter((w) => !def!.options.includes(w));
+      if (missing.length) { await updateProp(def.id, { options: [...def.options, ...missing] }); def = store.get().propDefs.find((d) => d.id === def!.id) ?? def; }
+    }
+    if (def.type === 'checkbox') value = ['true', 'yes', '1'].includes(String(value).toLowerCase());
+    const v = cleanValue(def, value);
+    if (v !== undefined) out[def.id] = v;
+    else if (typeof raw === 'string' && raw) { // does not fit the type: keep it in a text property of its own rather than lose it
+      const keep = (await addProp(`${key} (imported)`, 'text')) ?? undefined; if (keep) out[keep.id] = raw.slice(0, 2000);
+    }
+  }
+  return out;
 }
