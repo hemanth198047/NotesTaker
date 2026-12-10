@@ -1,0 +1,71 @@
+export type View =
+  | { kind: 'all' }
+  | { kind: 'inbox' }
+  | { kind: 'favorites' }
+  | { kind: 'archive' }
+  | { kind: 'trash' }
+  | { kind: 'notebook'; id: string }
+  | { kind: 'tag'; path: string }
+  | { kind: 'search'; q: string }
+  | { kind: 'library' };
+
+export interface Route { view: View; noteId: string | null; create: boolean }
+
+export function parseRoute(hash: string): Route {
+  const raw = hash.replace(/^#\/?/, '');
+  const segs = raw.split('/').filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
+  let noteId: string | null = null;
+  const nIdx = segs.lastIndexOf('n');
+  if (nIdx !== -1 && segs[nIdx + 1]) {
+    noteId = segs[nIdx + 1];
+    segs.splice(nIdx, 2);
+  }
+  const [head, arg] = segs;
+  let view: View;
+  switch (head) {
+    case 'new': return { view: { kind: 'all' }, noteId: null, create: true };
+    case 'inbox': view = { kind: 'inbox' }; break;
+    case 'favorites': view = { kind: 'favorites' }; break;
+    case 'archive': view = { kind: 'archive' }; break;
+    case 'trash': view = { kind: 'trash' }; break;
+    case 'library': view = { kind: 'library' }; break;
+    case 'notebook': view = arg ? { kind: 'notebook', id: arg } : { kind: 'all' }; break;
+    case 'tag': view = arg ? { kind: 'tag', path: segs.slice(1).join('/') } : { kind: 'all' }; break;
+    case 'search': view = { kind: 'search', q: segs.slice(1).join('/') }; break;
+    default: view = { kind: 'all' };
+  }
+  return { view, noteId, create: false };
+}
+
+const enc = encodeURIComponent;
+
+export function viewPath(v: View): string {
+  switch (v.kind) {
+    case 'notebook': return `notebook/${enc(v.id)}`;
+    case 'tag': return `tag/${v.path.split('/').map(enc).join('/')}`;
+    case 'search': return `search/${enc(v.q)}`;
+    default: return v.kind;
+  }
+}
+
+export function routeHref(view: View, noteId: string | null = null): string {
+  return `#/${viewPath(view)}${noteId ? `/n/${enc(noteId)}` : ''}`;
+}
+
+export function sameView(a: View, b: View): boolean {
+  return viewPath(a) === viewPath(b);
+}
+
+export function viewTitle(v: View, notebookName?: string): string {
+  switch (v.kind) {
+    case 'all': return 'All notes';
+    case 'inbox': return 'Inbox';
+    case 'favorites': return 'Favourites';
+    case 'archive': return 'Archive';
+    case 'trash': return 'Trash';
+    case 'notebook': return notebookName ?? 'Notebook';
+    case 'tag': return `#${v.path}`;
+    case 'search': return 'Search';
+    case 'library': return 'Library';
+  }
+}

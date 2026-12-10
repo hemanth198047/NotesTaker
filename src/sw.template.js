@@ -1,4 +1,4 @@
-// Marginalia service worker. __VERSION__ and __PRECACHE__ are filled in at build time.
+// Marginalia service worker. Build-time version and precache list are substituted below.
 const VERSION = '__VERSION__';
 const CACHE = `marginalia-${VERSION}`;
 const PRECACHE = __PRECACHE__;

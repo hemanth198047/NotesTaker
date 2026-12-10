@@ -1,0 +1,435 @@
+import { store, type Prefs, type Theme } from './store';
+import { openRepo, type Repo } from '../data/repo';
+import type { Note, Notebook, PMNode } from '../domain/types';
+import { createNote, docToText, duplicateNote, isExpiredTrash, validateNote } from '../domain/notes';
+import { SearchIndex } from '../domain/search';
+import { markdownToDoc, noteToMarkdown } from '../domain/markdown';
+import { buildSample } from '../domain/sample';
+import { TEMPLATES } from '../domain/templates';
+import { makeBackup, parseBackup, planRestore } from '../domain/backup';
+import { normalizeTags } from '../domain/tags';
+import { newId } from '../domain/ids';
+import { routeHref, type View, parseRoute } from '../app/route';
+
+export const index = new SearchIndex();
+let repo: Repo | null = null;
+let deviceId = 'local';
+
+/* ----------------------------------------------------------------- toasts */
+
+let toastSeq = 1;
+export function toast(message: string, kind: 'info' | 'success' | 'error' = 'info', action?: { label: string; run: () => void }) {
+  const id = toastSeq++;
+  store.set((s) => ({ toasts: [...s.toasts.slice(-2), { id, kind, message, action }] }));
+  return id;
+}
+export function dismissToast(id: number) {
+  store.set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+}
+
+/* ---------------------------------------------------- write queue (F08) */
+
+const pending = new Map<string, Note>();
+let pumping = false;
+let attempt = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function pump() {
+  if (pumping || !repo) return;
+  pumping = true;
+  try {
+    while (pending.size) {
+      const [id, n] = pending.entries().next().value as [string, Note];
+      await repo.putNote(n);
+      if (pending.get(id) === n) pending.delete(id);
+    }
+    attempt = 0;
+    store.set({ save: 'saved', saveError: null });
+  } catch (e) {
+    attempt++;
+    const wait = Math.min(30_000, 2000 * 2 ** (attempt - 1));
+    store.set({ save: 'error', saveError: e instanceof Error ? e.message : 'Unknown storage error' });
+    retryTimer = setTimeout(() => { retryTimer = null; void pump(); }, wait);
+  } finally {
+    pumping = false;
+  }
+}
+
+export function retrySaveNow() {
+  if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+  store.set({ save: 'saving' });
+  void pump();
+}
+
+export function hasUnsavedWrites() { return pending.size > 0; }
+
+function commit(n: Note) {
+  store.set((s) => ({ notes: { ...s.notes, [n.id]: n }, save: 'saving' }));
+  index.upsert(n);
+  pending.set(n.id, n);
+  void pump();
+}
+
+/** The editor calls this on the first keystroke so the header can say "Unsaved" before the debounce fires. */
+export function markDirty() {
+  if (store.get().save !== 'saving') store.set({ save: 'dirty' });
+}
+
+/* ------------------------------------------------------------------- init */
+
+export async function init() {
+  try {
+    repo = await openRepo();
+    const [notes, notebooks, prefs, dev] = await Promise.all([
+      repo.allNotes(),
+      repo.allNotebooks(),
+      repo.getSetting<Prefs>('prefs', store.get().prefs),
+      repo.getMeta<string>('deviceId'),
+    ]);
+    if (dev) deviceId = dev;
+    else { deviceId = newId(); await repo.setMeta('deviceId', deviceId); }
+
+    const expired = notes.filter((n) => isExpiredTrash(n, prefs.retentionDays));
+    if (expired.length) await repo.deleteNotes(expired.map((n) => n.id));
+    const live = notes.filter((n) => !expired.includes(n));
+
+    index.rebuild(live);
+    store.set({
+      ready: true,
+      notes: Object.fromEntries(live.map((n) => [n.id, n])),
+      notebooks: Object.fromEntries(notebooks.map((b) => [b.id, b])),
+      prefs: { ...store.get().prefs, ...prefs },
+    });
+    applyTheme(prefs.theme);
+    void checkStorage();
+  } catch (e) {
+    store.set({ ready: true, loadError: e instanceof Error ? e.message : 'Storage is unavailable.' });
+  }
+}
+
+async function checkStorage() {
+  try {
+    if (navigator.storage?.persisted) {
+      const p = await navigator.storage.persisted();
+      store.set({ persisted: p });
+    }
+    if (navigator.storage?.estimate) {
+      const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+      if (quota && usage / quota > 0.8) store.set({ storageWarning: 'This device is running low on storage space for Marginalia. Download a backup and clear some space.' });
+    }
+  } catch { /* storage API unavailable: nothing to report */ }
+}
+
+export async function requestPersistence() {
+  try {
+    const ok = (await navigator.storage?.persist?.()) ?? false;
+    store.set({ persisted: ok });
+    toast(ok ? 'Your notes are now protected from automatic clean-up.' : "This browser didn't grant persistent storage. Installing the app or downloading backups helps.", ok ? 'success' : 'info');
+  } catch { toast("Couldn't change storage protection on this browser.", 'error'); }
+}
+
+/* ------------------------------------------------------------------ theme */
+
+export function applyTheme(t: Theme) {
+  const root = document.documentElement;
+  if (t === 'system') root.removeAttribute('data-theme');
+  else root.setAttribute('data-theme', t);
+  try { localStorage.setItem('marginalia-theme', t); } catch { /* private mode */ }
+}
+
+async function savePrefs(p: Partial<Prefs>) {
+  const next = { ...store.get().prefs, ...p };
+  store.set({ prefs: next });
+  try { await repo?.setSetting('prefs', next); } catch { toast("Couldn't save that setting.", 'error'); }
+}
+
+export function setTheme(t: Theme) { applyTheme(t); void savePrefs({ theme: t }); }
+export function setRetention(days: number) { void savePrefs({ retentionDays: days }); }
+
+/* --------------------------------------------------------------- navigation */
+
+export function go(hash: string) {
+  if (location.hash === hash) window.dispatchEvent(new HashChangeEvent('hashchange'));
+  else location.hash = hash;
+}
+export function goView(view: View, noteId: string | null = null) { go(routeHref(view, noteId)); }
+export function openNote(id: string) { goView(store.get().route.view, id); }
+export function closeNote() {
+  const r = store.get().route;
+  goView(r.view, null);
+}
+
+/* ------------------------------------------------------------------- notes */
+
+export function newNote(opts: { templateId?: string; notebookId?: string | null; tags?: string[] } = {}) {
+  const { route } = store.get();
+  const tpl = TEMPLATES.find((t) => t.id === opts.templateId) ?? TEMPLATES[0];
+  const { doc } = markdownToDoc(tpl.markdown);
+  let notebookId = opts.notebookId;
+  const tags = [...(opts.tags ?? []), ...tpl.tags];
+  if (notebookId === undefined) notebookId = route.view.kind === 'notebook' ? route.view.id : null;
+  if (route.view.kind === 'tag') tags.push(route.view.path);
+  const n = createNote({ title: tpl.title, doc, notebookId, tags, deviceId });
+  commit(n);
+  const v = route.view.kind === 'search' || route.view.kind === 'trash' || route.view.kind === 'archive' || route.view.kind === 'library' ? { kind: 'all' as const } : route.view;
+  goView(v, n.id);
+  return n;
+}
+
+function touch(n: Note, patch: Partial<Note>): Note {
+  return { ...n, ...patch, updatedAt: Date.now(), rev: n.rev + 1, deviceId };
+}
+
+export function editNote(id: string, patch: { title?: string; doc?: PMNode }) {
+  const n = store.get().notes[id];
+  if (!n) return;
+  const next: Partial<Note> = {};
+  if (patch.title !== undefined) next.title = patch.title.slice(0, 300);
+  if (patch.doc) { next.doc = patch.doc; next.text = docToText(patch.doc); }
+  try { validateNote({ ...n, ...next }); } catch (e) {
+    store.set({ save: 'error', saveError: e instanceof Error ? e.message : 'Invalid note' });
+    return;
+  }
+  commit(touch(n, next));
+}
+
+function patchMeta(id: string, patch: Partial<Note>) {
+  const n = store.get().notes[id];
+  if (n) commit(touch(n, patch));
+}
+
+export const togglePin = (id: string) => patchMeta(id, { pinned: !store.get().notes[id]?.pinned });
+export const toggleFavorite = (id: string) => patchMeta(id, { favorite: !store.get().notes[id]?.favorite });
+export const setTags = (id: string, tags: string[]) => patchMeta(id, { tags: normalizeTags(tags) });
+export const moveToNotebook = (id: string, notebookId: string | null) => patchMeta(id, { notebookId });
+
+function leaveIfCurrent(id: string) {
+  if (store.get().route.noteId === id) closeNote();
+}
+
+export function archiveNote(id: string) {
+  const prev = store.get().notes[id]?.state;
+  if (!prev) return;
+  patchMeta(id, { state: 'archived', trashedAt: null });
+  leaveIfCurrent(id);
+  toast('Moved to Archive', 'success', { label: 'Undo', run: () => patchMeta(id, { state: prev }) });
+}
+export function unarchiveNote(id: string) {
+  patchMeta(id, { state: 'active' });
+  toast('Moved back to your notes', 'success');
+}
+export function trashNote(id: string) {
+  const prev = store.get().notes[id]?.state;
+  if (!prev) return;
+  patchMeta(id, { state: 'trashed', trashedAt: Date.now(), pinned: false });
+  leaveIfCurrent(id);
+  const days = store.get().prefs.retentionDays;
+  toast(`Moved to Trash. It will be deleted after ${days} days.`, 'success', { label: 'Undo', run: () => patchMeta(id, { state: prev, trashedAt: null }) });
+}
+export function restoreNote(id: string) {
+  patchMeta(id, { state: 'active', trashedAt: null });
+  leaveIfCurrent(id);
+  toast('Note restored', 'success');
+}
+
+export async function deleteForever(ids: string[]) {
+  if (!repo) return;
+  try {
+    for (const id of ids) pending.delete(id);
+    await repo.deleteNotes(ids);
+    ids.forEach((id) => index.remove(id));
+    store.set((s) => {
+      const notes = { ...s.notes };
+      ids.forEach((id) => delete notes[id]);
+      return { notes };
+    });
+    if (ids.includes(store.get().route.noteId ?? '')) closeNote();
+    toast(ids.length === 1 ? 'Note deleted permanently' : `${ids.length} notes deleted permanently`, 'success');
+  } catch {
+    toast("Couldn't delete that. Nothing was removed; try again.", 'error');
+  }
+}
+
+export function confirmDeleteForever(ids: string[]) {
+  store.set({
+    dialog: {
+      kind: 'confirm', title: ids.length === 1 ? 'Delete this note forever?' : `Delete ${ids.length} notes forever?`,
+      body: "This can't be undone. Consider downloading a backup first if you aren't sure.", confirmLabel: 'Delete forever', danger: true,
+      run: () => void deleteForever(ids),
+    },
+  });
+}
+
+export function emptyTrash() {
+  const ids = Object.values(store.get().notes).filter((n) => n.state === 'trashed').map((n) => n.id);
+  if (ids.length) confirmDeleteForever(ids);
+}
+
+export function duplicate(id: string) {
+  const n = store.get().notes[id];
+  if (!n) return;
+  const copy = duplicateNote(n, deviceId);
+  commit(copy);
+  openNote(copy.id);
+  toast('Duplicated', 'success');
+}
+
+/* --------------------------------------------------------------- notebooks */
+
+export function saveNotebook(id: string | null, name: string, hue: number) {
+  const clean = name.trim().slice(0, 80);
+  if (!clean || !repo) return false;
+  const now = Date.now();
+  const existing = id ? store.get().notebooks[id] : null;
+  const nb: Notebook = existing
+    ? { ...existing, name: clean, hue, updatedAt: now }
+    : { id: newId(), name: clean, emoji: null, hue, parentId: null, sort: Object.keys(store.get().notebooks).length, examDate: null, createdAt: now, updatedAt: now, state: 'active' };
+  store.set((s) => ({ notebooks: { ...s.notebooks, [nb.id]: nb } }));
+  repo.putNotebook(nb).catch(() => toast("Couldn't save the notebook. Try again.", 'error'));
+  return nb.id;
+}
+
+export function deleteNotebook(id: string) {
+  const nb = store.get().notebooks[id];
+  if (!nb || !repo) return;
+  const affected = Object.values(store.get().notes).filter((n) => n.notebookId === id);
+  affected.forEach((n) => commit(touch(n, { notebookId: null })));
+  store.set((s) => {
+    const notebooks = { ...s.notebooks };
+    delete notebooks[id];
+    return { notebooks };
+  });
+  repo.deleteNotebook(id).catch(() => toast("Couldn't remove the notebook. Try again.", 'error'));
+  if (store.get().route.view.kind === 'notebook') goView({ kind: 'all' });
+  toast(`Notebook deleted. ${affected.length} note${affected.length === 1 ? '' : 's'} moved to Inbox.`, 'success');
+}
+
+/* -------------------------------------------------------------- onboarding */
+
+export async function startWithSamples() {
+  if (!repo) return;
+  const { notes, notebooks } = buildSample(deviceId);
+  try {
+    await repo.putNotebooks(notebooks);
+    await repo.putNotes(notes);
+    await repo.setMeta('sampleNotebooks', notebooks.map((b) => b.id));
+    notes.forEach((n) => index.upsert(n));
+    store.set((s) => ({
+      notes: { ...s.notes, ...Object.fromEntries(notes.map((n) => [n.id, n])) },
+      notebooks: { ...s.notebooks, ...Object.fromEntries(notebooks.map((b) => [b.id, b])) },
+    }));
+    await savePrefs({ welcomeDone: true });
+    const welcome = notes.find((n) => n.title === 'Welcome to Marginalia');
+    if (welcome) openNote(welcome.id);
+  } catch {
+    toast("Couldn't add the sample notes. Your storage may be full or blocked.", 'error');
+  }
+}
+
+export async function startBlank() { await savePrefs({ welcomeDone: true }); }
+
+export async function removeSamples() {
+  if (!repo) return;
+  const all = Object.values(store.get().notes);
+  const ids = all.filter((n) => n.properties.sample === true).map((n) => n.id);
+  const bookIds = (await repo.getMeta<string[]>('sampleNotebooks')) ?? [];
+  const keep = new Set(all.filter((n) => !ids.includes(n.id)).map((n) => n.notebookId));
+  const removable = bookIds.filter((b) => !keep.has(b));
+  await deleteForever(ids);
+  for (const b of removable) { await repo.deleteNotebook(b); }
+  store.set((s) => {
+    const notebooks = { ...s.notebooks };
+    removable.forEach((b) => delete notebooks[b]);
+    return { notebooks };
+  });
+  await repo.setMeta('sampleNotebooks', []);
+}
+
+/* ---------------------------------------------------------- import/export */
+
+export function safeFileName(s: string, ext: string) {
+  const base = s.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().slice(0, 80) || 'Untitled';
+  return `${base}.${ext}`;
+}
+
+export function download(name: string, content: string, mime: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: mime }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export function exportNoteMarkdown(id: string) {
+  const n = store.get().notes[id];
+  if (!n) return;
+  download(safeFileName(n.title || n.text.split('\n')[0] || 'Untitled', 'md'), noteToMarkdown(n), 'text/markdown');
+}
+
+export function exportBackup() {
+  const s = store.get();
+  const b = makeBackup(Object.values(s.notes), Object.values(s.notebooks));
+  const stamp = new Date().toISOString().slice(0, 10);
+  download(`Marginalia backup ${stamp}.json`, JSON.stringify(b), 'application/json');
+  toast(`Backup downloaded (${b.notes.length} notes). It is not encrypted, so keep it somewhere private.`, 'success');
+}
+
+const MAX_IMPORT_BYTES = 2_000_000;
+
+export async function importMarkdownFiles(files: File[]) {
+  let ok = 0;
+  const problems: string[] = [];
+  for (const f of files) {
+    if (f.size > MAX_IMPORT_BYTES) { problems.push(`${f.name} is larger than 2 MB`); continue; }
+    if (!/\.(md|markdown|txt)$/i.test(f.name)) { problems.push(`${f.name} isn't a Markdown or text file`); continue; }
+    try {
+      const { title, doc } = markdownToDoc(await f.text(), f.name.replace(/\.[^.]+$/, ''));
+      commit(createNote({ title, doc, deviceId, notebookId: null, tags: [] }));
+      ok++;
+    } catch { problems.push(`${f.name} couldn't be read`); }
+  }
+  if (ok) toast(`Imported ${ok} note${ok === 1 ? '' : 's'} into your Inbox${problems.length ? `. Skipped: ${problems.join('; ')}` : ''}`, problems.length ? 'info' : 'success');
+  else toast(problems.length ? `Nothing imported. ${problems.join('; ')}` : 'No files were chosen.', 'error');
+  return ok;
+}
+
+export async function restoreBackupFile(file: File) {
+  if (!repo) return;
+  try {
+    if (file.size > 100_000_000) throw new Error('That file is too large to be a backup.');
+    const incoming = parseBackup(await file.text());
+    const s = store.get();
+    const plan = planRestore(Object.values(s.notes), Object.values(s.notebooks), incoming);
+    await repo.putNotebooks(plan.notebooks);
+    await repo.putNotes(plan.notes);
+    plan.notes.forEach((n) => index.upsert(n));
+    store.set((st) => ({
+      notes: { ...st.notes, ...Object.fromEntries(plan.notes.map((n) => [n.id, n])) },
+      notebooks: { ...st.notebooks, ...Object.fromEntries(plan.notebooks.map((b) => [b.id, b])) },
+    }));
+    toast(`Restored ${plan.notes.length} note${plan.notes.length === 1 ? '' : 's'}${plan.skipped ? `. ${plan.skipped} already here and as new or newer, so left alone` : ''}.`, 'success');
+  } catch (e) {
+    toast(e instanceof Error ? e.message : "Couldn't restore that file.", 'error');
+  }
+}
+
+/* --------------------------------------------------------------- app level */
+
+export function handleRouteChange() {
+  const r = parseRoute(location.hash);
+  if (r.create) { history.replaceState(null, '', '#/all'); store.set({ route: { ...r, create: false } }); newNote(); return; }
+  const prev = store.get().route;
+  const patch: Partial<ReturnType<typeof store.get>> = { route: r, drawerOpen: false };
+  if (r.view.kind !== 'search' && !r.noteId) patch.lastBrowseHash = location.hash || '#/all';
+  else if (r.view.kind !== 'search' && prev.view.kind === 'search') patch.lastBrowseHash = location.hash;
+  store.set(patch);
+}
+
+export function setOnline(online: boolean) { store.set({ online }); }
+export function setUpdateReady(v: boolean) { store.set({ updateReady: v }); }
+export const openDialog = (d: ReturnType<typeof store.get>['dialog']) => store.set({ dialog: d });
+export const closeDialog = () => store.set({ dialog: null });
+export const setDrawer = (open: boolean) => store.set({ drawerOpen: open });

@@ -1,0 +1,69 @@
+import { store, type AppState } from '../state/store';
+import {
+  archiveNote, duplicate, exportBackup, exportNoteMarkdown, goView, newNote, openDialog, setTheme, toggleFavorite, togglePin, trashNote,
+} from '../state/actions';
+import type { IconName } from '../ui/Icon';
+
+export interface Command {
+  id: string;
+  title: string;
+  icon: IconName;
+  keywords?: string;
+  shortcut?: string;
+  run: () => void;
+}
+
+/** One registry feeds the palette, the shortcut sheet and menus. Features add commands here. */
+export function getCommands(s: AppState = store.get()): Command[] {
+  const note = s.route.noteId ? s.notes[s.route.noteId] : undefined;
+  const live = note && note.state !== 'trashed';
+  const cmds: Command[] = [
+    { id: 'note.new', title: 'New note', icon: 'plus', shortcut: 'N', keywords: 'create add blank', run: () => newNote() },
+    { id: 'note.template', title: 'New note from template…', icon: 'notes', keywords: 'lecture cornell reading exam problem', run: () => openDialog({ kind: 'templates' }) },
+  ];
+  if (live) {
+    cmds.push(
+      { id: 'note.pin', title: note.pinned ? 'Unpin this note' : 'Pin this note', icon: 'pin', run: () => togglePin(note.id) },
+      { id: 'note.fav', title: note.favorite ? 'Remove from favourites' : 'Add to favourites', icon: 'star', keywords: 'star favorite', run: () => toggleFavorite(note.id) },
+      { id: 'note.dup', title: 'Duplicate this note', icon: 'copy', run: () => duplicate(note.id) },
+      { id: 'note.md', title: 'Download this note as Markdown', icon: 'download', keywords: 'export md', run: () => exportNoteMarkdown(note.id) },
+      { id: 'note.archive', title: 'Archive this note', icon: 'archive', run: () => archiveNote(note.id) },
+      { id: 'note.trash', title: 'Move this note to Trash', icon: 'trash', keywords: 'delete remove', run: () => trashNote(note.id) },
+    );
+  }
+  cmds.push(
+    { id: 'go.all', title: 'Go to All notes', icon: 'notes', run: () => goView({ kind: 'all' }) },
+    { id: 'go.inbox', title: 'Go to Inbox', icon: 'inbox', run: () => goView({ kind: 'inbox' }) },
+    { id: 'go.fav', title: 'Go to Favourites', icon: 'star', run: () => goView({ kind: 'favorites' }) },
+    { id: 'go.archive', title: 'Go to Archive', icon: 'archive', run: () => goView({ kind: 'archive' }) },
+    { id: 'go.trash', title: 'Go to Trash', icon: 'trash', run: () => goView({ kind: 'trash' }) },
+    { id: 'go.search', title: 'Search notes', icon: 'search', shortcut: '/', run: () => { goView({ kind: 'search', q: '' }); setTimeout(() => document.getElementById('list-search')?.focus(), 0); } },
+    { id: 'nb.new', title: 'New notebook…', icon: 'book', run: () => openDialog({ kind: 'notebook', id: null }) },
+  );
+  for (const b of Object.values(s.notebooks).sort((a, c) => a.sort - c.sort)) {
+    cmds.push({ id: `go.nb.${b.id}`, title: `Go to notebook: ${b.name}`, icon: 'book', keywords: 'notebook course', run: () => goView({ kind: 'notebook', id: b.id }) });
+  }
+  cmds.push(
+    { id: 'theme.light', title: 'Theme: Light', icon: 'sun', keywords: 'appearance', run: () => setTheme('light') },
+    { id: 'theme.dark', title: 'Theme: Dark', icon: 'moon', keywords: 'appearance night', run: () => setTheme('dark') },
+    { id: 'theme.system', title: 'Theme: Match system', icon: 'monitor', keywords: 'appearance auto', run: () => setTheme('system') },
+    { id: 'data.backup', title: 'Download a backup of all notes', icon: 'download', keywords: 'export json', run: exportBackup },
+    { id: 'app.settings', title: 'Open settings', icon: 'settings', run: () => openDialog({ kind: 'settings' }) },
+    { id: 'app.shortcuts', title: 'Keyboard shortcuts', icon: 'keyboard', shortcut: '?', run: () => openDialog({ kind: 'shortcuts' }) },
+  );
+  return cmds;
+}
+
+/** Simple subsequence-aware scorer: exact word starts rank above scattered letters. */
+export function scoreMatch(query: string, text: string): number {
+  const q = query.toLowerCase().trim();
+  if (!q) return 1;
+  const t = text.toLowerCase();
+  if (t.startsWith(q)) return 100;
+  const words = t.split(/[\s:/-]+/);
+  if (words.some((w) => w.startsWith(q))) return 80;
+  if (t.includes(q)) return 60;
+  let i = 0;
+  for (const ch of t) if (ch === q[i]) i++;
+  return i === q.length ? 20 : 0;
+}

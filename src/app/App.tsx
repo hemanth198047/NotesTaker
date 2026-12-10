@@ -1,0 +1,162 @@
+import { useEffect } from 'react';
+import { store, useStore } from '../state/store';
+import {
+  closeNote, go, goView, handleRouteChange, init, newNote, openDialog, openNote, setOnline,
+} from '../state/actions';
+import { Sidebar } from '../features/sidebar/Sidebar';
+import { NoteList, listIds } from '../features/list/NoteList';
+import { EditorPane } from '../features/editor/EditorPane';
+import { Palette } from '../features/palette/Palette';
+import { ConfirmDialog, NotebookDialog, SettingsDialog, ShortcutsDialog, TemplatesDialog } from '../features/settings/Dialogs';
+import { Welcome } from '../features/onboarding/Welcome';
+import { Toasts } from '../ui/Toasts';
+import { Icon } from '../ui/Icon';
+import { applyUpdate } from './pwa';
+import { BRAND } from '../brand';
+import { routeHref } from './route';
+
+function typing(t: EventTarget | null) {
+  const el = t as HTMLElement | null;
+  if (!el) return false;
+  return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
+}
+
+function useGlobalKeys() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); openDialog({ kind: 'palette' }); return; }
+      if (e.defaultPrevented || mod || e.altKey || typing(e.target)) {
+        if (e.key === 'Escape' && !document.querySelector('[role="dialog"],[role="menu"]') && matchMedia('(max-width: 699px)').matches && !typing(e.target)) closeNote();
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) return;
+      if (e.key === 'n') { e.preventDefault(); newNote(); }
+      else if (e.key === '/') { e.preventDefault(); const el = document.getElementById('list-search'); if (el) el.focus(); else go('#/search/'); }
+      else if (e.key === '?') { e.preventDefault(); openDialog({ kind: 'shortcuts' }); }
+      else if (e.key === 'j' || e.key === 'k') {
+        const ids = listIds.current;
+        if (!ids.length) return;
+        const cur = ids.indexOf(currentNoteId());
+        const next = e.key === 'j' ? Math.min(ids.length - 1, cur + 1) : Math.max(0, cur === -1 ? 0 : cur - 1);
+        openNote(ids[next]);
+        document.querySelector<HTMLElement>(`[data-note-id="${ids[next]}"]`)?.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Escape' && matchMedia('(max-width: 699px)').matches) closeNote();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+const currentNoteId = () => store.get().route.noteId ?? '';
+
+function Banners() {
+  const online = useStore((s) => s.online);
+  const update = useStore((s) => s.updateReady);
+  const warn = useStore((s) => s.storageWarning);
+  return (
+    <div className="banners">
+      {!online && <div className="banner banner-info" role="status"><Icon name="offline" size={18} /><span><strong>You're offline.</strong> Everything still works. Changes stay on this device.</span></div>}
+      {update && <div className="banner banner-info" role="status"><Icon name="info" size={18} /><span>A new version is ready.</span><button type="button" className="btn btn-secondary btn-sm" onClick={applyUpdate}>Reload to update</button></div>}
+      {warn && <div className="banner banner-warn" role="alert"><Icon name="alert" size={18} /><span>{warn}</span></div>}
+    </div>
+  );
+}
+
+function TabBar() {
+  const view = useStore((s) => s.route.view.kind);
+  const tab = (href: string, icon: 'notes' | 'search' | 'folder', label: string, active: boolean) => (
+    <a href={href} className={`tab${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}><Icon name={icon} size={22} /><span>{label}</span></a>
+  );
+  return (
+    <nav className="tabbar" aria-label="Main">
+      {tab(routeHref({ kind: 'all' }), 'notes', 'Notes', !['search', 'library'].includes(view))}
+      {tab(routeHref({ kind: 'search', q: '' }), 'search', 'Search', view === 'search')}
+      {tab(routeHref({ kind: 'library' }), 'folder', 'Library', view === 'library')}
+      <button type="button" className="tab" onClick={() => openDialog({ kind: 'settings' })}><Icon name="settings" size={22} /><span>Settings</span></button>
+    </nav>
+  );
+}
+
+function DialogHost() {
+  const d = useStore((s) => s.dialog);
+  if (!d) return null;
+  switch (d.kind) {
+    case 'settings': return <SettingsDialog />;
+    case 'shortcuts': return <ShortcutsDialog />;
+    case 'palette': return <Palette />;
+    case 'templates': return <TemplatesDialog />;
+    case 'notebook': return <NotebookDialog id={d.id} />;
+    case 'confirm': return <ConfirmDialog {...d} />;
+  }
+}
+
+function MainPane() {
+  const noteId = useStore((s) => s.route.noteId);
+  const note = useStore((s) => (s.route.noteId ? s.notes[s.route.noteId] : undefined));
+  const ready = useStore((s) => s.ready);
+  const empty = useStore((s) => Object.keys(s.notes).length === 0);
+  const welcomeDone = useStore((s) => s.prefs.welcomeDone);
+  if (!ready) return <div className="main-empty" aria-busy="true"><div className="sk sk-title" style={{ width: '40%' }} /></div>;
+  if (note) return <EditorPane key={note.id} note={note} />;
+  if (noteId) {
+    return (
+      <div className="main-empty">
+        <Icon name="alert" size={28} />
+        <h2>We couldn't find that note</h2>
+        <p>It may have been deleted, or the link is from another device.</p>
+        <button type="button" className="btn btn-secondary" onClick={() => goView({ kind: 'all' })}>Go to all notes</button>
+      </div>
+    );
+  }
+  if (empty && !welcomeDone) return <Welcome />;
+  return (
+    <div className="main-empty">
+      <div className="empty-art"><Icon name="notes" size={28} /></div>
+      <h2>Pick a note, or start a new one</h2>
+      <p>Press <kbd className="kbd">N</kbd> for a new note or <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">K</kbd> to jump anywhere.</p>
+      <button type="button" className="btn btn-primary" onClick={() => openDialog({ kind: 'templates' })}><Icon name="plus" size={18} /> New note</button>
+    </div>
+  );
+}
+
+export function App() {
+  const route = useStore((s) => s.route);
+  const loadError = useStore((s) => s.loadError);
+  useGlobalKeys();
+
+  useEffect(() => {
+    window.addEventListener('hashchange', handleRouteChange);
+    window.addEventListener('online', () => setOnline(true));
+    window.addEventListener('offline', () => setOnline(false));
+    void init().then(handleRouteChange);
+    handleRouteChange();
+    return () => window.removeEventListener('hashchange', handleRouteChange);
+  }, []);
+
+  if (loadError) {
+    return (
+      <main className="fatal" role="alert">
+        <Icon name="alert" size={32} />
+        <h1>{BRAND.name} can't open its storage</h1>
+        <p>Your browser blocked local storage, which is where notes are kept. This usually happens in private windows or when site data is disabled.</p>
+        <p className="muted">{loadError}</p>
+        <button type="button" className="btn btn-primary" onClick={() => location.reload()}>Try again</button>
+      </main>
+    );
+  }
+
+  return (
+    <div className="app" data-note-open={route.noteId ? 'true' : 'false'} data-view={route.view.kind}>
+      <a className="skip" href="#main">Skip to the note</a>
+      <Banners />
+      <div className="shell">
+        <Sidebar />
+        <NoteList />
+        <main id="main" className="main-pane" tabIndex={-1}><MainPane /></main>
+      </div>
+      <TabBar />
+      <Toasts />
+      <DialogHost />
+    </div>
+  );
+}
