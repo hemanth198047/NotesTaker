@@ -1,0 +1,252 @@
+# Feature Inventory
+
+**Version 1 · researched 10 Dec 2026 · working name: Marginalia (project: NotesTaker)**
+
+This is the full project scope. Nothing here is dropped silently. If a feature cannot ship on the web, its row says why and names a concrete alternative. Nothing is marked `Done` until it has been run or tested; `ROADMAP.md` records exactly what was checked.
+
+## How to read this file
+
+- **Offered by**: apps where the feature was found, with source keys (`S#`, listed at the bottom). `baseline` means it is a universal expectation of note apps and was not tied to one source. `own` means it is a product decision for a study-focused app, not copied from a researched app.
+- **D / T / M**: desktop, tablet and mobile behaviour. `same` means the layout adapts but behaviour is identical.
+- **Status**: `Done` (implemented and checked, see ROADMAP), `Planned`, `Blocked-web` (cannot be done in a browser, alternative given), `Backlog` (accepted, not scheduled yet).
+- **Stage**: S1 foundations → S8 native polish (defined in `ROADMAP.md`).
+
+## Apps researched (16)
+
+Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin, Logseq, Roam Research, RemNote, Notability, Standard Notes, Bear, Craft, Anki (study tool), plus PWA platform limits (web.dev, firt.dev).
+
+**Research backlog (not yet covered, tracked so the scope stays honest):** Simplenote, Notesnook, GoodNotes, Samsung Notes, Capacities, Tana, Mem, Reflect, Coda, Dropbox Paper, Quizlet. Features found there get added as new rows with the next free ID.
+
+---
+
+## A. Note lifecycle
+
+| ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
+|---|---|---|---|---|---|---|
+| A01 | Create, edit and view notes | baseline; all apps | same; mobile uses a full-screen editor with back button | none | S1 | In progress |
+| A02 | Autosave with visible save state ("Saving… / Saved / Offline, will sync") | baseline; Standard Notes, Joplin (offline-first) S8 S13 | same; status sits in the editor header | failed writes must surface an error and retry, never lose text | S1 | In progress |
+| A03 | Duplicate a note | baseline; Notion, Apple Notes | menu on all sizes | copies content, not attachments' ownership (S3) | S1 | In progress |
+| A04 | Pin notes to top of list | Google Keep S7; Apple Notes S6 | same | none | S1 | In progress |
+| A05 | Favorites / shortcuts list | Roam shortcuts S10; Notion favorites S1 | sidebar section on D/T; tab in mobile nav | none | S1 | In progress |
+| A06 | Archive and unarchive | Google Keep S7; Bear S14 | same | archived notes stay searchable on request | S1 | In progress |
+| A07 | Trash, restore, delete forever, retention window (30 days) | baseline; Keep archive recovery S7 | same; confirm before delete forever | purge job runs on app start | S1 | In progress |
+| A08 | Note colour | Google Keep S7 | colour chip in note menu; accessible names, never colour-only | contrast checked per theme | S2 | Planned |
+| A09 | Quick capture (one-key new note, share target, quick note) | Apple Quick Note S6; Notion fast entry S1 | D: `N` and global palette; M: FAB + PWA shortcut; share target needs installed PWA (Android) | iOS Safari has no Web Share Target; alternative: paste/`/new?text=` URL | S1 (in-app) / S6 (share target) | In progress |
+| A10 | Multi-select and bulk actions | baseline | D: checkbox on hover/shift-click; M: long-press | confirm destructive bulk actions | S2 | Planned |
+| A11 | List density and card view | Keep S7 (single/multi column); Apple Notes S6 (thumbnail cards) | list default; card grid on D/T | none | S2 | Planned |
+| A12 | Two notes side by side | Notability Multi-Note S12; Obsidian panes S3 | D/T only; M shows one at a time | needs ≥ 900 px width | S2 | Planned |
+| A13 | Word count and reading time | Obsidian status bar S2; Roam word-count component S10 | footer line on D/T; compact line on M | computed locally | S1 | In progress |
+
+## B. Editor
+
+| ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
+|---|---|---|---|---|---|---|
+| B01 | Rich text: headings, bold, italic, underline, strike, highlight, quote, lists | baseline; Bear S14, Evernote S4 | D: toolbar + shortcuts; M: scrollable toolbar above keyboard | content stored as sanitised ProseMirror JSON | S1 | In progress |
+| B02 | Markdown shortcuts while typing, and Markdown source mode | Bear S14; Joplin S8; Obsidian S2; Standard Notes S13 | shortcuts all sizes; source view D/T | round-trip fidelity tested for supported nodes | S1 (shortcuts) / S2 (source mode) | In progress |
+| B03 | Checklists with tap-to-complete | Apple Notes S6; Keep S7; Bear S14 | same; 44 px touch targets | none | S1 | In progress |
+| B04 | Tables | Apple Notes S6; Bear S14; Notion S1 | D/T: edit controls; M: horizontal scroll | wide tables need scroll container | S2 | Planned |
+| B05 | Code blocks with syntax highlighting | Notion S1; RemNote S11; Standard Notes code editor S13 | same | highlighter adds bundle weight, lazy-load | S1 (blocks) / S2 (highlighting) | In progress |
+| B06 | Math: inline and block LaTeX | RemNote S11; Joplin S8; Notion S1 | same | KaTeX (MIT) lazy-loaded; also needed for flashcards | S2 | Planned |
+| B07 | Links and web embeds | Notion S1; Logseq S9; RemNote S11 | link editing popover; embeds sandboxed iframes | embeds contact third parties: off by default, user opt-in | S1 (links) / S5 (embeds) | In progress |
+| B08 | Collapsible sections | Bear fold sections S14; Logseq S9 | same | none | S2 | Planned |
+| B09 | Horizontal dividers | Apple Notes S6 | same | none | S1 | In progress |
+| B10 | Outliner mode (nested bullets as first-class blocks) | Logseq S9; Roam S10; RemNote S11 | same; Tab/Shift-Tab on D, buttons on M | accidental indent on mobile scroll reported in RemNote reviews S11, so indent is button-only on touch | S3 | Backlog |
+| B11 | Slash menu to insert blocks | Roam S10; Notion S1 | `/` on all; M also has a `+` button | none | S2 | Planned |
+| B12 | Reading typography settings (font, size, line width, theme) | Bear S14 | settings sheet | stored per device | S2 | Planned |
+| B13 | Focus mode (hides chrome) | Joplin distraction-free S8; own | `F` on D; M tap to hide bars | none | S2 | Planned |
+| B14 | Presentation mode | Notion S1; Notability with laser pointer S12; Obsidian Slides S2 | D/T full-screen; M landscape | needs Fullscreen API; iOS Safari limits it to video, so M uses a fixed-viewport view | S3 | Backlog |
+| B15 | Spellcheck and RTL text | Bear RTL S14 | browser spellcheck; `dir="auto"` | RTL toolbar mirroring tested in S8 | S1 (spellcheck, dir auto) / S8 (full RTL UI) | In progress |
+| B16 | Outline (table of contents) panel | Obsidian Outline S2 | D/T side panel; M sheet | derived from headings | S2 | Planned |
+| B17 | Inline calculations ("math notes") | Apple Math Notes S6; Roam calc S10 | same | evaluate with a safe expression parser, never `eval` | S3 | Backlog |
+| B18 | Footnotes | Obsidian Footnotes view S2 | same | none | S3 | Backlog |
+
+## C. Organisation
+
+| ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
+|---|---|---|---|---|---|---|
+| C01 | Notebooks (one per course or subject) | Evernote S4; Joplin S8; OneNote S5; Notability subjects S12 | sidebar; M: Notebooks tab | none | S1 | In progress |
+| C02 | Nested notebooks and sections | OneNote section groups S5; Joplin sub-notebooks S8; Apple subfolders S6 | tree with expand/collapse | depth limit 4 for usability | S2 | Planned |
+| C03 | Tags, including nested tags (`course/topic`) | Bear S14; Standard Notes S13; Evernote S4 | sidebar tag tree; tag picker in editor | none | S1 (flat + `/` paths) | In progress |
+| C04 | Inline `#tags` in text | Bear S14; Keep hashtag labels S7 | autocomplete popover | parsing must ignore code blocks and URLs | S2 | Planned |
+| C05 | Wiki links `[[Note]]` and backlinks panel | Obsidian S2; Bear S14; Roam S10; Logseq S9; RemNote S11 | autocomplete; backlinks panel D/T, sheet on M | rename updates links (needs stable note IDs, see DATA_MODEL) | S2 | Planned |
+| C06 | Unlinked mentions | Obsidian Backlinks S2; Roam S10 | panel under backlinks | index cost, run on idle | S2 | Planned |
+| C07 | Graph view | Obsidian S2; Roam S10; Logseq S9 | D/T interactive; M list-first fallback | unusable at scale per reviews S10, so ship local graph first | S3 | Backlog |
+| C08 | Block references and transclusion | Roam S10; Logseq S9; Notion synced blocks S1 | same | needs per-block IDs in schema (reserved from S1) | S4 | Backlog |
+| C09 | Smart folders (saved filters that stay current) | Apple Notes S6; Logseq/Roam queries S9 S10 | same | built on the search query model | S2 | Planned |
+| C10 | Properties (typed metadata) and table/board views | Obsidian Properties and Bases S2; Notion databases S1 | table view D/T; M card list | schema stability, see DATA_MODEL `properties` | S4 | Backlog |
+| C11 | Relations and rollups | Notion S1 | D/T only | depends on C10 | S8 | Backlog |
+| C12 | Canvas / whiteboard of notes | Obsidian Canvas S2; Logseq whiteboards S9 | D/T pan-zoom; M view-only first | pointer-event based, touch tested | S4 | Backlog |
+| C13 | Tag icons and colours | Bear TagCons S14 | tag editor | never colour-only | S2 | Planned |
+| C14 | Course dashboard: notes per course, next exam, due cards | own (study focus; informed by RemNote exam scheduler S11) | home screen | depends on G08/G09 | S3 | Backlog |
+
+## D. Search
+
+| ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
+|---|---|---|---|---|---|---|
+| D01 | Full-text search with highlighted snippets and typo tolerance | baseline; Evernote S4 | `/` focuses search on D; M: search tab | local index (MiniSearch, MIT); index kept in memory, rebuilt from IndexedDB | S1 | In progress |
+| D02 | Filters by notebook, tag, type, colour, date | Keep filters S7; Evernote operators S4 | filter chips | none | S1 (notebook, tag, state) / S2 (rest) | In progress |
+| D03 | Saved searches | Apple smart folders S6; Evernote S4 | sidebar section | same as C09 | S2 | Planned |
+| D04 | Quick switcher and command palette | Obsidian S2 | `Ctrl/Cmd+K`; M: search button opens the same sheet | keyboard and screen-reader tested | S1 | In progress |
+| D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Evernote S4; OneNote audio search S5 | same | depends on E02, E05, E11; OCR runs on-device | S3 | Backlog |
+| D06 | Handwriting search | Notability S12; Keep S7 | same | on-device recognition is heavy; see E09 | S6 | Backlog |
+| D07 | Queries embedded in notes | Logseq S9; Roam S10 | same | needs C10 | S4 | Backlog |
+| D08 | Find within a note | Apple find in transcript S6 | `Ctrl/Cmd+F` inside editor | none | S2 | Planned |
+
+## E. Media and capture
+
+| ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
+|---|---|---|---|---|---|---|
+| E01 | Images in notes (paste, drop, camera) | baseline; Keep S7; Apple S6 | D: paste/drag; M: camera or library | stored as Blobs in IndexedDB, size cap and downscale; EXIF location stripped by default | S3 | Planned |
+| E02 | File attachments and PDF viewing | Evernote S4; Apple S6; Joplin S8 | same | quota awareness (`navigator.storage.estimate`) | S3 | Planned |
+| E03 | Audio recording inside a note | Apple S6; Obsidian Audio recorder S2; Notability S12; OneNote S5 | needs microphone permission; HTTPS only | iOS PWA recording works in Safari 14.5+ but stops when app is backgrounded, so UI warns | S3 | Planned |
+| E04 | Recording synced to what you typed (tap text to jump to audio) | Notability S12; OneNote S5 | same | store `t` offset per block while recording | S3 | Planned |
+| E05 | Transcription | Apple S6; Keep S7; Notability S12 | Web Speech API where present; otherwise Whisper-class model in S7 | Web Speech sends audio to the browser vendor in Chrome: disclose, opt-in | S3 | Planned |
+| E06 | Dictation into the editor | Keep voice-to-text S7 | mic button | same privacy note as E05 | S3 | Planned |
+| E07 | Video or webcam recording | OneNote S5 | D/T only by default | large files; cap duration | S8 | Backlog |
+| E08 | Handwriting and sketches (stylus and finger) | OneNote S5; Keep S7; Bear S14; Notability S12 | Pointer Events with pressure; palm rejection by `pointerType` | Apple Pencil hover/squeeze not exposed to web; alternative is native wrapper (S8) | S3 | Planned |
+| E09 | Ink to text, shapes and math | OneNote S5 | same | on-device model required; deferred to S6, cloud OCR only with consent | S6 | Backlog |
+| E10 | Document scanning (camera → cropped PDF) | Apple S6; Evernote S4 | M primary | edge detection in JS (no OpenCV.js bundle) or manual crop first | S3 | Planned |
+| E11 | OCR: grab text from an image | Keep S7; Evernote S4 | context-menu action | Tesseract.js (Apache-2.0) in a worker, language packs loaded on demand | S3 | Planned |
+| E12 | PDF annotation: highlight and note on slides/textbooks | Notability S12; RemNote S11; Logseq S9 | D/T; M read + highlight | pdf.js (Apache-2.0); annotations stored separately, original untouched | S3 | Planned |
+| E13 | Image annotation | Keep S7 | pen over image | non-destructive layer | S3 | Planned |
+| E14 | Math solver / graphing | OneNote Math Assistant S5; Apple Math Notes S6 | needs C-level math engine | full CAS is out of scope; alternative: link out to user's tool, or JS algebra library in S7 | S7 | Backlog |
+| E15 | Location tagging | Joplin geo-location S8; Keep location reminders S7 | opt-in per note | Geolocation permission; location stored locally unless synced | S6 | Backlog |
+
+## F. History, sync and offline
+
+| ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
+|---|---|---|---|---|---|---|
+| F01 | Version history with restore | Joplin S8; Obsidian File recovery S2; Standard Notes S13; Keep S7 | list + diff on D/T; list on M | snapshots throttled (one per 5 min of edits) | S2 | Planned |
+| F02 | Long retention of history | Standard Notes Extended S13 | settings: keep 30 days / forever | storage use shown | S2 | Planned |
+| F03 | Offline-first operation | Joplin S8; Craft S15; Standard Notes S13 | every read/write hits IndexedDB first | Safari may evict storage after ~7 days idle unless installed, so request `navigator.storage.persist()` and warn S17 | S1 | In progress |
+| F04 | Offline and connection states in UI | baseline | banner + header icon | never block editing while offline | S1 | In progress |
+| F05 | Cross-device sync | all; Joplin delta sync S8 | background when open | needs backend; iOS has no Background Sync API so sync runs while app is open and on resume S17 | S4 | Planned |
+| F06 | Conflict handling (no silent data loss) | baseline; own | conflict copy + merge UI | field-level LWW for metadata, CRDT for text (Yjs) | S4 | Planned |
+| F07 | Choose or self-host storage | Joplin sync targets S8 | settings | adapters behind one `SyncTarget` interface | S4 | Backlog |
+| F08 | Idempotent writes and failed-save retry queue | own | invisible unless failing | op log with client-generated IDs | S1 (local) / S4 (remote) | In progress |
+
+## G. Study and productivity workflows
+
+| ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
+|---|---|---|---|---|---|---|
+| G01 | Templates (lecture, Cornell, reading, problem set) | Obsidian S2; Notion S1; RemNote S11; Craft S15 | picker on new note | built-ins in S1 | S1 | In progress |
+| G02 | Daily notes / journal | Obsidian S2; Logseq S9; Roam S10 | "Today" entry point | date key in local time zone | S2 | Planned |
+| G03 | Tasks with due date and recurrence | Evernote S4; Logseq task states S9; Joplin to-dos S8 | task view across notes | reminders need G04 | S2 | Planned |
+| G04 | Reminders (time-based) | Keep S7; Evernote S4 | Web Push + Notifications API; iOS only for installed PWA on 16.4+ S17 | scheduling needs server for closed-app delivery | S6 | Planned |
+| G05 | Location reminders | Keep S7 | **Blocked-web**: browsers have no geofencing | alternative: native wrapper (S8) or time-based reminder with place in the text | S8 | Blocked-web |
+| G06 | Calendar view of notes, tasks and exams | Evernote S4; Notion S1 | month/agenda; M agenda | none | S3 | Backlog |
+| G07 | Flashcards written inside notes | RemNote S11; Logseq `#card` S9; Notability S12 | `Q:: A` and `==` shorthand; review screen | none | S2 | Planned |
+| G08 | Cloze deletions | Anki S16; RemNote S11 | select text → cloze | `{{c1::text}}` compatible with Anki export | S2 | Planned |
+| G09 | Spaced repetition scheduler (FSRS default, SM-2 option) | Anki S16; RemNote S11 | review queue | scheduler is pure function, unit-tested | S2 | Planned |
+| G10 | Exam scheduler: set date, get daily study plan | RemNote S11 | course page | uses G09 data | S3 | Backlog |
+| G11 | Image occlusion cards | Anki S16; RemNote S11 | mask rectangles on image | needs E01 | S3 | Backlog |
+| G12 | Review statistics and streaks | Anki add-ons S16 | stats page | local only | S3 | Backlog |
+| G13 | Lecture mode (audio + notes + slides side by side) | Notability S12; OneNote S5 | D/T split; M tabs | depends on E03, E04, E12 | S3 | Backlog |
+| G14 | Citation and reference manager link | Logseq Zotero S9 | import `.bib` / DOI lookup | DOI lookup contacts a third party: opt-in | S6 | Backlog |
+| G15 | Kanban board of tasks | Roam component S10 | D/T; M list | depends on C10 | S4 | Backlog |
+| G16 | Study session timer | own | header | none | S3 | Backlog |
+
+## H. Sharing and collaboration
+
+| ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
+|---|---|---|---|---|---|---|
+| H01 | Share by link (read-only) and publish as web page | Notion Sites S1; Obsidian Publish S2; Craft S15 | share sheet | server renders sanitised HTML; unguessable IDs; revocable | S5 | Planned |
+| H02 | Real-time co-editing | Notion S1; Craft S15; Apple shared notes S6 | cursors + presence | Yjs over WebSocket | S5 | Planned |
+| H03 | Comments and @mentions | Notion S1 | margin thread; M sheet | notifications need S6 | S5 | Planned |
+| H04 | Per-person permissions (view / edit) | Apple Notes S6 | share dialog | enforced server-side only | S5 | Planned |
+| H05 | Shared notebooks / team workspaces | Notion teamspaces S1; OneNote S5; Apple shared folders S6 | workspace switcher | tenancy in data model from S4 | S5 | Planned |
+| H06 | Password-protected links and view analytics | Craft S15 | share settings | analytics must be privacy-light (counts only) | S5 | Backlog |
+| H07 | Teacher distributes pages to students | OneNote Class Notebook S5 | education mode | depends on H05 | S8 | Backlog |
+| H08 | Custom domain for published notes | Craft S15 | settings | needs DNS and TLS automation | S8 | Backlog |
+
+## I. Import, export and portability
+
+| ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
+|---|---|---|---|---|---|---|
+| I01 | Export a note as Markdown | Bear S14; Joplin S8; Obsidian S2 | download; M uses Share API where available | images exported alongside | S1 | In progress |
+| I02 | Export to HTML and PDF; print | Bear S14 | print stylesheet; PDF through print dialog | none | S2 | Planned |
+| I03 | Full backup and restore (JSON) | Joplin S8; Standard Notes backups S13 | settings | file is **unencrypted** unless S4 encryption is on; UI says so | S1 | In progress |
+| I04 | Import Markdown files | Obsidian Importer S2; Joplin S8 | file picker, multi-select | sanitise HTML in Markdown | S1 | In progress |
+| I05 | Import Evernote ENEX, Notion, Obsidian vaults | Joplin ENEX S8; Notion Evernote import S1 | file picker | ENEX parser in a worker | S6 | Planned |
+| I06 | Open file formats, optional local folder storage | Obsidian S2; Logseq S9 | File System Access API on Chromium only | Safari lacks it S17; alternative: ZIP export/import | S6 | Planned |
+| I07 | Scheduled encrypted email backup | Standard Notes S13 | server feature | needs S4 server + mail | S6 | Backlog |
+| I08 | Anki deck export (cloze-compatible) | Anki S16 | download `.txt` first, `.apkg` later | `.apkg` is SQLite + media zip, heavy | S3 | Backlog |
+
+## J. Capture surfaces and integrations
+
+| ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
+|---|---|---|---|---|---|---|
+| J01 | Web clipper (article, simplified, full page, screenshot) | Evernote S4; Notion S1; Joplin S8 | browser extension (MV3) | separate package; host permissions are broad, so request on demand | S6 | Planned |
+| J02 | Email-to-note | Evernote S4; Joplin S8 | per-user address | server + mail ingestion, spam and size limits | S6 | Planned |
+| J03 | Share into the app from other apps | Bear share extension S14 | Android PWA: Web Share Target; iOS: **Blocked-web** | alternative on iOS: bookmarklet and paste, or native wrapper | S6 | Blocked-web (iOS) |
+| J04 | Home-screen widgets | Notion mobile widgets S1; Apple widgets S6; Keep S7 | **Blocked-web** | alternative: PWA shortcuts (long-press icon) in S1, native widgets in S8 | S8 | Blocked-web |
+| J05 | Siri / Shortcuts / system automation | Bear S14 | **Blocked-web** | alternative: URL scheme `/new?title=` that Shortcuts can open | S6 | Blocked-web |
+| J06 | Public API and webhooks, Zapier/IFTTT | Notion API S1; Evernote Zapier S4 | settings | scoped tokens, rate limits | S6 | Planned |
+| J07 | Plugins and themes | Obsidian S2; Joplin S8; Logseq S9; Anki add-ons S16 | settings | sandbox plugins in iframes/workers; none ship until API is stable | S8 | Backlog |
+| J08 | Browser new-tab quick entry | Notion New Tab extension S1 | extension | same package as J01 | S6 | Backlog |
+| J09 | Calendar, Slack and email integrations | Evernote Pro S4 | OAuth | tokens server-side only | S6 | Backlog |
+
+## K. Security and privacy
+
+| ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
+|---|---|---|---|---|---|---|
+| K01 | End-to-end encryption of synced content | Standard Notes S13; Joplin S8; Bear private S14 | passphrase setup, recovery key | WebCrypto AES-GCM; Argon2id via WASM for KDF; lost passphrase = lost data (stated plainly) | S4 | Planned |
+| K02 | Locked notes (passcode / biometric) | Apple S6; Standard Notes S13 | passcode; M: WebAuthn platform authenticator where present | locks are UI-level until K01 encrypts at rest; UI must not claim otherwise | S4 | Planned |
+| K03 | 2FA and passkeys | Standard Notes S13; Notion S1 | account settings | WebAuthn | S4 | Planned |
+| K04 | Encrypted attachments | Standard Notes S13 | transparent | chunked AES-GCM for large blobs | S4 | Planned |
+| K05 | No third-party trackers; data-use disclosure screen | Bear S14; own | settings → Privacy | CSP forbids external scripts | S1 | In progress |
+| K06 | Account export and deletion | baseline | settings | deletion must purge server copies and backups on a stated schedule | S4 | Planned |
+| K07 | Local-only mode with no account | Joplin S8; Standard Notes S13 | default in S1 | the app is fully usable with no sign-in | S1 | In progress |
+
+## L. Platform and experience
+
+| ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
+|---|---|---|---|---|---|---|
+| L01 | Light, dark and system themes | Notion S1; Bear S14 | same | both themes meet WCAG AA text contrast | S1 | In progress |
+| L02 | Keyboard shortcuts with in-app cheat sheet | Evernote S4; Roam S10; Notability S12 | `?` opens sheet | no shortcut may conflict with browser/OS defaults | S1 | In progress |
+| L03 | Accessibility: screen reader, focus, reduced motion, touch targets | Apple VoiceOver listing S6; own | all | audited with axe in S1; manual SR pass in S8 | S1 (baseline) / S8 (audit) | In progress |
+| L04 | Localisation | Joplin S8; Bear S14 | language setting | strings isolated from S1; translations in S8 | S8 | Backlog |
+| L05 | Installable PWA with offline shell | baseline; limits S17 | install button (Chromium); iOS: Add to Home Screen instructions | no install prompt on iOS S17 | S1 | In progress |
+| L06 | Stylus-first input | Craft Apple Pencil S15; Notability S12 | T primary | web gets pressure and tilt, not squeeze/hover | S3 | Planned |
+| L07 | Multi-window | Joplin 3.2 S8 | D: open note in new window via URL | BroadcastChannel keeps windows consistent | S2 | Planned |
+| L08 | Onboarding with realistic sample content | own | first run | samples can be deleted in one action | S1 | In progress |
+| L09 | Empty, loading, offline and error states for every screen | own | all | | S1 | In progress |
+
+## M. AI-assisted features (opt-in only)
+
+All AI features are off by default. When enabled, the UI shows which text leaves the device and to which provider, and each call is user-initiated.
+
+| ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
+|---|---|---|---|---|---|---|
+| M01 | Summarise, rewrite, translate selection | Notion AI S1; Craft S15; Evernote Pro S4 | selection toolbar | provider key held server-side or entered by user, never in the bundle | S7 | Planned |
+| M02 | Ask questions across your notes | Notability S12; Notion S1 | chat panel | retrieval over local index first, send only matching passages | S7 | Planned |
+| M03 | Meeting/lecture summary from transcript | Notion S1; Notability S12; Apple S6 | after E05 | audio never uploaded without a second confirmation | S7 | Planned |
+| M04 | Generate flashcards and quizzes from a note | RemNote AI Tutor S11; Notability S12 | review gate: user accepts each card | accuracy warning in UI | S7 | Planned |
+| M05 | Auto-fill properties and tags | Notion S1 | suggestion chips | depends on C10 | S7 | Backlog |
+
+---
+
+## Sources
+
+| Key | Source | URL |
+|---|---|---|
+| S1 | Notion: all features, help centre | https://www.notion.com/product/all-features?view=group · https://www.notion.com/help |
+| S2 | Obsidian core plugins | https://obsidian.md/help/Plugins/Core%20plugins |
+| S3 | Obsidian roadmap | https://obsidian.md/roadmap |
+| S4 | Evernote: reviews and tips | https://clickup.com/learn/topic/productivity/tools/evernote/ · https://nira.com/evernote-review/ · https://labnol.org/software/evernote-tips/18077 · https://zapier.com/blog/how-to-use-evernote/ |
+| S5 | OneNote: Microsoft Support, Stony Brook IT, ICAEW | https://support.microsoft.com/help/d865a2ea-9b2d-4738-afe7-157ce309721a · https://it.stonybrook.edu/node/21626 |
+| S6 | Apple Notes: App Store listing, Apple support guide, Engadget | https://apps.apple.com/app/id1110145109 · https://support.apple.com/en-au/guide/notes/toc |
+| S7 | Google Keep: Google blog, Android Authority, Wikipedia | https://blog.google/products/g-suite/8-tips-help-you-keep-google-keep/ · https://www.androidauthority.com/google-keep-notes-916255/ |
+| S8 | Joplin: LWN, Wikipedia, GitHub | https://lwn.net/Articles/1016400 · https://en.wikipedia.org/wiki/Joplin_(software) |
+| S9 | Logseq: App Store, review, aggregator | https://apps.apple.com/app/id1601013908 · https://blog.saner.ai/logseq-review/ |
+| S10 | Roam Research: SitePoint, The Sweet Setup, notes.dsebastien | https://www.sitepoint.com/roam-research-beginners-guide/ · https://thesweetsetup.com/obsidian-vs-roam/ |
+| S11 | RemNote: site and App Store | https://remnote.com · https://apps.apple.com/app/id1545429784 |
+| S12 | Notability: App Store | https://apps.apple.com/ca/app/notability/id360593530 |
+| S13 | Standard Notes: product page, AlternativeTo | https://standardnotes.com/extended · https://alternativeto.net/software/standard-notes/about |
+| S14 | Bear: App Store | https://apps.apple.com/app/id1016366447 |
+| S15 | Craft: comparison pages, Fast Company | https://www.craft.do/compare/notion · https://www.fastcompany.com/91370860/craft-is-a-great-all-in-one-productivity-tool |
+| S16 | Anki: manual and Wikipedia | https://docs.ankiweb.net/getting-started · https://en.wikipedia.org/wiki/Anki_(software) |
+| S17 | PWA platform limits: firt.dev, MobiLoud, web.dev | https://firt.dev/notes/pwa-ios/ · https://www.mobiloud.com/blog/progressive-web-apps-ios · https://web.dev/learn/pwa/capabilities |
+| S18 | Encrypted note apps overview: Kaspersky | https://www.kaspersky.com/blog/top-encrypted-todo-and-note-taking-apps/50915 |
+
+**Source quality note.** Vendor pages and app-store listings establish that a feature exists. Third-party reviews (ClickUp, Capterra) are used only for reported limitations and are labelled as opinion. Pricing and plan tiers change often and are deliberately not recorded here.

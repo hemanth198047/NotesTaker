@@ -1,0 +1,112 @@
+# Architecture
+
+## 1. Stack and why
+
+| Layer | Choice | Reason | Licence |
+|---|---|---|---|
+| Language | TypeScript (strict) | Catches schema drift across modules | Apache-2.0 |
+| UI | React 18 | Ecosystem, team familiarity, concurrent rendering | MIT |
+| Build | Vite | Fast dev loop, simple config, ESM output | MIT |
+| Editor | TipTap 3 on ProseMirror | Schema-first documents, Yjs binding exists for S5 | MIT |
+| Storage | IndexedDB through `idb` | Works offline everywhere; Blob support for S3 | ISC |
+| Search | MiniSearch | Small, in-memory, fuzzy and prefix | MIT |
+| Styling | Plain CSS with custom properties | Design tokens map 1:1 to variables, no runtime | n/a |
+| Tests | Vitest + fake-indexeddb, Playwright (screenshots, a11y smoke) | Fast unit tests, real-browser check | MIT / Apache-2.0 |
+| Server (S4) | Node + Fastify + Postgres | Boring, well supported; decision recorded at S4 | MIT |
+
+Deliberately not used: a global state library (a 60-line store is enough), a UI kit (the design system is custom), a PWA plugin (the service worker is ~80 lines).
+
+## 2. Module map
+
+```
+src/
+  brand.ts              name, colours used in manifest
+  main.tsx              entry, registers service worker
+  app/                  shell, routing (hash-based), layout, command palette
+  domain/               pure TypeScript, no React, no DOM
+    types.ts            entities (see DATA_MODEL)
+    notes.ts            create/duplicate/derive title/validate
+    tags.ts             normalise + build tree
+    search.ts           index wrapper + snippet builder
+    markdown.ts         ProseMirror JSON <-> Markdown (export/import)
+    templates.ts        built-in templates
+    migrate.ts          schema migrations
+  data/                 persistence boundary
+    db.ts               IndexedDB open + upgrade
+    repo.ts             NoteRepo, NotebookRepo (the only code that touches IDB)
+    backup.ts           export/import JSON
+  state/                store.ts (subscribe/get), actions.ts (all mutations)
+  features/             one folder per feature area, each exports a UI + registers commands
+    editor/ list/ sidebar/ search/ settings/ onboarding/
+  ui/                   design-system components (Button, IconButton, Menu, Dialog, Toast, ...)
+  styles/               tokens.css, base.css, components.css
+public/                 manifest, icons, sw.js, offline.html
+```
+
+**Boundary rules**
+1. `domain/` imports nothing from React, the DOM, or `data/`.
+2. Only `data/repo.ts` talks to IndexedDB.
+3. UI never writes to repo directly; it calls `state/actions.ts`.
+4. A feature registers **commands** (id, title, shortcut, run, when). The palette, shortcuts sheet and menus read the same registry, so new features show up everywhere.
+
+## 3. Data flow
+
+```
+UI event → action → (validate) → repo.put (IDB tx) → store.set → subscribers re-render
+                                        ↘ search.update (incremental)
+                                        ↘ oplog.append (S4)
+```
+
+Editor changes are debounced (600 ms idle, forced on blur, tab hide and `pagehide`). The save state machine is `idle → dirty → saving → saved | error`. On error the note stays dirty, the header shows the error, and a retry runs with backoff; the in-memory editor content is never replaced by stored content while dirty.
+
+## 4. Offline and PWA
+
+- App shell precached by the service worker (cache-first for hashed assets, network-first for `index.html` with offline fallback).
+- All data reads and writes are local, so offline works by construction.
+- `navigator.storage.persist()` requested after the first note is saved.
+- Update flow: new service worker waits, UI shows "Update ready, reload", never forces a reload mid-edit.
+- iOS: no install prompt, no Background Sync; settings show Add-to-Home-Screen steps.
+
+## 5. Sync design (S4, designed now so S1 does not block it)
+
+- Client: every mutation appends to `oplog`; a `SyncTarget` interface (`push(ops)`, `pull(since)`) hides the transport.
+- Server: authenticated REST + WebSocket; idempotent by `opId`; per-user storage partition; rate limits.
+- Text: Yjs updates per note. Metadata: per-field LWW. Deletes: tombstones.
+- Conflicts never discard text. Metadata conflicts are resolved by LWW and logged in a visible "Activity" list.
+- Failure handling: exponential backoff with jitter, queue survives reloads, duplicate op IDs ignored by the server, partial batches acknowledged per op.
+
+## 6. Security and privacy
+
+- **Content Security Policy**: `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'`; no remote scripts or fonts. (TipTap sets inline styles, so `style-src` needs `unsafe-inline`; scripts do not.)
+- **Sanitisation**: editor content is a ProseMirror schema, so unknown nodes cannot exist. Imported Markdown/HTML goes through the schema parser (which drops disallowed nodes) and links are restricted to `http`, `https`, `mailto`, `tel`.
+- **Secrets**: none in the frontend. AI keys (S7) live on the server or are entered by the user and stored only locally.
+- **At rest**: S1 stores plaintext in the browser profile, same as any web app. S4 adds optional E2EE (WebCrypto AES-GCM, key from passphrase via Argon2id). UI never calls a lock "encrypted" before then.
+- **Backups**: the JSON backup is plaintext; the export dialog says so.
+- **Dependencies**: allow-list of permissive licences, checked by `npm run licenses`.
+
+## 7. Accessibility
+
+Semantic landmarks (`nav`, `main`, `aside`), a skip link, visible focus ring (2 px, 3:1 against both neighbours), `prefers-reduced-motion` respected, 44 px minimum touch targets, ARIA only where native elements are not enough, live region for save state and toasts, dialogs trap focus and restore it.
+
+## 8. Testing strategy
+
+| Level | What | Tool |
+|---|---|---|
+| Unit | domain functions (title derivation, tag tree, markdown round-trip, search snippets, validation, migrations) | Vitest |
+| Integration | repo against fake-indexeddb: CRUD, trash purge, backup/restore, upgrade from previous version | Vitest |
+| Browser | boot, create/edit/search flow, theme, responsive screenshots at 390, 820, 1280 px, console errors | Playwright with system Chrome |
+| Manual | screen reader, real iOS/Android install | listed as open items until done |
+
+## 9. What the web cannot do (and the plan)
+
+| Capability | Limit | Alternative |
+|---|---|---|
+| Home-screen widgets (J04) | not available to web apps | PWA app shortcuts now; Capacitor wrapper with native widgets in S8 |
+| Location reminders (G05) | no geofencing in browsers | native wrapper in S8 |
+| Siri / system share on iOS (J03, J05) | no Web Share Target on iOS Safari | `/new?...` URL for Shortcuts; Android Web Share Target; native extension in S8 |
+| Background sync on iOS (F05) | Background Sync API not supported | sync on open and on resume |
+| Closed-app reminders on iOS (G04) | Web Push only for installed PWAs on 16.4+ | same, with install guidance |
+| Local folder as storage on Safari (I06) | File System Access API not supported | ZIP export/import |
+| Apple Pencil squeeze/hover (L06) | not exposed | native wrapper |
+
+**Native path**: because the app is plain web code with a clean `data/` boundary, S8 wraps it with Capacitor for iOS/Android, adding plugins for widgets, geofencing, share extensions and background tasks, with no rewrite of `domain/` or `features/`.

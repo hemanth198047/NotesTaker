@@ -1,0 +1,99 @@
+# Data Model
+
+Defined before the features that depend on it. IDs are client-generated so every write is idempotent and works offline. All timestamps are epoch milliseconds (UTC).
+
+## Entities
+
+```ts
+type ID = string;              // ULID: sortable, client-generated
+
+interface Note {
+  id: ID;
+  schemaVersion: number;       // editor schema version, drives migrations
+  title: string;               // derived from first heading/line if user has not set one
+  titleLocked: boolean;        // true once the user edits the title field directly
+  doc: PMJSON;                 // ProseMirror JSON (source of truth for content)
+  text: string;                // plain text derived from doc, used for search + snippets
+  notebookId: ID | null;       // null = Inbox
+  tags: string[];              // normalised lowercase paths: "chem/organic"
+  pinned: boolean;
+  favorite: boolean;
+  state: 'active' | 'archived' | 'trashed';
+  trashedAt: number | null;
+  color: string | null;        // reserved S2
+  properties: Record<string, unknown>; // reserved S4 (typed metadata)
+  createdAt: number;
+  updatedAt: number;
+  rev: number;                 // local edit counter, used for conflict detection at S4
+  deviceId: ID;                // last writer
+}
+
+interface Notebook {
+  id: ID;
+  name: string;
+  emoji: string | null;
+  parentId: ID | null;         // reserved for nesting, S2
+  sort: number;
+  examDate: number | null;     // reserved S3 (exam scheduler)
+  createdAt: number; updatedAt: number;
+  state: 'active' | 'trashed';
+}
+
+interface Tag { path: string; color: string | null; icon: string | null; }  // derived + optional styling
+
+interface Revision {            // S2
+  id: ID; noteId: ID; at: number; doc: PMJSON; title: string; reason: 'auto' | 'manual' | 'restore';
+}
+
+interface Attachment {          // S3
+  id: ID; noteId: ID; kind: 'image'|'file'|'audio'|'sketch'|'pdf';
+  mime: string; bytes: number; blob: Blob; sha256: string; createdAt: number;
+  meta: { w?: number; h?: number; durationMs?: number; ocrText?: string; transcript?: string };
+}
+
+interface Link { fromNoteId: ID; toNoteId: ID | null; toTitle: string; blockId?: ID; }  // S2 derived index
+
+interface Card {                // S2 flashcards
+  id: ID; noteId: ID; blockId: ID | null; kind: 'basic' | 'cloze'; front: string; back: string;
+  due: number; stability: number; difficulty: number; reps: number; lapses: number; state: 0|1|2|3; lastReview: number | null;
+}
+
+interface ReviewLog { id: ID; cardId: ID; at: number; rating: 1|2|3|4; elapsedMs: number; }
+
+interface Task { id: ID; noteId: ID; blockId: ID; text: string; done: boolean; due: number | null; repeat: string | null; }   // S2 derived
+
+interface Settings { key: string; value: unknown; }   // theme, density, retention, etc. (device-local, never synced by default)
+
+interface OpLogEntry {          // S1 local, S4 remote
+  opId: ID; entity: 'note'|'notebook'|...; entityId: ID; kind: 'put'|'patch'|'delete';
+  patch: unknown; at: number; deviceId: ID; synced: boolean;
+}
+```
+
+## IndexedDB layout (v1)
+
+| Store | Key | Indexes |
+|---|---|---|
+| `notes` | `id` | `state`, `notebookId`, `updatedAt`, `pinned` |
+| `notebooks` | `id` | `parentId` |
+| `settings` | `key` | |
+| `meta` | `key` | `deviceId`, `seededAt`, `schemaVersion` |
+
+Later versions add `revisions`, `attachments`, `links`, `cards`, `reviews`, `tasks`, `oplog`. `upgrade()` handlers are additive and each has a test that opens a DB created at the previous version.
+
+## Rules
+
+1. **Title** is derived from the first line unless `titleLocked`.
+2. **Tags** are lowercased, trimmed, `/` separated, max depth 4, no spaces (hyphens). The tag tree is derived from notes, so there is no orphan tag state.
+3. **Trash** keeps content for 30 days (configurable); purge runs at startup and after each trash action.
+4. **Delete forever** removes the note and, from S3, its attachments in one transaction.
+5. **Search text** is stored on the note so the index can be rebuilt without parsing JSON.
+6. **Migrations**: `schemaVersion` is checked on read; `migrateNote(n)` upgrades in memory and the result is written back on next save.
+7. **Validation**: every write passes through `validateNote` (types, lengths: title ≤ 300 chars, tags ≤ 50 each and ≤ 50 per note, doc ≤ 5 MB serialized). Imports are validated and sanitised the same way.
+8. **Backup file** `{ app, version, exportedAt, notes[], notebooks[] }`; restore merges by ID and keeps the newer `updatedAt`.
+
+## Sync mapping (S4)
+
+- Metadata fields (title, notebook, tags, pinned, state): per-field last-writer-wins using `(updatedAt, deviceId)`.
+- `doc`: Yjs update per note, stored next to the ProseMirror JSON snapshot. Offline edits merge; no "conflict copy" is needed for text.
+- Deletes are tombstones for 30 days.
