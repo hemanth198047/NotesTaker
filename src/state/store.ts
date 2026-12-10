@@ -32,6 +32,8 @@ export type DialogState =
   | { kind: 'pickBeside' }
   | { kind: 'review'; noteId?: string; notebookId?: string }
   | { kind: 'image'; fileId: string }
+  | { kind: 'audio'; fileId: string }
+  | { kind: 'speechConsent'; then: 'dictate' | 'record' }
   | { kind: 'pdf'; fileId: string }
   | { kind: 'stats' }
   | { kind: 'timer' }
@@ -43,7 +45,7 @@ export type DialogState =
 export type ListView = 'comfortable' | 'compact' | 'cards';
 export interface Reading { font: 'serif' | 'sans' | 'mono'; size: number; width: 'narrow' | 'medium' | 'wide'; spacing: 'tight' | 'normal' | 'relaxed' }
 export const DEFAULT_READING: Reading = { font: 'serif', size: 17, width: 'medium', spacing: 'normal' };
-export interface Prefs { reading: Reading; theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[]; versionRetentionDays: number; srsAlgo: Algo; newPerDay: number; desiredRetention: number; focusMin: number; breakMin: number }
+export interface Prefs { reading: Reading; theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[]; versionRetentionDays: number; srsAlgo: Algo; newPerDay: number; desiredRetention: number; focusMin: number; breakMin: number; speechOk: boolean }
 
 export interface AppState {
   ready: boolean;
@@ -81,6 +83,12 @@ export interface AppState {
   focusLog: FocusLog[];
   /** A running study timer. `endsAt` is a clock time, so it survives a reload. */
   timer: { mode: 'focus' | 'break'; endsAt: number; minutes: number } | null;
+  /** A recording in progress. Only one at a time; `seconds` is what has been recorded so far. */
+  recording: { noteId: string; state: 'recording' | 'paused'; seconds: number; speech: boolean; interim: string; heard: number } | null;
+  /** Dictation: speech typed into the open note. */
+  dictating: { noteId: string; interim: string } | null;
+  /** Lecture mode: notes with the slides and recordings beside them. */
+  lecture: boolean;
   /** The note being shown as slides. */
   presenting: string | null;
 }
@@ -90,7 +98,7 @@ const initial: AppState = {
   loadError: null,
   notes: {},
   notebooks: {},
-  prefs: { reading: DEFAULT_READING, theme: 'system', retentionDays: 30, welcomeDone: false, listView: 'comfortable', tagStyles: {}, collapsedNotebooks: [], versionRetentionDays: 30, srsAlgo: 'fsrs', newPerDay: 20, desiredRetention: 0.9, focusMin: 25, breakMin: 5 },
+  prefs: { reading: DEFAULT_READING, theme: 'system', retentionDays: 30, welcomeDone: false, listView: 'comfortable', tagStyles: {}, collapsedNotebooks: [], versionRetentionDays: 30, srsAlgo: 'fsrs', newPerDay: 20, desiredRetention: 0.9, focusMin: 25, breakMin: 5, speechOk: false },
   save: 'idle',
   saveError: null,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -115,6 +123,9 @@ const initial: AppState = {
   reviewLog: [],
   focusLog: [],
   timer: null,
+  recording: null,
+  dictating: null,
+  lecture: false,
   presenting: null,
 };
 

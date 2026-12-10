@@ -1,6 +1,6 @@
 import { store, type AppState } from '../state/store';
 import {
-  archiveNote, startPresenting, duplicate, openToday, closeSplit, openInNewWindow, exportNoteHtml, printNote, exportBackup, editorCommand, exportNoteMarkdown, goView, newNote, openDialog, setTheme, toggleFavorite, toggleFocus, togglePin, trashNote,
+  archiveNote, startPresenting, duplicate, openToday, closeSplit, openInNewWindow, exportNoteHtml, printNote, exportBackup, toggleLecture, editorCommand, exportNoteMarkdown, goView, newNote, openDialog, setTheme, toggleFavorite, toggleFocus, togglePin, trashNote,
 } from '../state/actions';
 import type { IconName } from '../ui/Icon';
 
@@ -37,6 +37,9 @@ export function getCommands(s: AppState = store.get()): Command[] {
       { id: 'note.history', title: 'Version history…', icon: 'restore', keywords: 'restore earlier previous undo changes', run: () => openDialog({ kind: 'history', id: note.id }) },
       { id: 'note.present', title: 'Present this note as slides', icon: 'play', keywords: 'presentation slideshow fullscreen', run: () => startPresenting(note.id) },
       { id: 'note.graph', title: 'Graph of notes linked to this one', icon: 'graph', run: () => openDialog({ kind: 'graph', noteId: note.id }) },
+      { id: 'note.lecture', title: 'Lecture mode: notes, slides and recording', icon: 'school', keywords: 'class record audio pdf side by side', run: () => toggleLecture() },
+      { id: 'note.record', title: 'Record audio in this note', icon: 'rec', keywords: 'microphone voice lecture', run: () => editorCommand('record') },
+      { id: 'note.dictate', title: 'Dictate into this note', icon: 'mic', keywords: 'speech voice type talk', run: () => editorCommand('dictate') },
       { id: 'note.picture', title: 'Insert picture…', icon: 'image', keywords: 'photo image upload ocr occlusion', run: () => editorCommand('image') },
       { id: 'note.attach', title: 'Attach file or PDF…', icon: 'paperclip', keywords: 'pdf document upload', run: () => editorCommand('file') },
       { id: 'note.footnote', title: 'Insert footnote', icon: 'footnote', keywords: 'reference citation', run: () => editorCommand('footnote') },

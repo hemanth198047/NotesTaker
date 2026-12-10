@@ -8,13 +8,16 @@ import { FindBar } from './FindBar';
 import { SuggestMenu } from './Suggest';
 import { LinksPanel } from './LinksPanel';
 import { FootnotesPanel } from './FootnotesPanel';
+import { startRecording, stopRecording, typedWhileRecording, pauseRecording, resumeRecording } from '../../state/recording';
+import { listen, speechSupported } from '../../media/speech';
+import { formatClock, tidyDictation } from '../../domain/audio';
 import { FILE_EVENT, DROP_EVENT, type OpenFileDetail } from '../../editor/media';
 import { inList, moveItem, toggleFold } from '../../editor/outliner';
 import { OutlineList, OutlinePanel, useOutline } from './Outline';
 import { useIsPhone, useMedia } from '../../ui/useMedia';
 import { isDateKey, addDays } from '../../domain/dates';
 import { nextClozeNumber } from '../../domain/cards';
-import { toggleFocus, toggleOutline, closeSplit, openInNewWindow, openDay, exportNoteHtml, printNote, startPresenting, setOutlinerMode, addFiles, downloadFile, toast } from '../../state/actions';
+import { toggleFocus, toggleOutline, closeSplit, openInNewWindow, openDay, exportNoteHtml, printNote, startPresenting, setOutlinerMode, addFiles, downloadFile, toast, appendBlock, toggleLecture } from '../../state/actions';
 import type { Note } from '../../domain/types';
 import type { FileMeta } from '../../domain/files';
 import { useStore, store } from '../../state/store';
@@ -95,7 +98,9 @@ function makeCloze(editor: Editor) {
 
 /* ------------------------------------------------------------------- toolbar */
 
-function Toolbar({ editor, onLink, outliner, onPick, phone }: { editor: Editor; onLink: () => void; outliner: boolean; onPick: (what: 'image' | 'photo' | 'file') => void; phone: boolean }) {
+function Toolbar({ editor, onLink, outliner, onPick, phone, onRecord, onDictate }: { editor: Editor; onLink: () => void; outliner: boolean; onPick: (what: 'image' | 'photo' | 'file') => void; phone: boolean; onRecord: () => void; onDictate: () => void }) {
+  const recording = useStore((st) => st.recording);
+  const dictating = useStore((st) => st.dictating);
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -146,6 +151,8 @@ function Toolbar({ editor, onLink, outliner, onPick, phone }: { editor: Editor; 
       {B('image', 'Insert picture', false, () => onPick('image'))}
       {phone && B('camera', 'Take a photo', false, () => onPick('photo'))}
       {B('paperclip', 'Attach file', false, () => onPick('file'))}
+      {B('rec', 'Record audio', !!recording, onRecord, !!recording)}
+      {B('mic', dictating ? 'Stop dictation' : 'Dictate', !!dictating, onDictate)}
     </div>
     {(s.inList || outliner) && (
       <div className="toolbar outline-tools" role="toolbar" aria-label="Outline">
@@ -255,12 +262,54 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
       markDirty();
       dirtyDoc.current = true;
       setStats(wordCount(e.getText({ blockSeparator: '\n' })));
+      if (store.get().recording?.noteId === id) { const { $from } = e.state.selection; if ($from.depth >= 1) typedWhileRecording(id, $from.index(0), $from.node(1).textContent); }
       if (docTimer.current) clearTimeout(docTimer.current);
       docTimer.current = setTimeout(flush, 600);
     },
   }, [id]);
 
   const outline = useOutline(editor);
+  const lectureOn = useStore((s) => s.lecture);
+  /* ---- audio: recording and dictation */
+  const startRec = useCallback(() => {
+    if (!store.get().prefs.speechOk && speechSupported() && !askedSpeech) { askedSpeech = true; openDialog({ kind: 'speechConsent', then: 'record' }); return; }
+    void startRecording(id, store.get().prefs.speechOk && speechSupported());
+  }, [id]);
+  const stopRec = useCallback(async () => {
+    const blocks = editor && !editor.isDestroyed ? (editor.getJSON().content ?? []) : (store.get().notes[id]?.doc.content ?? []);
+    const meta = await stopRecording(blocks);
+    if (!meta) return;
+    const node = { type: 'attachment', attrs: { fileId: meta.id, name: meta.name, size: meta.size } };
+    if (editor && !editor.isDestroyed) editor.chain().focus().insertContentAt(editor.state.selection.to, node).run();
+    else appendBlock(id, node);
+    toast('Recording saved in the note.', 'success');
+  }, [editor, id]);
+  const dictRef = useRef<{ stop: () => void } | null>(null);
+  const stopDictate = useCallback(() => { dictRef.current?.stop(); dictRef.current = null; store.set({ dictating: null }); }, []);
+  const toggleDictate = useCallback(() => {
+    if (!editor || editor.isDestroyed) return;
+    if (store.get().dictating) { stopDictate(); return; }
+    if (!speechSupported()) { toast('This browser has no speech recognition. Chrome, Edge and Safari have it.', 'error'); return; }
+    if (!store.get().prefs.speechOk) { openDialog({ kind: 'speechConsent', then: 'dictate' }); return; }
+    store.set({ dictating: { noteId: id, interim: '' } });
+    dictRef.current = listen({
+      onFinal: (t) => {
+        if (editor.isDestroyed) return;
+        const before = editor.state.doc.textBetween(Math.max(0, editor.state.selection.from - 2), editor.state.selection.from, '\n');
+        const start = before === '' || /[.!?]\s*$/.test(before) || before.endsWith('\n');
+        const text = tidyDictation(t, start);
+        if (text) editor.chain().focus().insertContent(`${before && !/\s$/.test(before) ? ' ' : ''}${text}`).run();
+      },
+      onInterim: (t) => store.set({ dictating: store.get().dictating ? { noteId: id, interim: t } : null }),
+      onError: (m) => toast(m, 'error'),
+      onEnd: () => { dictRef.current = null; store.set({ dictating: null }); },
+    });
+  }, [editor, id, stopDictate]);
+  useEffect(() => () => {
+    stopDictate();
+    // Leaving the note while recording keeps the recording and puts it at the end of this note.
+    if (store.get().recording?.noteId === id) { void stopRecording(store.get().notes[id]?.doc.content ?? []).then((m) => { if (m) appendBlock(id, { type: 'attachment', attrs: { fileId: m.id, name: m.name, size: m.size } }); }); }
+  }, [id, stopDictate]);
   const imgInput = useRef<HTMLInputElement>(null);
   const camInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -284,6 +333,7 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
       if (!m) { toast('That file is not stored on this device.', 'error'); return; }
       if (m.kind === 'image') openDialog({ kind: 'image', fileId: fid });
       else if (m.kind === 'pdf') openDialog({ kind: 'pdf', fileId: fid });
+      else if (m.kind === 'audio') openDialog({ kind: 'audio', fileId: fid });
       else void downloadFile(fid);
     };
     const onDrop = (e: Event) => { void insertFiles((e as CustomEvent<File[]>).detail); };
@@ -318,6 +368,10 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
       else if (name === 'insert') editor.chain().focus().insertContent('/').run();
       else if (name === 'footnote') insertFootnote(editor);
       else if (name === 'image' || name === 'photo' || name === 'file') pick(name);
+      else if (name === 'record') startRec();
+      else if (name === 'record-stop') void stopRec();
+      else if (name === 'record-plain') void startRecording(id, false);
+      else if (name === 'dictate') toggleDictate();
     };
     if (!secondary) window.addEventListener('marginalia:editor', onCmd);
     return () => { dom.removeEventListener(MATH_EDIT_EVENT, onMath); dom.removeEventListener(FILE_EVENT, onOpen); dom.removeEventListener(DROP_EVENT, onDrop); window.removeEventListener('marginalia:editor', onCmd); window.removeEventListener('marginalia:insert-text', onText); window.removeEventListener('marginalia:remove-file', onRemove); window.removeEventListener('marginalia:set-alt', onAlt); };
@@ -360,6 +414,7 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
     { label: 'Find in note', icon: 'search' as const, hint: 'Ctrl+F', onSelect: () => setFindOpen(true), disabled: trashed },
     { label: 'Outline', icon: 'outline' as const, onSelect: () => toggleOutline() },
     { label: note.properties.outliner === true ? 'Turn outliner mode off' : 'Outliner mode', icon: 'indent' as const, onSelect: () => setOutlinerMode(note.id, note.properties.outliner !== true), disabled: trashed },
+    { label: lectureOn ? 'Leave lecture mode' : 'Lecture mode', icon: 'school' as const, onSelect: () => toggleLecture() },
     { label: 'Present as slides', icon: 'play' as const, onSelect: () => { flush(); startPresenting(note.id); } },
     { label: 'Graph of linked notes…', icon: 'graph' as const, onSelect: () => openDialog({ kind: 'graph', noteId: note.id }) },
     { label: 'Focus mode', icon: 'focus' as const, hint: 'F', onSelect: () => toggleFocus(true) },
@@ -407,7 +462,8 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
         </div>
       )}
 
-      {editor && !trashed && <Toolbar editor={editor} onLink={() => setLinkOpen(true)} outliner={note.properties.outliner === true} onPick={pick} phone={phone} />}
+      {editor && !trashed && <Toolbar editor={editor} onLink={() => setLinkOpen(true)} outliner={note.properties.outliner === true} onPick={pick} phone={phone} onRecord={startRec} onDictate={toggleDictate} />}
+      {!trashed && <RecordBar noteId={id} onStop={stopRec} />}
       {editor && findOpen && <FindBar editor={editor} onClose={() => setFindOpen(false)} />}
       <button type="button" className="btn btn-secondary btn-sm focus-exit" onClick={() => toggleFocus(false)}><Icon name="focus" size={16} /> Exit focus mode</button>
 
@@ -441,5 +497,28 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
         <Dialog title="Outline" size="sm" onClose={() => toggleOutline(false)}><OutlineList editor={editor} items={outline} onJump={() => toggleOutline(false)} /></Dialog>
       )}
     </article>
+  );
+}
+
+/** The speech question is asked once per visit, not before every recording. */
+let askedSpeech = false;
+
+/* --------------------------------------------------------------- recording bar */
+
+function RecordBar({ noteId, onStop }: { noteId: string; onStop: () => void }) {
+  const r = useStore((s) => (s.recording?.noteId === noteId ? s.recording : null));
+  const d = useStore((s) => (s.dictating?.noteId === noteId ? s.dictating : null));
+  if (!r && !d) return null;
+  if (!r && d) return <div className="rec-bar" role="status"><span className="rec-dot live" aria-hidden="true" /><span>Listening… speak and it is typed at the cursor.</span>{d.interim && <span className="rec-interim">{d.interim}</span>}</div>;
+  if (!r) return null;
+  return (
+    <div className="rec-bar" role="group" aria-label="Recording">
+      <span className={`rec-dot${r.state === 'recording' ? ' live' : ''}`} aria-hidden="true" />
+      <strong className="rec-time" aria-label={`${r.state === 'recording' ? 'Recording' : 'Paused'} ${formatClock(r.seconds)}`}>{formatClock(r.seconds)}</strong>
+      <button type="button" className="btn btn-sm" onClick={() => (r.state === 'recording' ? pauseRecording() : resumeRecording())}>{r.state === 'recording' ? 'Pause' : 'Resume'}</button>
+      <button type="button" className="btn btn-sm btn-primary" onClick={onStop}>Stop and save</button>
+      <span className="rec-hint">Whatever you type is marked on the recording.{r.speech ? ` Transcribing${r.heard ? ` (${r.heard} phrase${r.heard === 1 ? '' : 's'})` : ''}.` : ''} Keep this page open and in front while recording.</span>
+      {r.interim && <span className="rec-interim" aria-live="off">{r.interim}</span>}
+    </div>
   );
 }

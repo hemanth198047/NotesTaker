@@ -3,7 +3,7 @@ import { Dialog } from '../../ui/Dialog';
 import { Icon, type IconName } from '../../ui/Icon';
 import { useStore, type Theme } from '../../state/store';
 import {
-  closeDialog, openDialog, setSrsAlgo, setNewPerDay, setDesiredRetention, setVersionRetention, versionStats, resetReading, setReading, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme,
+  closeDialog, openDialog, setSpeechOk, setSrsAlgo, setNewPerDay, setDesiredRetention, setVersionRetention, versionStats, resetReading, setReading, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme,
 } from '../../state/actions';
 import { NOTEBOOK_HUES, BRAND } from '../../brand';
 import { SWATCHES, TAG_ICONS, type TagIcon } from '../../domain/colors';
@@ -112,6 +112,7 @@ export function SettingsDialog() {
       <section className="set-sec" aria-labelledby="set-priv">
         <h3 id="set-priv">Privacy</h3>
         <p className="muted"><Icon name="shield" size={16} /> {BRAND.name} sends nothing anywhere. It has no analytics, no trackers and no external fonts or scripts. Optional features that would send data (sync, AI, web embeds) will be off by default and will say exactly what leaves your device.</p>
+        <label className="set-row set-check"><input type="checkbox" checked={prefs.speechOk} onChange={(e) => setSpeechOk(e.target.checked)} /> <span>Allow speech recognition (dictation and transcripts)<small className="muted"> In Chrome and Edge the audio is sent to Google or Microsoft to be turned into text. Off by default. Recordings themselves never leave this device.</small></span></label>
       </section>
 
       <section className="set-sec" aria-labelledby="set-app">

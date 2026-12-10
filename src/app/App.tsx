@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { store, useStore } from '../state/store';
 import {
   closeNote, go, goView, handleRouteChange, init, newNote, openDialog, openNote, setOnline, toggleFocus,
@@ -21,6 +21,8 @@ import { Welcome } from '../features/onboarding/Welcome';
 import { Toasts } from '../ui/Toasts';
 import { Icon } from '../ui/Icon';
 import { applyUpdate } from './pwa';
+import { LecturePane } from '../features/media/LecturePane';
+import { AudioDialog, SpeechConsentDialog } from '../features/media/AudioDialog';
 import { ImageDialog } from '../features/media/ImageDialog';
 const PdfDialog = lazy(() => import('../features/media/PdfDialog').then((m) => ({ default: m.PdfDialog })));
 import { BRAND } from '../brand';
@@ -113,6 +115,8 @@ function DialogHost() {
     case 'graph': return <GraphDialog noteId={d.noteId} />;
     case 'image': return <ImageDialog fileId={d.fileId} />;
     case 'pdf': return <Suspense fallback={null}><PdfDialog fileId={d.fileId} /></Suspense>;
+    case 'audio': return <AudioDialog fileId={d.fileId} />;
+    case 'speechConsent': return <SpeechConsentDialog then={d.then} />;
     case 'pickBeside': return <PickBesideDialog />;
     case 'savedQuery': return <SavedQueryDialog id={d.id} qkind={d.qkind} seed={d.seed} />;
     case 'confirm': return <ConfirmDialog {...d} />;
@@ -128,8 +132,24 @@ function MainPane() {
   const split = useStore((s) => (s.splitId && s.notes[s.splitId]?.state !== 'trashed' ? s.notes[s.splitId] : undefined));
   const epoch = useStore((s) => s.editorEpoch);
   const wide = useMedia('(min-width: 1100px)');
+  const lecture = useStore((s) => s.lecture);
+  const lectureWide = useMedia('(min-width: 900px)');
+  const [lectureTab, setLectureTab] = useState<'notes' | 'materials'>('notes');
   if (!ready) return <div className="main-empty" aria-busy="true"><div className="sk sk-title" style={{ width: '40%' }} /></div>;
   if (note) {
+    if (lecture && note.state !== 'trashed') {
+      if (lectureWide) return <div className="split lecture-split"><EditorPane key={`${note.id}:${epoch}`} note={note} /><LecturePane note={note} /></div>;
+      return (
+        <div className="lecture-tabs">
+          <div className="seg" role="tablist" aria-label="Lecture view">
+            <button type="button" role="tab" aria-selected={lectureTab === 'notes'} className={lectureTab === 'notes' ? 'on' : ''} onClick={() => setLectureTab('notes')}>Notes</button>
+            <button type="button" role="tab" aria-selected={lectureTab === 'materials'} className={lectureTab === 'materials' ? 'on' : ''} onClick={() => setLectureTab('materials')}>Slides and audio</button>
+          </div>
+          <div hidden={lectureTab !== 'notes'} className="lecture-tab-body"><EditorPane key={`${note.id}:${epoch}`} note={note} /></div>
+          {lectureTab === 'materials' && <div className="lecture-tab-body"><LecturePane note={note} /></div>}
+        </div>
+      );
+    }
     const second = split && wide && split.id !== note.id ? split : undefined;
     if (second) return <div className="split"><EditorPane key={`${note.id}:${epoch}`} note={note} /><EditorPane key={`s-${second.id}:${epoch}`} note={second} secondary /></div>;
     return <EditorPane key={`${note.id}:${epoch}`} note={note} />;
@@ -159,6 +179,7 @@ export function App() {
   const route = useStore((s) => s.route);
   const loadError = useStore((s) => s.loadError);
   const focus = useStore((s) => s.focusMode);
+  const lectureOn = useStore((s) => s.lecture);
   const wideApp = useMedia('(min-width: 1100px)');
   const splitOn = useStore((s) => s.splitId !== null && !!s.notes[s.splitId] && s.route.noteId !== null);
   const reading = useStore((s) => s.prefs.reading);
@@ -189,7 +210,7 @@ export function App() {
   }
 
   return (
-    <div className="app" data-note-open={route.noteId ? 'true' : 'false'} data-view={route.view.kind} data-welcome={welcome ? 'true' : 'false'} data-focus={focus ? 'true' : 'false'} data-split={splitOn && wideApp ? 'true' : 'false'} style={readingStyle}>
+    <div className="app" data-note-open={route.noteId ? 'true' : 'false'} data-view={route.view.kind} data-welcome={welcome ? 'true' : 'false'} data-focus={focus ? 'true' : 'false'} data-split={splitOn && wideApp ? 'true' : 'false'} data-lecture={lectureOn && route.noteId ? 'true' : 'false'} style={readingStyle}>
       <a className="skip" href="#main">Skip to the note</a>
       <Banners />
       <div className="shell">

@@ -35,7 +35,7 @@ Browser checks (Playwright with Chrome) are described in [`tests/e2e/README.md`]
 
 ## Configure
 
-There is no configuration and there are no secrets. The app makes no network requests apart from loading its own files, including the PDF and text-recognition engines, which are copied from `node_modules` into `public/ocr/` and `public/pdfjs/` by `scripts/copy-assets.mjs` (run automatically by `npm run dev`, `build` and `test`; both folders are git-ignored). The production build adds a Content Security Policy to `index.html`: `default-src 'self'` plus `script-src 'self' 'wasm-unsafe-eval'`, which the text-recognition engine's WebAssembly needs, and `img-src` allowing `data:` and `blob:` for stored pictures.
+There is no configuration and there are no secrets. The app makes no network requests apart from loading its own files, including the PDF and text-recognition engines, which are copied from `node_modules` into `public/ocr/` and `public/pdfjs/` by `scripts/copy-assets.mjs` (run automatically by `npm run dev`, `build` and `test`; both folders are git-ignored). The production build adds a Content Security Policy to `index.html`: `default-src 'self'` plus `script-src 'self' 'wasm-unsafe-eval'`, which the text-recognition engine's WebAssembly needs, and `img-src` and `media-src` allowing `data:`/`blob:` for stored pictures and recordings. Recording needs https (or localhost). Dictation and transcripts use the browser's own speech recognition, which in Chrome and Edge sends audio to the browser maker; it is off until the person allows it.
 
 ## Deploy
 

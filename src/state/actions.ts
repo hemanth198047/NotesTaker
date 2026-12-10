@@ -117,6 +117,7 @@ export async function init() {
     prefs.newPerDay = typeof prefs.newPerDay === 'number' ? prefs.newPerDay : 20;
     prefs.desiredRetention = typeof prefs.desiredRetention === 'number' ? Math.min(0.97, Math.max(0.7, prefs.desiredRetention)) : 0.9;
     prefs.focusMin = typeof prefs.focusMin === 'number' ? Math.min(180, Math.max(1, Math.round(prefs.focusMin))) : 25;
+    prefs.speechOk = prefs.speechOk === true;
     prefs.breakMin = typeof prefs.breakMin === 'number' ? Math.min(60, Math.max(1, Math.round(prefs.breakMin))) : 5;
 
     const fileMetas = (await repo.allFileMetas()).map((m) => cleanMeta(m)).filter((m): m is FileMeta => !!m);
@@ -206,7 +207,7 @@ export function resetReading() { void savePrefs({ reading: DEFAULT_READING }); }
 export function toggleFocus(on = !store.get().focusMode) { store.set({ focusMode: on }); }
 export function toggleOutline(on = !store.get().outlineOpen) { store.set({ outlineOpen: on }); }
 /** Editor-level commands that palette entries and keys can trigger without importing the editor. */
-export const editorCommand = (name: 'find' | 'outline' | 'insert' | 'footnote' | 'image' | 'photo' | 'file') => window.dispatchEvent(new CustomEvent('marginalia:editor', { detail: name }));
+export const editorCommand = (name: 'find' | 'outline' | 'insert' | 'footnote' | 'image' | 'photo' | 'file' | 'record' | 'record-stop' | 'record-plain' | 'dictate') => window.dispatchEvent(new CustomEvent('marginalia:editor', { detail: name }));
 export function toggleNotebookCollapsed(id: string) {
   const cur = store.get().prefs.collapsedNotebooks;
   void savePrefs({ collapsedNotebooks: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });
@@ -657,6 +658,8 @@ export function gradeCard(card: Card, g: Grade): CardState {
   return next;
 }
 export const setSrsAlgo = (algo: 'fsrs' | 'sm2') => void savePrefs({ srsAlgo: algo });
+export const setSpeechOk = (on: boolean) => void savePrefs({ speechOk: on });
+export const toggleLecture = (on = !store.get().lecture) => store.set({ lecture: on });
 export const setNewPerDay = (n: number) => void savePrefs({ newPerDay: Math.max(0, Math.min(200, Math.round(n) || 0)) });
 export const setDesiredRetention = (r: number) => void savePrefs({ desiredRetention: Math.min(0.97, Math.max(0.7, r)) });
 
@@ -975,17 +978,21 @@ export async function addFiles(noteId: string, files: File[]): Promise<FileMeta[
     if (problem) { toast(problem, 'error'); continue; }
     try {
       const kind = kindOf(f.type, f.name);
+      let duration: number | undefined;
       let blob: Blob = f; let mime = f.type || (kind === 'pdf' ? 'application/pdf' : 'application/octet-stream');
       let w: number | undefined; let h: number | undefined; let text: string | undefined;
       if (kind === 'image') {
         const { processImage } = await import('../media/image');
         const r = await processImage(f, f.type);
         blob = r.blob; w = r.w; h = r.h; mime = r.mime;
+      } else if (kind === 'audio') {
+        const { audioDuration } = await import('../media/audio');
+        duration = (await audioDuration(f)) ?? undefined;
       } else if (kind === 'pdf') {
         try { const { extractPdfText } = await import('../media/pdf'); text = (await extractPdfText(f)).text || undefined; } catch { /* unreadable PDF: still attach it */ }
       }
       const name = safeName(f.name || (kind === 'image' ? `picture.${mime.split('/')[1] === 'jpeg' ? 'jpg' : mime.split('/')[1]}` : 'file'));
-      const meta: FileMeta = { id: newId(), noteId, name, mime, size: blob.size, kind, createdAt: Date.now(), ...(w ? { w, h } : {}), ...(text ? { text } : {}) };
+      const meta: FileMeta = { id: newId(), noteId, name, mime, size: blob.size, kind, createdAt: Date.now(), ...(w ? { w, h } : {}), ...(text ? { text } : {}), ...(duration ? { duration } : {}) };
       await repo.putFile({ ...meta, blob });
       store.set((s) => ({ files: { ...s.files, [meta.id]: meta } }));
       refreshFileText(noteId);
@@ -998,8 +1005,30 @@ export async function addFiles(noteId: string, files: File[]): Promise<FileMeta[
   return kept;
 }
 
+/** Stores a finished recording as an audio file for a note. */
+export async function saveAudio(noteId: string, r: { blob: Blob; mime: string; seconds: number }, extra: Pick<FileMeta, 'marks' | 'segments' | 'text'>): Promise<FileMeta | null> {
+  if (!repo) return null;
+  const when = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const ext = r.mime.includes('mp4') ? 'm4a' : r.mime.includes('ogg') ? 'ogg' : 'webm';
+  const meta = cleanMeta({ id: newId(), noteId, name: `Recording ${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())} ${pad(when.getHours())}.${pad(when.getMinutes())}.${ext}`, mime: r.mime, size: r.blob.size, createdAt: Date.now(), duration: r.seconds, ...extra });
+  if (!meta) { toast('That recording could not be saved (it may be empty or too large).', 'error'); return null; }
+  await repo.putFile({ ...meta, blob: r.blob });
+  store.set((s) => ({ files: { ...s.files, [meta.id]: meta } }));
+  refreshFileText(noteId);
+  void checkStorage();
+  return meta;
+}
+
+/** Adds a block to the end of a note that is not open in an editor. */
+export function appendBlock(noteId: string, node: PMNode) {
+  const n = store.get().notes[noteId];
+  if (!n) return;
+  editNote(noteId, { doc: { ...n.doc, content: [...(n.doc.content ?? []), node] } });
+}
+
 /** Saves a change to a file's description (annotations, occlusions, recognised text, name). The bytes are left alone. */
-export async function updateFile(id: string, patch: Partial<Pick<FileMeta, 'name' | 'text' | 'highlights' | 'ink' | 'occlusions'>>) {
+export async function updateFile(id: string, patch: Partial<Pick<FileMeta, 'name' | 'text' | 'highlights' | 'ink' | 'occlusions' | 'marks' | 'segments'>>) {
   if (!repo) return;
   const rec = await repo.getFile(id);
   if (!rec) return;

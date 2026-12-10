@@ -1,10 +1,14 @@
 /** Files kept with notes: images, PDFs and other attachments. The bytes live in IndexedDB; this describes them. */
 
-export type FileKind = 'image' | 'pdf' | 'file';
+export type FileKind = 'image' | 'pdf' | 'audio' | 'file';
 export interface Rect { x: number; y: number; w: number; h: number } // all 0..1, relative to the image or page
 export interface PdfHighlight { id: string; page: number; rects: Rect[]; color: 'yellow' | 'green' | 'pink' | 'blue'; note: string; quote: string }
 export interface Stroke { color: string; width: number; points: [number, number][] } // 0..1 coordinates
 export interface Occlusion { id: string; rect: Rect }
+/** A moment in a recording when a block of the note was started. `quote` is how that block began, used to find it again. */
+export interface AudioMark { t: number; quote: string }
+/** A stretch of speech heard at time `t` seconds. */
+export interface Segment { t: number; text: string }
 
 export interface FileMeta {
   id: string;
@@ -21,6 +25,10 @@ export interface FileMeta {
   highlights?: PdfHighlight[];
   ink?: Stroke[];
   occlusions?: Occlusion[];
+  /** Audio only: length in seconds, what was typed when, and what was said when (if transcription was on). */
+  duration?: number;
+  marks?: AudioMark[];
+  segments?: Segment[];
 }
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -32,6 +40,7 @@ export const INK_COLORS = ['#B42318', '#1D5FA8', '#1F7A4D', '#1F2A44'];
 
 export function kindOf(mime: string, name: string): FileKind {
   if (IMAGE_MIMES.includes(mime)) return 'image';
+  if (/^audio\//.test(mime) || /\.(m4a|mp3|wav|ogg|oga|opus|webm|aac|flac)$/i.test(name) && !mime) return 'audio';
   if (mime === 'application/pdf' || (!mime && /\.pdf$/i.test(name))) return 'pdf';
   return 'file';
 }
@@ -97,6 +106,10 @@ export function cleanMeta(v: unknown): FileMeta | null {
   if (Array.isArray(m.occlusions)) {
     out.occlusions = m.occlusions.slice(0, 200).filter((o) => o && typeof o.id === 'string').map((o) => ({ id: str(o.id, 40), rect: cleanRect(o.rect) })).filter((o) => o.rect.w > 0.005 && o.rect.h > 0.005);
   }
+  if (typeof m.duration === 'number' && Number.isFinite(m.duration) && m.duration > 0 && m.duration < 86400) out.duration = Math.round(m.duration * 10) / 10;
+  const t = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 86400 ? Math.round(v * 10) / 10 : null);
+  if (Array.isArray(m.marks)) out.marks = m.marks.slice(0, 2000).map((k) => ({ t: t(k?.t), quote: str(k?.quote, 80) })).filter((k): k is { t: number; quote: string } => k.t !== null && k.quote.trim().length > 0);
+  if (Array.isArray(m.segments)) out.segments = m.segments.slice(0, 20000).map((k) => ({ t: t(k?.t), text: str(k?.text, 1000) })).filter((k): k is { t: number; text: string } => k.t !== null && k.text.trim().length > 0);
   return out;
 }
 

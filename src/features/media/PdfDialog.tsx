@@ -12,6 +12,13 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 /** Reads a PDF page by page and lets the reader highlight passages. The PDF file itself is never changed; highlights are kept beside it. */
 export function PdfDialog({ fileId }: { fileId: string }) {
   const meta = useStore((s) => s.files[fileId]);
+  if (!meta) return <Dialog title="PDF" onClose={closeDialog}><p>This PDF is no longer stored on this device.</p></Dialog>;
+  return <Dialog title={meta.name} size="lg" className="pdf-dialog" onClose={closeDialog}><PdfReader fileId={fileId} /></Dialog>;
+}
+
+/** The page viewer on its own, so lecture mode can show it beside the notes. */
+export function PdfReader({ fileId, embedded = false }: { fileId: string; embedded?: boolean }) {
+  const meta = useStore((s) => s.files[fileId]);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
@@ -93,12 +100,12 @@ export function PdfDialog({ fileId }: { fileId: string }) {
     sel.current = null; setHasSel(false); setNote(''); window.getSelection()?.removeAllRanges();
   }, [color, fileId, highlights, note, page]);
 
-  if (!meta) return <Dialog title="PDF" onClose={closeDialog}><p>This PDF is no longer stored on this device.</p></Dialog>;
+  if (!meta) return <p>This PDF is no longer stored on this device.</p>;
   const n = doc?.numPages ?? 0;
   const here = highlights.filter((h) => h.page === page);
 
   return (
-    <Dialog title={meta.name} size="lg" className="pdf-dialog" onClose={closeDialog}>
+    <>
       {error ? <p className="field-error" role="alert">{error}</p> : (
         <div className="media-dialog">
           <div className="pdf-bar">
@@ -140,12 +147,12 @@ export function PdfDialog({ fileId }: { fileId: string }) {
               </ul>
             )}
           </section>
-          <div className="media-actions">
+          {!embedded && <div className="media-actions">
             <button type="button" className="btn" onClick={() => void downloadFile(fileId)}>Download original</button>
             <button type="button" className="btn btn-danger" onClick={() => { void removeFile(fileId); closeDialog(); }}>Delete PDF</button>
-          </div>
+          </div>}
         </div>
       )}
-    </Dialog>
+    </>
   );
 }

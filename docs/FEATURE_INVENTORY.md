@@ -98,10 +98,10 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 |---|---|---|---|---|---|---|
 | E01 | Images in notes (paste, drop, camera) | baseline; Keep S7; Apple S6 | D: paste/drag; M: camera or library | stored as Blobs in IndexedDB, 50 MB cap, shrunk to 2048 px; EXIF location stripped. Paste, drop and picker verified; the phone camera route is the browser's `capture` input and is not tested on a real device | S3 | Done |
 | E02 | File attachments and PDF viewing | Evernote S4; Apple S6; Joplin S8 | same | quota awareness (`navigator.storage.estimate`) | S3 | Done |
-| E03 | Audio recording inside a note | Apple S6; Obsidian Audio recorder S2; Notability S12; OneNote S5 | needs microphone permission; HTTPS only | iOS PWA recording works in Safari 14.5+ but stops when app is backgrounded, so UI warns | S3 | Planned |
-| E04 | Recording synced to what you typed (tap text to jump to audio) | Notability S12; OneNote S5 | same | store `t` offset per block while recording | S3 | Planned |
-| E05 | Transcription | Apple S6; Keep S7; Notability S12 | Web Speech API where present; otherwise Whisper-class model in S7 | Web Speech sends audio to the browser vendor in Chrome: disclose, opt-in | S3 | Planned |
-| E06 | Dictation into the editor | Keep voice-to-text S7 | mic button | same privacy note as E05 | S3 | Planned |
+| E03 | Audio recording inside a note | Apple S6; Obsidian Audio recorder S2; Notability S12; OneNote S5 | needs microphone permission; HTTPS only | iOS PWA recording works in Safari 14.5+ but stops when app is backgrounded, so UI warns | S3 | Done |
+| E04 | Recording synced to what you typed (tap text to jump to audio) | Notability S12; OneNote S5 | same | store `t` offset per block while recording | S3 | Done |
+| E05 | Transcription | Apple S6; Keep S7; Notability S12 | Live transcription through the browser's speech recognition while recording (opt-in); transcribing an existing audio file needs a Whisper-class model, planned for S7 | Web Speech sends audio to the browser vendor in Chrome: disclose, opt-in | S3 | Done |
+| E06 | Dictation into the editor | Keep voice-to-text S7 | mic button | same privacy note as E05 | S3 | Done |
 | E07 | Video or webcam recording | OneNote S5 | D/T only by default | large files; cap duration | S8 | Backlog |
 | E08 | Handwriting and sketches (stylus and finger) | OneNote S5; Keep S7; Bear S14; Notability S12 | Pointer Events with pressure; palm rejection by `pointerType` | Apple Pencil hover/squeeze not exposed to web; alternative is native wrapper (S8) | S3 | Planned |
 | E09 | Ink to text, shapes and math | OneNote S5 | same | on-device model required; deferred to S6, cloud OCR only with consent | S6 | Backlog |
@@ -141,7 +141,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | G10 | Exam scheduler: set date, get daily study plan | RemNote S11 | course page | uses G09 data | S3 | Done |
 | G11 | Image occlusion cards | Anki S16; RemNote S11 | mask rectangles on image | needs E01; "hide one, guess one" cards, one per box | S3 | Done |
 | G12 | Review statistics and streaks | Anki add-ons S16 | stats page | local only | S3 | Done |
-| G13 | Lecture mode (audio + notes + slides side by side) | Notability S12; OneNote S5 | D/T split; M tabs | depends on E03, E04, E12 | S3 | Backlog |
+| G13 | Lecture mode (audio + notes + slides side by side) | Notability S12; OneNote S5 | D/T split; M tabs | depends on E03, E04, E12 | S3 | Done |
 | G14 | Citation and reference manager link | Logseq Zotero S9 | import `.bib` / DOI lookup | DOI lookup contacts a third party: opt-in | S6 | Backlog |
 | G15 | Kanban board of tasks | Roam component S10 | D/T; M list | depends on C10 | S4 | Backlog |
 | G16 | Study session timer | own | header | none | S3 | Done |

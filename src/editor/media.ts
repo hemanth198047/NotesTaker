@@ -1,5 +1,7 @@
 import { Node, Extension, mergeAttributes } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { blockText, formatClock, matchMarks } from '../domain/audio';
 import { store } from '../state/store';
 import { fileUrl, fileUrlNow } from '../state/actions';
 import { formatBytes, isFileId } from '../domain/files';
@@ -79,8 +81,27 @@ export const AttachmentNode = Node.create({
       const id = String(node.attrs.fileId);
       const dom = document.createElement('div');
       dom.className = 'attach-node'; dom.setAttribute('data-attachment', ''); dom.contentEditable = 'false'; dom.tabIndex = 0; dom.setAttribute('role', 'button');
+      let audioEl: HTMLAudioElement | null = null; let paintedAudio = '';
       const paint = () => {
         const m = store.get().files[id];
+        if (m?.kind === 'audio') {
+          // A recording: a native player (keyboard and screen reader friendly) plus a button for the transcript and typing marks.
+          const key = `${m.name}|${m.duration}|${m.segments?.length ?? 0}|${m.marks?.length ?? 0}`;
+          if (key === paintedAudio) return;
+          paintedAudio = key; dom.className = 'attach-node audio-node'; dom.removeAttribute('role'); dom.removeAttribute('tabindex'); dom.removeAttribute('aria-label');
+          const label = document.createElement('span'); label.className = 'attach-name'; label.textContent = m.name;
+          const len = document.createElement('span'); len.className = 'attach-size'; len.textContent = m.duration ? formatClock(m.duration) : '';
+          const more = document.createElement('button'); more.type = 'button'; more.className = 'link-btn audio-more';
+          more.textContent = m.segments?.length ? 'Transcript and marks' : m.marks?.length ? 'Typing marks' : 'Details';
+          more.addEventListener('click', (e) => { e.stopPropagation(); open(dom, id); });
+          const keep = audioEl; const el = keep ?? document.createElement('audio');
+          el.controls = true; el.preload = 'metadata'; el.setAttribute('data-file-id', id); el.setAttribute('aria-label', `Play ${m.name}`);
+          if (!keep) { const now = fileUrlNow(id); if (now) el.src = now; else void fileUrl(id).then((u) => { if (u) el.src = u; }); }
+          audioEl = el;
+          const head = document.createElement('div'); head.className = 'audio-head'; head.append(label, len, more);
+          dom.replaceChildren(head, el);
+          return;
+        }
         const name = m?.name ?? String(node.attrs.name);
         const size = m?.size ?? Number(node.attrs.size);
         const pdf = m?.kind === 'pdf';
@@ -93,8 +114,8 @@ export const AttachmentNode = Node.create({
       };
       paint();
       const off = store.subscribe(paint);
-      dom.addEventListener('click', () => open(dom, id));
-      dom.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') { e.preventDefault(); open(dom, id); } });
+      dom.addEventListener('click', () => { if (store.get().files[id]?.kind !== 'audio') open(dom, id); });
+      dom.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter' && store.get().files[id]?.kind !== 'audio') { e.preventDefault(); open(dom, id); } });
       return { dom, destroy: off, stopEvent: () => true, ignoreMutation: () => true };
     };
   },
@@ -119,6 +140,53 @@ export const MediaDrop = Extension.create({
           if (!files.length) return false;
           event.preventDefault(); send(view, files); return true;
         },
+      },
+    })];
+  },
+});
+
+/** Little play buttons beside the blocks that were typed while a recording ran. Tapping one plays the recording from that moment. */
+export const AudioMarks = Extension.create({
+  name: 'audioMarks',
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      props: {
+        decorations(state) {
+          const files = store.get().files;
+          const audio: string[] = [];
+          state.doc.descendants((n) => { if (n.type.name === 'attachment' && files[n.attrs.fileId]?.kind === 'audio' && files[n.attrs.fileId]?.marks?.length) audio.push(String(n.attrs.fileId)); return false; });
+          if (!audio.length) return null;
+          const blocks: { pos: number; text: string }[] = [];
+          state.doc.forEach((n, pos) => blocks.push({ pos, text: n.type.name === 'attachment' ? '' : blockText(n.toJSON()) }));
+          const decos: Decoration[] = [];
+          const used = new Set<number>();
+          for (const fid of audio) {
+            const hits = matchMarks(blocks.map((b, i) => (used.has(i) ? '' : b.text)), files[fid].marks ?? []);
+            for (const { block, mark } of hits) {
+              used.add(block);
+              const b = blocks[block];
+              decos.push(Decoration.widget(b.pos + 1, (view) => {
+                const btn = document.createElement('button');
+                btn.type = 'button'; btn.className = 'mark-badge'; btn.contentEditable = 'false';
+                btn.textContent = `\u25B6 ${formatClock(mark.t)}`;
+                btn.setAttribute('aria-label', `Play recording from ${formatClock(mark.t)}`);
+                btn.addEventListener('mousedown', (e) => e.preventDefault());
+                btn.addEventListener('click', (e) => {
+                  e.preventDefault();
+                  const el = view.dom.querySelector<HTMLAudioElement>(`audio[data-file-id="${fid}"]`);
+                  if (el) { el.currentTime = mark.t; void el.play().catch(() => undefined); }
+                });
+                return btn;
+              }, { side: -1, key: `mark-${fid}-${block}-${mark.t}` }));
+            }
+          }
+          return DecorationSet.create(state.doc, decos);
+        },
+      },
+      view(view) {
+        let last = store.get().files;
+        const off = store.subscribe(() => { const f = store.get().files; if (f !== last) { last = f; if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta('audioMarks', true)); } });
+        return { destroy: off };
       },
     })];
   },

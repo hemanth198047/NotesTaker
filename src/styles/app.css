@@ -220,7 +220,7 @@
 /* ---------- menus, dialogs, palette ---------- */
 .menu-wrap { display: inline-flex; }
 .menu-scrim { display: none; }
-.menu { position: fixed; z-index: 80; background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: var(--shadow); padding: 6px; max-width: calc(100vw - 16px); animation: pop var(--t-fast) var(--ease); }
+.menu { position: fixed; z-index: 80; background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: var(--shadow); padding: 6px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; animation: pop var(--t-fast) var(--ease); }
 @keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 .menu-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 0 10px; border-radius: var(--r-sm); text-align: left; }
 .menu-item:hover:not([aria-disabled='true']), .menu-item:focus-visible { background: var(--surface-2); outline: none; }
@@ -774,3 +774,38 @@ textarea.field { resize: vertical; min-height: 96px; line-height: 1.5; }
 .pdf-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; align-self: center; }
 .pdf-quote { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .img-stage, .img-stage img { max-height: 42vh; } .pdf-scroll { max-height: 40vh; } }
+
+/* ---------- Stage 3.3: recording, transcript, lecture mode ---------- */
+.audio-node { flex-direction: column; align-items: stretch; gap: 6px; cursor: default; width: min(100%, 520px); }
+.audio-node .audio-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.audio-node audio, .audio-big { width: 100%; max-width: 100%; }
+.audio-more { margin-left: auto; font-size: .8125rem; }
+.mark-badge { display: inline-flex; align-items: center; margin-right: 8px; padding: 0 8px; min-height: 24px; border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--line-strong); color: var(--ink); font: 600 .75rem/1 var(--font-ui, inherit); cursor: pointer; vertical-align: baseline; user-select: none; }
+.mark-badge:hover { background: var(--raised); }
+.rec-bar { margin-top: 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; margin: 0 14px 6px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-2); }
+.rec-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--ink-2); flex: none; }
+.rec-dot.live { background: #C62828; animation: recpulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .rec-dot.live { animation: none; } }
+@keyframes recpulse { 50% { opacity: .35; } }
+.rec-time { font-variant-numeric: tabular-nums; min-width: 3.2ch; }
+.rec-hint { color: var(--ink-2); font-size: .8125rem; flex: 1 1 240px; }
+.rec-interim { color: var(--ink-2); font-style: italic; flex: 1 1 100%; }
+.transcript li.now .pdf-quote { font-weight: 650; }
+.lecture-split { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.lecture-pane { border-left: 1px solid var(--line); overflow: auto; padding: 12px 16px 24px; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.lecture-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lecture-head h2 { font: 600 1.125rem/1.3 var(--font-read); }
+.lecture-rec { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lecture-audio { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lecture-audio li { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.lecture-tabs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lecture-tabs > .seg { align-self: flex-start; margin: 8px 12px; }
+.lecture-tab-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+.lecture-tab-body[hidden] { display: none; }
+.set-check { display: flex; gap: 10px; align-items: flex-start; }
+.set-check small { display: block; }
+@media (min-width: 900px) {
+  .app[data-lecture='true'] .shell { grid-template-columns: minmax(0, 1fr) !important; }
+  .app[data-lecture='true'] .sidebar, .app[data-lecture='true'] .list-pane { display: none !important; }
+  .app[data-lecture='true'] .main-pane { display: flex !important; }
+}

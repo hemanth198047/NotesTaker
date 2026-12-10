@@ -114,3 +114,11 @@ Later versions add `revisions`, `attachments`, `links`, `cards`, `reviews`, `tas
 - **Cards**: a picture card is derived, not stored: id `noteId:occ:fileId:boxId`, shown with every box drawn and the target box hidden.
 - **Backup** gains optional `files` (each description plus `data`, base64). Older backups restore unchanged; a restore keeps files already on the device.
 
+## Additions in Stage 3.3
+
+- **File records** gain `kind: 'audio'` and the optional fields `duration` (seconds), `marks` (`[{ t, quote }]`: when a block of the note was first typed in while recording, and how that block began) and `segments` (`[{ t, text }]`: speech heard while recording). `text` holds the transcript, so it is searched with the note. All are validated by `cleanMeta`.
+- **Document**: a recording is an ordinary `attachment` node; the editor draws a player for audio files. Play buttons beside marked blocks are drawn on screen only and are not stored in the note.
+- **Prefs** gain `speechOk` (false by default): the person has allowed the browser's speech recognition.
+- **Not stored**: the recording in progress, dictation and lecture mode are held in memory only.
+- **IndexedDB** is unchanged (still version 5).
+
