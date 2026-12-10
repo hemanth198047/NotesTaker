@@ -41,9 +41,12 @@ export const ImageNode = Node.create({
       const missing = () => { dom.classList.add('img-missing'); img.removeAttribute('src'); };
       const now = fileUrlNow(id);
       if (now) img.src = now; else void fileUrl(id).then((u) => { if (u) img.src = u; else missing(); });
-      let last = '';
+      let last = ''; let shownVersion: number | undefined;
       const paint = () => {
         const m = store.get().files[id];
+        if (m && shownVersion !== undefined && m.version !== shownVersion) { void fileUrl(id).then((u) => { if (u) img.src = u; }); }
+        shownVersion = m?.version;
+        if (m?.sketch) { ink.replaceChildren(); last = ''; dom.setAttribute('aria-label', `${alt ? `Handwriting: ${alt}` : 'Handwritten page'}. Press Enter to write on it.`); return; }
         const key = JSON.stringify(m?.ink ?? null) + (m?.w ?? '') + (m?.h ?? '');
         if (key === last) return;
         last = key;

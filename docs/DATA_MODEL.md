@@ -110,7 +110,7 @@ Later versions add `revisions`, `attachments`, `links`, `cards`, `reviews`, `tas
 
 - **IndexedDB version 5** adds the `files` store: one record per picture or attachment `{ id, noteId, name, mime, size, kind, createdAt, w?, h?, text?, highlights?, ink?, occlusions?, blob }`, keyed by `id` with an index on `noteId`. The description (everything except `blob`) is also held in memory and is checked by `cleanMeta` whenever it is loaded, saved or imported.
 - **Document nodes**: block atom `image` `{ fileId, alt }` and block atom `attachment` `{ fileId, name, size }`. The sanitiser drops either if `fileId` is not a valid id.
-- **File fields**: `text` is the PDF text layer or the OCR result (up to 400,000 characters, searched with the note); `highlights` are `{ id, page, rects[0..1], color, note, quote }`; `ink` are strokes `{ color, width, points[0..1] }`; `occlusions` are `{ id, rect }`.
+- **File fields**: `text` is the PDF text layer or the OCR result (up to 400,000 characters, searched with the note); `highlights` are `{ id, page, rects[0..1], color, note, quote }`; `ink` are strokes `{ color, width, points }` where each point is `[x, y]` or `[x, y, pressure]`, all 0..1, rounded to 4 decimals, at most 3000 strokes of 6000 points; `occlusions` are `{ id, rect }`.
 - **Cards**: a picture card is derived, not stored: id `noteId:occ:fileId:boxId`, shown with every box drawn and the target box hidden.
 - **Backup** gains optional `files` (each description plus `data`, base64). Older backups restore unchanged; a restore keeps files already on the device.
 
@@ -122,3 +122,9 @@ Later versions add `revisions`, `attachments`, `links`, `cards`, `reviews`, `tas
 - **Not stored**: the recording in progress, dictation and lecture mode are held in memory only.
 - **IndexedDB** is unchanged (still version 5).
 
+## Additions in Stage 3.4
+
+- **Handwriting pages** are ordinary `image` files with `sketch: true`: the PNG is redrawn from `ink` on every save and `ink` is kept so the page can be continued. `version` (whole number) goes up each time the picture is replaced so open views reload it.
+- **Ink points** may carry pen pressure as a third value. Widths are a fraction of the page width (0.001 to 0.05).
+- **Scans** are ordinary PDF files (`application/pdf`) named `Scan <date time>.pdf`; with "Make searchable", `text` holds the text read from the pages.
+- No database version change: the new fields are optional and are checked by `cleanMeta`.

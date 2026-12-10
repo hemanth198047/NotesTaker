@@ -207,7 +207,7 @@ export function resetReading() { void savePrefs({ reading: DEFAULT_READING }); }
 export function toggleFocus(on = !store.get().focusMode) { store.set({ focusMode: on }); }
 export function toggleOutline(on = !store.get().outlineOpen) { store.set({ outlineOpen: on }); }
 /** Editor-level commands that palette entries and keys can trigger without importing the editor. */
-export const editorCommand = (name: 'find' | 'outline' | 'insert' | 'footnote' | 'image' | 'photo' | 'file' | 'record' | 'record-stop' | 'record-plain' | 'dictate') => window.dispatchEvent(new CustomEvent('marginalia:editor', { detail: name }));
+export const editorCommand = (name: 'find' | 'outline' | 'insert' | 'footnote' | 'image' | 'photo' | 'file' | 'record' | 'record-stop' | 'record-plain' | 'sketch' | 'scan' | 'dictate') => window.dispatchEvent(new CustomEvent('marginalia:editor', { detail: name }));
 export function toggleNotebookCollapsed(id: string) {
   const cur = store.get().prefs.collapsedNotebooks;
   void savePrefs({ collapsedNotebooks: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });
@@ -1005,6 +1005,34 @@ export async function addFiles(noteId: string, files: File[]): Promise<FileMeta[
   return kept;
 }
 
+/** Replaces the picture of a stored file (a redrawn sketch) and tells open views to reload it. */
+export function replaceFileBlob(id: string, blob: Blob, patch: Partial<Pick<FileMeta, 'ink' | 'w' | 'h'>> = {}): Promise<void> {
+  const run = fileQueue.then(async () => {
+    if (!repo) return;
+    const rec = await repo.getFile(id); if (!rec) return;
+    const merged = cleanMeta({ ...rec, ...patch, size: blob.size, version: (rec.version ?? 0) + 1 });
+    if (!merged) return;
+    await repo.putFile({ ...merged, blob });
+    const old = urlCache.get(id); if (old) { URL.revokeObjectURL(old); urlCache.delete(id); }
+    store.set((s) => ({ files: { ...s.files, [id]: merged } }));
+  });
+  fileQueue = run.catch(() => undefined);
+  return run;
+}
+
+/** A new blank handwritten page for a note. */
+export async function createSketch(noteId: string): Promise<FileMeta | null> {
+  if (!repo) return null;
+  const { renderSketch, SKETCH_W, SKETCH_H } = await import('../media/sketch');
+  const blob = await renderSketch([]);
+  const n = Object.values(store.get().files).filter((f) => f.noteId === noteId && f.sketch).length + 1;
+  const meta = cleanMeta({ id: newId(), noteId, name: `Handwritten page ${n}.png`, mime: 'image/png', size: blob.size, createdAt: Date.now(), w: SKETCH_W, h: SKETCH_H, sketch: true, ink: [], version: 0 });
+  if (!meta) return null;
+  await repo.putFile({ ...meta, blob });
+  store.set((s) => ({ files: { ...s.files, [meta.id]: meta } }));
+  return meta;
+}
+
 /** Stores a finished recording as an audio file for a note. */
 export async function saveAudio(noteId: string, r: { blob: Blob; mime: string; seconds: number }, extra: Pick<FileMeta, 'marks' | 'segments' | 'text'>): Promise<FileMeta | null> {
   if (!repo) return null;
@@ -1028,7 +1056,14 @@ export function appendBlock(noteId: string, node: PMNode) {
 }
 
 /** Saves a change to a file's description (annotations, occlusions, recognised text, name). The bytes are left alone. */
-export async function updateFile(id: string, patch: Partial<Pick<FileMeta, 'name' | 'text' | 'highlights' | 'ink' | 'occlusions' | 'marks' | 'segments'>>) {
+/** Changes to a file's description run one after another, so two quick saves cannot overwrite each other. */
+let fileQueue: Promise<unknown> = Promise.resolve();
+export function updateFile(id: string, patch: Partial<Pick<FileMeta, 'name' | 'text' | 'highlights' | 'ink' | 'occlusions' | 'marks' | 'segments'>>): Promise<void> {
+  const run = fileQueue.then(() => applyFilePatch(id, patch));
+  fileQueue = run.catch(() => undefined);
+  return run;
+}
+async function applyFilePatch(id: string, patch: Partial<Pick<FileMeta, 'name' | 'text' | 'highlights' | 'ink' | 'occlusions' | 'marks' | 'segments'>>) {
   if (!repo) return;
   const rec = await repo.getFile(id);
   if (!rec) return;

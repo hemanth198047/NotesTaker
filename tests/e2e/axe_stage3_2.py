@@ -35,7 +35,7 @@ async def main():
                 for tab in ['Draw', 'Hide labels', 'Read text']:
                     await pg.get_by_role('dialog').get_by_role('tab', name=tab).click(); await pg.wait_for_timeout(250)
                     if tab == 'Draw':
-                        bb = await pg.locator('.img-stage').bounding_box()
+                        bb = await pg.locator('.ink-stage canvas').bounding_box()
                         await pg.mouse.move(bb['x'] + bb['width'] * .2, bb['y'] + bb['height'] * .3); await pg.mouse.down(); await pg.mouse.move(bb['x'] + bb['width'] * .6, bb['y'] + bb['height'] * .5, steps=5); await pg.mouse.up()
                     if tab == 'Hide labels':
                         bb = await pg.locator('.img-stage').bounding_box()

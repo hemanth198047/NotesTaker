@@ -33,7 +33,7 @@ async def stored_files(pg):
         if (!db.objectStoreNames.contains('files')) { db.close(); continue; }
         const all = await new Promise((r) => { const q = db.transaction('files').objectStore('files').getAll(); q.onsuccess = () => r(q.result); });
         for (const f of all) { const buf = new Uint8Array(await f.blob.arrayBuffer()); let txt = ''; for (let i = 0; i < Math.min(buf.length, 4096); i++) txt += String.fromCharCode(buf[i]);
-          out.push({ name: f.name, mime: f.mime, size: f.blob.size, w: f.w, h: f.h, head: txt, hasExif: txt.includes('Exif'), hasCam: txt.includes('SecretCamCo') }); }
+          out.push({ name: f.name, mime: f.mime, size: f.blob.size, w: f.w, h: f.h, head: txt, ink: (f.ink || []).length, hasExif: txt.includes('Exif'), hasCam: txt.includes('SecretCamCo') }); }
         db.close(); }
       return out; }""")
 
@@ -92,17 +92,18 @@ async def main():
         ok('second line is read (CHLOROPLAST)', 'CHLOROPLAST' in txt)
         await dlg.get_by_role('button', name='Save for search').click(); await pg.wait_for_timeout(500)
         await dlg.get_by_role('tab', name='Draw').click()
-        stage = dlg.locator('.img-stage'); bb = await stage.bounding_box()
+        stage = dlg.locator('.ink-stage canvas'); bb = await stage.bounding_box()
+        async def ink_count(): return max([f['ink'] for f in await stored_files(pg)] + [0])
         await pg.mouse.move(bb['x'] + bb['width'] * .2, bb['y'] + bb['height'] * .2); await pg.mouse.down()
         await pg.mouse.move(bb['x'] + bb['width'] * .5, bb['y'] + bb['height'] * .4, steps=6); await pg.mouse.move(bb['x'] + bb['width'] * .8, bb['y'] + bb['height'] * .2, steps=6); await pg.mouse.up(); await pg.wait_for_timeout(400)
-        ok('a pen stroke is drawn on the picture', await dlg.locator('.img-ink-layer polyline').count() == 1)
+        ok('a pen stroke is drawn on the picture', await ink_count() == 1)
         await dlg.get_by_role('button', name='Pen #1D5FA8').click(); await pg.wait_for_timeout(200); bb = await stage.bounding_box()
         await pg.mouse.move(bb['x'] + bb['width'] * .2, bb['y'] + bb['height'] * .7); await pg.mouse.down(); await pg.mouse.move(bb['x'] + bb['width'] * .6, bb['y'] + bb['height'] * .8, steps=5); await pg.mouse.up(); await pg.wait_for_timeout(300)
-        ok('a second stroke in another colour', await dlg.locator('.img-ink-layer polyline').count() == 2)
+        ok('a second stroke in another colour', await ink_count() == 2)
         await dlg.get_by_role('button', name='Undo stroke').click(); await pg.wait_for_timeout(300)
-        ok('undo removes the last stroke', await dlg.locator('.img-ink-layer polyline').count() == 1)
+        ok('undo removes the last stroke', await ink_count() == 1)
         await dlg.get_by_role('tab', name='Hide labels').click(); await pg.wait_for_timeout(200)
-        bb = await stage.bounding_box()  # the dialog is centred, so the picture moves when the panel below changes height
+        stage = dlg.locator('.img-stage'); bb = await stage.bounding_box()  # the dialog is centred, so the picture moves when the panel below changes height
         for (x0, y0, x1, y1) in [(.03, .1, .55, .45), (.03, .5, .45, .85)]:
             await pg.mouse.move(bb['x'] + bb['width'] * x0, bb['y'] + bb['height'] * y0); await pg.mouse.down()
             await pg.mouse.move(bb['x'] + bb['width'] * x1, bb['y'] + bb['height'] * y1, steps=5); await pg.mouse.up(); await pg.wait_for_timeout(250)

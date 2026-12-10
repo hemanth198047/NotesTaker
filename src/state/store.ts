@@ -33,6 +33,8 @@ export type DialogState =
   | { kind: 'review'; noteId?: string; notebookId?: string }
   | { kind: 'image'; fileId: string }
   | { kind: 'audio'; fileId: string }
+  | { kind: 'sketch'; fileId: string }
+  | { kind: 'scan'; noteId: string }
   | { kind: 'speechConsent'; then: 'dictate' | 'record' }
   | { kind: 'pdf'; fileId: string }
   | { kind: 'stats' }

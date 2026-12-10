@@ -103,9 +103,9 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | E05 | Transcription | Apple S6; Keep S7; Notability S12 | Live transcription through the browser's speech recognition while recording (opt-in); transcribing an existing audio file needs a Whisper-class model, planned for S7 | Web Speech sends audio to the browser vendor in Chrome: disclose, opt-in | S3 | Done |
 | E06 | Dictation into the editor | Keep voice-to-text S7 | mic button | same privacy note as E05 | S3 | Done |
 | E07 | Video or webcam recording | OneNote S5 | D/T only by default | large files; cap duration | S8 | Backlog |
-| E08 | Handwriting and sketches (stylus and finger) | OneNote S5; Keep S7; Bear S14; Notability S12 | Pointer Events with pressure; palm rejection by `pointerType` | Apple Pencil hover/squeeze not exposed to web; alternative is native wrapper (S8) | S3 | Planned |
+| E08 | Handwriting and sketches (stylus and finger) | OneNote S5; Keep S7; Bear S14; Notability S12 | Pointer Events with pressure; palm rejection by `pointerType` | Apple Pencil hover/squeeze not exposed to web; alternative is native wrapper (S8) | S3 | Done |
 | E09 | Ink to text, shapes and math | OneNote S5 | same | on-device model required; deferred to S6, cloud OCR only with consent | S6 | Backlog |
-| E10 | Document scanning (camera → cropped PDF) | Apple S6; Evernote S4 | M primary | edge detection in JS (no OpenCV.js bundle) or manual crop first | S3 | Planned |
+| E10 | Document scanning (camera → cropped PDF) | Apple S6; Evernote S4 | M primary | edge detection in JS (no OpenCV.js bundle) or manual crop first | S3 | Done |
 | E11 | OCR: grab text from an image | Keep S7; Evernote S4 | context-menu action | Tesseract.js (Apache-2.0) in a worker, language packs loaded on demand | S3 | Done |
 | E12 | PDF annotation: highlight and note on slides/textbooks | Notability S12; RemNote S11; Logseq S9 | D/T; M read + highlight | pdf.js (Apache-2.0); annotations stored separately, original untouched | S3 | Done |
 | E13 | Image annotation | Keep S7 | pen over image | non-destructive layer | S3 | Done |
@@ -207,7 +207,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | L03 | Accessibility: screen reader, focus, reduced motion, touch targets | Apple VoiceOver listing S6; own | all | audited with axe in S1; manual SR pass in S8 | S1 (baseline) / S8 (audit) | In progress |
 | L04 | Localisation | Joplin S8; Bear S14 | language setting | strings isolated from S1; translations in S8 | S8 | Backlog |
 | L05 | Installable PWA with offline shell | baseline; limits S17 | install button (Chromium); iOS: Add to Home Screen instructions | no install prompt on iOS S17 | S1 | In progress |
-| L06 | Stylus-first input | Craft Apple Pencil S15; Notability S12 | T primary | web gets pressure and tilt, not squeeze/hover | S3 | Planned |
+| L06 | Stylus-first input | Craft Apple Pencil S15; Notability S12 | T primary | web gets pressure and tilt, not squeeze/hover | S3 | Done |
 | L07 | Multi-window | Joplin 3.2 S8 | D: open note in new window via URL | BroadcastChannel keeps windows consistent | S2 | Done |
 | L08 | Onboarding with realistic sample content | own | first run | samples can be deleted in one action | S1 | Done |
 | L09 | Empty, loading, offline and error states for every screen | own | all | | S1 | In progress |

@@ -17,7 +17,7 @@ import { OutlineList, OutlinePanel, useOutline } from './Outline';
 import { useIsPhone, useMedia } from '../../ui/useMedia';
 import { isDateKey, addDays } from '../../domain/dates';
 import { nextClozeNumber } from '../../domain/cards';
-import { toggleFocus, toggleOutline, closeSplit, openInNewWindow, openDay, exportNoteHtml, printNote, startPresenting, setOutlinerMode, addFiles, downloadFile, toast, appendBlock, toggleLecture } from '../../state/actions';
+import { toggleFocus, toggleOutline, closeSplit, openInNewWindow, openDay, exportNoteHtml, printNote, startPresenting, setOutlinerMode, addFiles, downloadFile, toast, appendBlock, toggleLecture, createSketch } from '../../state/actions';
 import type { Note } from '../../domain/types';
 import type { FileMeta } from '../../domain/files';
 import { useStore, store } from '../../state/store';
@@ -98,7 +98,7 @@ function makeCloze(editor: Editor) {
 
 /* ------------------------------------------------------------------- toolbar */
 
-function Toolbar({ editor, onLink, outliner, onPick, phone, onRecord, onDictate }: { editor: Editor; onLink: () => void; outliner: boolean; onPick: (what: 'image' | 'photo' | 'file') => void; phone: boolean; onRecord: () => void; onDictate: () => void }) {
+function Toolbar({ editor, onLink, outliner, onPick, phone, onRecord, onDictate, onSketch, onScan }: { editor: Editor; onLink: () => void; outliner: boolean; onPick: (what: 'image' | 'photo' | 'file') => void; phone: boolean; onRecord: () => void; onDictate: () => void; onSketch: () => void; onScan: () => void }) {
   const recording = useStore((st) => st.recording);
   const dictating = useStore((st) => st.dictating);
   const s = useEditorState({
@@ -151,6 +151,8 @@ function Toolbar({ editor, onLink, outliner, onPick, phone, onRecord, onDictate 
       {B('image', 'Insert picture', false, () => onPick('image'))}
       {phone && B('camera', 'Take a photo', false, () => onPick('photo'))}
       {B('paperclip', 'Attach file', false, () => onPick('file'))}
+      {B('pen', 'Handwriting page', false, onSketch)}
+      {B('scan', 'Scan a document', false, onScan)}
       {B('rec', 'Record audio', !!recording, onRecord, !!recording)}
       {B('mic', dictating ? 'Stop dictation' : 'Dictate', !!dictating, onDictate)}
     </div>
@@ -284,6 +286,12 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
     else appendBlock(id, node);
     toast('Recording saved in the note.', 'success');
   }, [editor, id]);
+  const newSketch = useCallback(async () => {
+    const meta = await createSketch(id); if (!meta) return;
+    const node = { type: 'image', attrs: { fileId: meta.id, alt: '' } };
+    if (editor && !editor.isDestroyed) editor.chain().focus().insertContentAt(editor.state.selection.to, node).run(); else appendBlock(id, node);
+    openDialog({ kind: 'sketch', fileId: meta.id });
+  }, [editor, id]);
   const dictRef = useRef<{ stop: () => void } | null>(null);
   const stopDictate = useCallback(() => { dictRef.current?.stop(); dictRef.current = null; store.set({ dictating: null }); }, []);
   const toggleDictate = useCallback(() => {
@@ -331,7 +339,7 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
       const fid = (e as CustomEvent<OpenFileDetail>).detail.fileId;
       const m = store.get().files[fid];
       if (!m) { toast('That file is not stored on this device.', 'error'); return; }
-      if (m.kind === 'image') openDialog({ kind: 'image', fileId: fid });
+      if (m.kind === 'image') openDialog(m.sketch ? { kind: 'sketch', fileId: fid } : { kind: 'image', fileId: fid });
       else if (m.kind === 'pdf') openDialog({ kind: 'pdf', fileId: fid });
       else if (m.kind === 'audio') openDialog({ kind: 'audio', fileId: fid });
       else void downloadFile(fid);
@@ -359,6 +367,12 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
       spans.reverse().forEach(([a, b]) => tr.delete(a, b));
       if (spans.length) editor.view.dispatch(tr);
     };
+    const onAttach = (e: Event) => {
+      const d = (e as CustomEvent<{ noteId: string; fileId: string; name: string; size: number }>).detail;
+      if (d.noteId !== id || editor.isDestroyed || secondary) return;
+      editor.chain().focus().insertContentAt(editor.state.selection.to, { type: 'attachment', attrs: { fileId: d.fileId, name: d.name, size: d.size } }).run();
+    };
+    window.addEventListener('marginalia:insert-attach', onAttach);
     window.addEventListener('marginalia:remove-file', onRemove);
     window.addEventListener('marginalia:insert-text', onText); window.addEventListener('marginalia:set-alt', onAlt);
     const onCmd = (e: Event) => {
@@ -372,9 +386,11 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
       else if (name === 'record-stop') void stopRec();
       else if (name === 'record-plain') void startRecording(id, false);
       else if (name === 'dictate') toggleDictate();
+      else if (name === 'sketch') void newSketch();
+      else if (name === 'scan') openDialog({ kind: 'scan', noteId: id });
     };
     if (!secondary) window.addEventListener('marginalia:editor', onCmd);
-    return () => { dom.removeEventListener(MATH_EDIT_EVENT, onMath); dom.removeEventListener(FILE_EVENT, onOpen); dom.removeEventListener(DROP_EVENT, onDrop); window.removeEventListener('marginalia:editor', onCmd); window.removeEventListener('marginalia:insert-text', onText); window.removeEventListener('marginalia:remove-file', onRemove); window.removeEventListener('marginalia:set-alt', onAlt); };
+    return () => { dom.removeEventListener(MATH_EDIT_EVENT, onMath); dom.removeEventListener(FILE_EVENT, onOpen); dom.removeEventListener(DROP_EVENT, onDrop); window.removeEventListener('marginalia:editor', onCmd); window.removeEventListener('marginalia:insert-text', onText); window.removeEventListener('marginalia:insert-attach', onAttach); window.removeEventListener('marginalia:remove-file', onRemove); window.removeEventListener('marginalia:set-alt', onAlt); };
   }, [editor, secondary, id, insertFiles]);
 
   const flush = useCallback(() => {
@@ -462,7 +478,7 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
         </div>
       )}
 
-      {editor && !trashed && <Toolbar editor={editor} onLink={() => setLinkOpen(true)} outliner={note.properties.outliner === true} onPick={pick} phone={phone} onRecord={startRec} onDictate={toggleDictate} />}
+      {editor && !trashed && <Toolbar editor={editor} onLink={() => setLinkOpen(true)} outliner={note.properties.outliner === true} onPick={pick} phone={phone} onRecord={startRec} onDictate={toggleDictate} onSketch={newSketch} onScan={() => openDialog({ kind: 'scan', noteId: id })} />}
       {!trashed && <RecordBar noteId={id} onStop={stopRec} />}
       {editor && findOpen && <FindBar editor={editor} onClose={() => setFindOpen(false)} />}
       <button type="button" className="btn btn-secondary btn-sm focus-exit" onClick={() => toggleFocus(false)}><Icon name="focus" size={16} /> Exit focus mode</button>

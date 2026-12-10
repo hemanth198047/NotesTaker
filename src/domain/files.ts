@@ -3,7 +3,11 @@
 export type FileKind = 'image' | 'pdf' | 'audio' | 'file';
 export interface Rect { x: number; y: number; w: number; h: number } // all 0..1, relative to the image or page
 export interface PdfHighlight { id: string; page: number; rects: Rect[]; color: 'yellow' | 'green' | 'pink' | 'blue'; note: string; quote: string }
-export interface Stroke { color: string; width: number; points: [number, number][] } // 0..1 coordinates
+/** A point on a stroke: x and y in 0..1, and pen pressure 0..1 when a pen reported it. */
+export type InkPoint = [number, number] | [number, number, number];
+export interface Stroke { color: string; width: number; points: InkPoint[] } // width is a fraction of the page width
+export const MAX_STROKES = 3000;
+export const MAX_STROKE_POINTS = 6000;
 export interface Occlusion { id: string; rect: Rect }
 /** A moment in a recording when a block of the note was started. `quote` is how that block began, used to find it again. */
 export interface AudioMark { t: number; quote: string }
@@ -25,6 +29,10 @@ export interface FileMeta {
   highlights?: PdfHighlight[];
   ink?: Stroke[];
   occlusions?: Occlusion[];
+  /** A handwritten page: the picture is drawn from `ink` on a blank sheet, and `ink` is what is edited. */
+  sketch?: boolean;
+  /** Bumped when a sketch's picture is redrawn, so open views reload it. */
+  version?: number;
   /** Audio only: length in seconds, what was typed when, and what was said when (if transcription was on). */
   duration?: number;
   marks?: AudioMark[];
@@ -97,12 +105,15 @@ export function cleanMeta(v: unknown): FileMeta | null {
     }));
   }
   if (Array.isArray(m.ink)) {
-    out.ink = m.ink.slice(0, 2000).filter((s) => s && Array.isArray(s.points)).map((s) => ({
+    const r4 = (v: number) => Math.round(v * 10000) / 10000;
+    out.ink = m.ink.slice(0, MAX_STROKES).filter((s) => s && Array.isArray(s.points)).map((s) => ({
       color: /^#[0-9a-fA-F]{6}$/.test(String(s.color)) ? String(s.color) : INK_COLORS[0],
       width: typeof s.width === 'number' && Number.isFinite(s.width) ? Math.min(0.05, Math.max(0.001, s.width)) : 0.006,
-      points: s.points.slice(0, 5000).filter((p) => Array.isArray(p) && p.length === 2).map((p) => [unit(p[0]), unit(p[1])] as [number, number]),
+      points: s.points.slice(0, MAX_STROKE_POINTS).filter((p) => Array.isArray(p) && (p.length === 2 || p.length === 3)).map((p) => (p.length === 3 ? [r4(unit(p[0])), r4(unit(p[1])), r4(unit(p[2]))] : [r4(unit(p[0])), r4(unit(p[1]))]) as InkPoint),
     })).filter((s) => s.points.length > 0);
   }
+  if (m.sketch === true) out.sketch = true;
+  if (typeof m.version === 'number' && Number.isInteger(m.version) && m.version >= 0 && m.version < 1e9) out.version = m.version;
   if (Array.isArray(m.occlusions)) {
     out.occlusions = m.occlusions.slice(0, 200).filter((o) => o && typeof o.id === 'string').map((o) => ({ id: str(o.id, 40), rect: cleanRect(o.rect) })).filter((o) => o.rect.w > 0.005 && o.rect.h > 0.005);
   }

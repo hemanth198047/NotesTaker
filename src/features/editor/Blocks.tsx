@@ -44,6 +44,8 @@ export const BLOCKS: BlockItem[] = [
   { id: 'math', label: 'Formula (inline)', hint: 'LaTeX inside a sentence', icon: 'sigma', keywords: 'latex katex equation maths', run: (e) => { e.chain().focus().insertContent({ type: 'mathInline', attrs: { latex: '' } }).run(); openNewMath(e); } },
   { id: 'footnote', label: 'Footnote', hint: 'A numbered note at the bottom', icon: 'footnote', keywords: 'reference citation source note', run: (e) => insertFootnote(e) },
   { id: 'image', label: 'Picture', hint: 'From your device', icon: 'image', keywords: 'photo image img upload', run: () => editorCommand('image') },
+  { id: 'sketch', label: 'Handwriting', hint: 'A page to write or draw on', icon: 'pen', keywords: 'draw sketch stylus pencil write', run: () => editorCommand('sketch') },
+  { id: 'scan', label: 'Scan document', hint: 'Photograph a page into a PDF', icon: 'scan', keywords: 'camera paper pdf crop', run: () => editorCommand('scan') },
   { id: 'file', label: 'File or PDF', hint: 'Attach a document', icon: 'paperclip', keywords: 'attach attachment pdf upload', run: () => editorCommand('file') },
   { id: 'mathblock', label: 'Formula (block)', hint: 'Centred LaTeX display', icon: 'sigma', keywords: 'latex katex equation display maths', run: (e) => { e.chain().focus().insertContent({ type: 'mathBlock', attrs: { latex: '' } }).run(); openNewMath(e); } },
 ];

@@ -809,3 +809,20 @@ textarea.field { resize: vertical; min-height: 96px; line-height: 1.5; }
   .app[data-lecture='true'] .sidebar, .app[data-lecture='true'] .list-pane { display: none !important; }
   .app[data-lecture='true'] .main-pane { display: flex !important; }
 }
+
+/* ---------- Stage 3.4: ink, sketches, scanning ---------- */
+.ink { display: flex; flex-direction: column; gap: 8px; }
+.ink-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ink-sizes { display: inline-flex; gap: 4px; }
+.ink-tools [aria-pressed='true'].btn:not(.btn-primary) { outline: 2px solid var(--ink); }
+.ink-stage { position: relative; align-self: center; width: 100%; max-height: 58vh; background: #fff; border-radius: var(--r-md); overflow: hidden; line-height: 0; border: 1px solid var(--line-strong); }
+.ink-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; user-select: none; }
+.ink-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.ink-note { font-size: .8125rem; }
+.scan-stage { position: relative; align-self: center; max-width: 100%; touch-action: none; line-height: 0; background: var(--surface-2); border-radius: var(--r-md); overflow: hidden; }
+.scan-stage canvas, .scan-stage img { display: block; max-width: 100%; max-height: 52vh; }
+.scan-corners { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scan-handle { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 0 0 1px #1F2A44; cursor: grab; touch-action: none; padding: 0; }
+.scan-handle:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.scan-pages { display: flex; gap: 8px; flex-wrap: wrap; }
+.scan-pages img { width: 72px; height: 96px; object-fit: cover; border: 1px solid var(--line-strong); border-radius: 6px; }

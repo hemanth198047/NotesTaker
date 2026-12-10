@@ -24,6 +24,8 @@ import { applyUpdate } from './pwa';
 import { LecturePane } from '../features/media/LecturePane';
 import { AudioDialog, SpeechConsentDialog } from '../features/media/AudioDialog';
 import { ImageDialog } from '../features/media/ImageDialog';
+const SketchDialog = lazy(() => import('../features/media/SketchDialog').then((m) => ({ default: m.SketchDialog })));
+const ScanDialog = lazy(() => import('../features/media/ScanDialog').then((m) => ({ default: m.ScanDialog })));
 const PdfDialog = lazy(() => import('../features/media/PdfDialog').then((m) => ({ default: m.PdfDialog })));
 import { BRAND } from '../brand';
 import { routeHref } from './route';
@@ -115,6 +117,8 @@ function DialogHost() {
     case 'graph': return <GraphDialog noteId={d.noteId} />;
     case 'image': return <ImageDialog fileId={d.fileId} />;
     case 'pdf': return <Suspense fallback={null}><PdfDialog fileId={d.fileId} /></Suspense>;
+    case 'sketch': return <Suspense fallback={null}><SketchDialog fileId={d.fileId} /></Suspense>;
+    case 'scan': return <Suspense fallback={null}><ScanDialog noteId={d.noteId} /></Suspense>;
     case 'audio': return <AudioDialog fileId={d.fileId} />;
     case 'speechConsent': return <SpeechConsentDialog then={d.then} />;
     case 'pickBeside': return <PickBesideDialog />;

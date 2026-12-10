@@ -24,6 +24,8 @@ python3 tests/e2e/flow_stage3_2.py   # pictures, paste/drop, OCR, pen, hidden-bo
 python3 tests/e2e/axe_stage3_2.py    # axe on the Stage 3.2 screens
 python3 tests/e2e/flow_stage3_3.py   # consent, dictation, recording, typing marks, transcript, lecture mode (Chrome fake microphone and a stand-in speech service)
 python3 tests/e2e/axe_stage3_3.py    # axe on the Stage 3.3 screens
+python3 tests/e2e/flow_stage3_4.py   # handwriting pages, emulated pen (pressure, palm rejection), eraser, document scanning to a 2-page PDF (needs Pillow, qpdf and poppler-utils)
+python3 tests/e2e/axe_stage3_4.py    # axe on the Stage 3.4 screens
 python3 tests/e2e/screenshots.py     # writes screenshots/ (git-ignored)
 ```
 Edit the Chrome path in each script if yours is not `/usr/bin/google-chrome`.

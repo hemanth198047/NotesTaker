@@ -3,8 +3,9 @@ import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { useStore } from '../../state/store';
 import { closeDialog, downloadFile, fileBlob, fileUrl, toast, updateFile, removeFile } from '../../state/actions';
-import { INK_COLORS, rectFromPoints, type Occlusion, type Stroke } from '../../domain/files';
+import { rectFromPoints, type Occlusion, type Stroke } from '../../domain/files';
 import { recognize } from '../../media/ocr';
+import { InkSurface } from './InkSurface';
 
 type Mode = 'view' | 'ink' | 'occlusion' | 'text';
 const MODES: { id: Mode; label: string }[] = [
@@ -17,8 +18,6 @@ export function ImageDialog({ fileId }: { fileId: string }) {
   const meta = useStore((s) => s.files[fileId]);
   const [url, setUrl] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('view');
-  const [color, setColor] = useState(INK_COLORS[0]);
-  const [draft, setDraft] = useState<Stroke | null>(null);
   const [box, setBox] = useState<{ a: [number, number]; b: [number, number] } | null>(null);
   const [alt, setAlt] = useState('');
   const [ocrText, setOcrText] = useState(meta?.text ?? '');
@@ -35,25 +34,16 @@ export function ImageDialog({ fileId }: { fileId: string }) {
     const r = stage.current!.getBoundingClientRect();
     return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
   };
-  // Pointer events can arrive faster than React re-renders, so the live gesture is kept in refs and mirrored to state for drawing.
-  const draftRef = useRef<Stroke | null>(null);
+  // Hidden-box drawing: the live gesture is kept in a ref because pointer events can arrive faster than React re-renders.
   const boxRef = useRef<{ a: [number, number]; b: [number, number] } | null>(null);
   const down = (e: React.PointerEvent) => {
-    if (mode !== 'ink' && mode !== 'occlusion') return;
-    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-    const p = pt(e);
-    if (mode === 'ink') { draftRef.current = { color, width: 0.006, points: [p] }; setDraft(draftRef.current); }
-    else { boxRef.current = { a: p, b: p }; setBox(boxRef.current); }
+    if (mode !== 'occlusion') return;
+    try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* pointer already gone */ }
+    const p = pt(e); boxRef.current = { a: p, b: p }; setBox(boxRef.current);
   };
-  const move = (e: React.PointerEvent) => {
-    const p = pt(e);
-    if (draftRef.current) { draftRef.current = { ...draftRef.current, points: [...draftRef.current.points, p] }; setDraft(draftRef.current); }
-    else if (boxRef.current) { boxRef.current = { ...boxRef.current, b: p }; setBox(boxRef.current); }
-  };
+  const move = (e: React.PointerEvent) => { if (boxRef.current) { boxRef.current = { ...boxRef.current, b: pt(e) }; setBox(boxRef.current); } };
   const up = () => {
-    const d = draftRef.current; const bx = boxRef.current;
-    draftRef.current = null; boxRef.current = null; setDraft(null); setBox(null);
-    if (d && d.points.length > 1) void updateFile(fileId, { ink: [...ink, d].slice(-500) });
+    const bx = boxRef.current; boxRef.current = null; setBox(null);
     if (bx) {
       const rect = rectFromPoints(bx.a, bx.b);
       if (rect.w > 0.02 && rect.h > 0.02) void updateFile(fileId, { occlusions: [...occ, { id: uid(), rect } as Occlusion].slice(0, 60) });
@@ -90,16 +80,20 @@ export function ImageDialog({ fileId }: { fileId: string }) {
         <div className="seg" role="tablist" aria-label="What to do with this picture">
           {MODES.map((m) => <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} className={`seg-btn${mode === m.id ? ' on' : ''}`} onClick={() => setMode(m.id)}>{m.label}</button>)}
         </div>
+        {mode === 'ink' ? (
+          <InkSurface key={fileId} initial={ink} background={url} aspect={meta.w && meta.h ? meta.w / meta.h : 1.5} label={`Drawing over ${meta.name}`} onChange={(next) => void updateFile(fileId, { ink: next })} />
+        ) : (
         <div role="group" className={`img-stage mode-${mode}`} ref={stage} style={{ aspectRatio: ar }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={addAtKey} tabIndex={mode === 'occlusion' ? 0 : -1} aria-label={mode === 'occlusion' ? 'Picture. Press Enter to add a hidden box, or drag to draw one.' : 'Picture'}>
           {url ? <img src={url} alt={alt || meta.name} draggable={false} /> : <div className="occ-loading">Loading picture…</div>}
           <svg className="img-ink-layer" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
-            {ink.map(stroke)}{draft && stroke(draft, 'draft')}
+            {ink.map(stroke)}
           </svg>
           {(mode === 'occlusion' || occ.length > 0) && occ.map((o, i) => (
             <span key={o.id} className="occ-box occ-edit" style={{ left: `${o.rect.x * 100}%`, top: `${o.rect.y * 100}%`, width: `${o.rect.w * 100}%`, height: `${o.rect.h * 100}%` }}>{i + 1}</span>
           ))}
           {box && <span className="occ-box occ-edit" style={{ left: `${rectFromPoints(box.a, box.b).x * 100}%`, top: `${rectFromPoints(box.a, box.b).y * 100}%`, width: `${rectFromPoints(box.a, box.b).w * 100}%`, height: `${rectFromPoints(box.a, box.b).h * 100}%` }} />}
         </div>
+        )}
 
         {mode === 'view' && (
           <div className="media-panel">
@@ -113,18 +107,7 @@ export function ImageDialog({ fileId }: { fileId: string }) {
             </div>
           </div>
         )}
-        {mode === 'ink' && (
-          <div className="media-panel">
-            <div className="ink-colors" role="group" aria-label="Pen colour">
-              {INK_COLORS.map((c) => <button key={c} type="button" className={`swatch${c === color ? ' on' : ''}`} style={{ background: c }} aria-label={`Pen ${c}`} aria-pressed={c === color} onClick={() => setColor(c)} />)}
-            </div>
-            <p className="muted">Draw on the picture with a mouse, finger or stylus. The original picture is not changed; drawings are stored beside it.</p>
-            <div className="media-actions">
-              <button type="button" className="btn" disabled={!ink.length} onClick={() => { void updateFile(fileId, { ink: ink.slice(0, -1) }); if (ink.length <= 1) stage.current?.focus(); }}>Undo stroke</button>
-              <button type="button" className="btn" disabled={!ink.length} onClick={() => { void updateFile(fileId, { ink: [] }); stage.current?.focus(); }}>Clear drawing</button>
-            </div>
-          </div>
-        )}
+        {mode === 'ink' && <p className="muted">The original picture is not changed; drawings are stored beside it. Drawing needs a mouse, finger or pen.</p>}
         {mode === 'occlusion' && (
           <div className="media-panel">
             <p className="muted">Drag boxes over labels you want to learn. Each box becomes a flashcard: one box is hidden while the others stay visible. {occ.length} box{occ.length === 1 ? '' : 'es'} marked.</p>
