@@ -25,6 +25,7 @@ import { ankiExport } from '../domain/anki';
 import { checkFile, cleanMeta, kindOf, safeName, searchableText, type FileMeta } from '../domain/files';
 import type { Card } from '../domain/cards';
 import { syncInlineTags } from '../domain/inlineTags';
+import { cleanCanvas, addEdge, moveNode, resizeNode, removeNode, freeSpot, type Canvas, type CanvasNode } from '../domain/canvas';
 import { cleanDefs, cleanValue, fieldsOf, withField, MAX_PROPS, type PropDef, type PropType, type PropValue } from '../domain/props';
 import { cleanSavedQueries, cleanQuery, type SavedQuery, type SmartQuery } from '../domain/queries';
 
@@ -126,6 +127,9 @@ export async function init() {
     links.rebuild(live);
     const savedQueries = cleanSavedQueries(await repo.getSetting<unknown>('savedQueries', []));
     const propDefs = cleanDefs((await repo.getSetting<{ defs?: unknown }>('propdefs', {}))?.defs);
+    const canvasIds = await repo.getSetting<string[]>('canvasIds', []);
+    const canvases: Record<string, Canvas> = {};
+    for (const cid of (Array.isArray(canvasIds) ? canvasIds : []).slice(0, 200)) { const c = cleanCanvas(await repo.getSetting<unknown>(`canvas:${cid}`, null)); if (c) canvases[c.id] = c; }
     const dbView = cleanDbView(await repo.getSetting<unknown>('dbView', null), propDefs);
     const cardList = await repo.allCardStates();
     const newToday = await repo.getSetting<{ date: string; count: number }>('newToday', { date: '', count: 0 });
@@ -135,7 +139,7 @@ export async function init() {
     store.set({
       files: Object.fromEntries(fileMetas.map((m) => [m.id, m])),
       reviewLog, focusLog, timer: timer && typeof timer.endsAt === 'number' ? timer : null,
-      savedQueries, propDefs, dbView,
+      savedQueries, propDefs, dbView, canvases,
       cardStates: Object.fromEntries(cardList.map((s) => [s.id, s])),
       newToday,
       ready: true,
@@ -525,7 +529,7 @@ export async function exportBackup() {
   const withFiles = total <= MAX_BACKUP_FILE_BYTES;
   const files: BackupFile[] = [];
   if (withFiles) for (const m of metas) { const blob = await fileBlob(m.id); if (blob) files.push({ ...m, data: await blobToBase64(blob) }); }
-  const b = makeBackup(Object.values(s.notes), Object.values(s.notebooks), Date.now(), s.savedQueries, Object.values(s.cardStates), { reviewLog: s.reviewLog, focusLog: s.focusLog, files, propDefs: s.propDefs });
+  const b = makeBackup(Object.values(s.notes), Object.values(s.notebooks), Date.now(), s.savedQueries, Object.values(s.cardStates), { reviewLog: s.reviewLog, focusLog: s.focusLog, files, propDefs: s.propDefs, canvases: Object.values(s.canvases) });
   const stamp = new Date().toISOString().slice(0, 10);
   download(`Marginalia backup ${stamp}.json`, JSON.stringify(b), 'application/json');
   toast(`Backup downloaded (${b.notes.length} notes${files.length ? `, ${files.length} file${files.length === 1 ? '' : 's'}` : ''}). It is not encrypted, so keep it somewhere private.${!withFiles && metas.length ? ' Your pictures and files total over 200 MB, so they were left out of this backup.' : ''}`, withFiles || !metas.length ? 'success' : 'info');
@@ -559,6 +563,7 @@ export async function restoreBackupFile(file: File) {
     const incoming = parseBackup(await file.text());
     const s = store.get();
     const plan = planRestore(Object.values(s.notes), Object.values(s.notebooks), incoming);
+    for (const c of incoming.canvases ?? []) { const have = store.get().canvases[c.id]; if (!have || have.updatedAt < c.updatedAt) { store.set((st) => ({ canvases: { ...st.canvases, [c.id]: c } })); await writeCanvas(c, c.id); } }
     // Property definitions: add the ones we lack; a definition with the same name and type as ours is the same property, so its values move to our id.
     if (incoming.propDefs?.length) {
       const mine = [...store.get().propDefs]; const remap = new Map<string, string>(); let added = false;
@@ -1186,3 +1191,45 @@ async function fieldsFromImport(pairs: [string, string | string[]][]): Promise<R
   }
   return out;
 }
+
+
+/* ---- canvas (C12) */
+let canvasQueue: Promise<void> = Promise.resolve();
+async function writeCanvas(c: Canvas | null, id: string) {
+  const ids = Object.keys(store.get().canvases);
+  canvasQueue = canvasQueue.then(async () => {
+    try { await repo?.setSetting(`canvas:${id}`, c); await repo?.setSetting('canvasIds', ids); } catch { toast("Couldn't save the canvas.", 'error'); }
+  });
+  await canvasQueue;
+}
+export async function createCanvas(name = 'Untitled canvas'): Promise<string> {
+  const id = `cv${newId().slice(-10)}`; const now = Date.now();
+  const c: Canvas = { id, name: name.trim().slice(0, 80) || 'Untitled canvas', nodes: [], edges: [], createdAt: now, updatedAt: now };
+  store.set((s) => ({ canvases: { ...s.canvases, [id]: c } })); await writeCanvas(c, id); return id;
+}
+/** Applies a change to one canvas and saves it. */
+export function editCanvas(id: string, fn: (c: Canvas) => Canvas) {
+  const cur = store.get().canvases[id]; if (!cur) return;
+  const next = cleanCanvas({ ...fn(cur), updatedAt: Date.now() }); if (!next) return;
+  store.set((s) => ({ canvases: { ...s.canvases, [id]: next } })); void writeCanvas(next, id);
+}
+export async function deleteCanvas(id: string) {
+  store.set((s) => { const rest = { ...s.canvases }; delete rest[id]; return { canvases: rest }; });
+  await writeCanvas(null, id);
+  if (store.get().route.view.kind === 'canvas' && (store.get().route.view as { id: string | null }).id === id) goView({ kind: 'canvas', id: null });
+}
+export const renameCanvas = (id: string, name: string) => editCanvas(id, (c) => ({ ...c, name }));
+export function addCanvasNote(id: string, noteId: string, near?: { x: number; y: number }) {
+  editCanvas(id, (c) => { if (c.nodes.some((n) => n.kind === 'note' && n.noteId === noteId)) return c; const at = freeSpot(c, 240, 110, near); return { ...c, nodes: [...c.nodes, { id: `n${newId().slice(-10)}`, kind: 'note', noteId, ...at, w: 240, h: 110 }] }; });
+}
+export function addCanvasText(id: string, text = '', near?: { x: number; y: number }): string {
+  const nid = `n${newId().slice(-10)}`;
+  editCanvas(id, (c) => { const at = freeSpot(c, 220, 100, near); return { ...c, nodes: [...c.nodes, { id: nid, kind: 'text', text, ...at, w: 220, h: 100 } as CanvasNode] }; });
+  return nid;
+}
+export const moveCanvasNode = (id: string, nid: string, x: number, y: number) => editCanvas(id, (c) => moveNode(c, nid, x, y));
+export const resizeCanvasNode = (id: string, nid: string, w: number, h: number) => editCanvas(id, (c) => resizeNode(c, nid, w, h));
+export const removeCanvasNode = (id: string, nid: string) => editCanvas(id, (c) => removeNode(c, nid));
+export const setCanvasText = (id: string, nid: string, text: string) => editCanvas(id, (c) => ({ ...c, nodes: c.nodes.map((n) => (n.id === nid && n.kind === 'text' ? { ...n, text } : n)) }));
+export const connectCanvas = (id: string, from: string, to: string) => editCanvas(id, (c) => addEdge(c, `e${newId().slice(-10)}`, from, to));
+export const disconnectCanvas = (id: string, eid: string) => editCanvas(id, (c) => ({ ...c, edges: c.edges.filter((e) => e.id !== eid) }));

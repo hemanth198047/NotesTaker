@@ -59,6 +59,8 @@ export interface Backup {
   focusLog?: import('./stats').FocusLog[];
   /** Definitions of typed properties. Absent in older backups. */
   propDefs?: import('./props').PropDef[];
+  /** Canvases. Absent in older backups. */
+  canvases?: import('./canvas').Canvas[];
   /** Pictures, PDFs and attachments, with their bytes as base64. Absent in older backups. */
   files?: BackupFile[];
 }

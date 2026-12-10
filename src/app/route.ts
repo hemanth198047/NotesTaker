@@ -12,6 +12,7 @@ export type View =
   | { kind: 'calendar' }
   | { kind: 'courses' }
   | { kind: 'database' }
+  | { kind: 'canvas'; id: string | null }
   | { kind: 'library' };
 
 export interface Route { view: View; noteId: string | null; create: boolean }
@@ -40,6 +41,7 @@ export function parseRoute(hash: string): Route {
     case 'calendar': view = { kind: 'calendar' }; break;
     case 'courses': view = { kind: 'courses' }; break;
     case 'database': view = { kind: 'database' }; break;
+    case 'canvas': view = { kind: 'canvas', id: arg ?? null }; break;
     case 'smart': view = arg ? { kind: 'smart', id: arg } : { kind: 'all' }; break;
     case 'search': view = { kind: 'search', q: segs.slice(1).join('/') }; break;
     default: view = { kind: 'all' };
@@ -53,6 +55,7 @@ export function viewPath(v: View): string {
   switch (v.kind) {
     case 'notebook': return `notebook/${enc(v.id)}`;
     case 'smart': return `smart/${enc(v.id)}`;
+    case 'canvas': return v.id ? `canvas/${enc(v.id)}` : 'canvas';
     case 'tag': return `tag/${v.path.split('/').map(enc).join('/')}`;
     case 'search': return `search/${enc(v.q)}`;
     default: return v.kind;
@@ -82,6 +85,7 @@ export function viewTitle(v: View, notebookName?: string, savedName?: string): s
     case 'calendar': return 'Calendar';
     case 'courses': return 'Courses';
     case 'database': return 'Table and board';
+    case 'canvas': return 'Canvas';
     case 'library': return 'Library';
   }
 }

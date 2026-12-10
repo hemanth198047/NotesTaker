@@ -75,7 +75,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | C09 | Smart folders (saved filters that stay current) | Apple Notes S6; Logseq/Roam queries S9 S10 | same | built on the search query model | S2 | Done |
 | C10 | Properties (typed metadata) and table/board views | Obsidian Properties and Bases S2; Notion databases S1 | table view D/T; M card list | schema stability, see DATA_MODEL `properties` | S4 | Done |
 | C11 | Relations and rollups | Notion S1 | D/T only | depends on C10 | S8 | Backlog |
-| C12 | Canvas / whiteboard of notes | Obsidian Canvas S2; Logseq whiteboards S9 | D/T pan-zoom; M view-only first | pointer-event based, touch tested | S4 | Backlog |
+| C12 | Canvas / whiteboard of notes | Obsidian Canvas S2; Logseq whiteboards S9 | D/T pan-zoom; M view-only first | pointer-event based, touch tested | S4 | Done |
 | C13 | Tag icons and colours | Bear TagCons S14 | tag editor | never colour-only | S2 | Done |
 | C14 | Course dashboard: notes per course, next exam, due cards | own (study focus; informed by RemNote exam scheduler S11) | home screen | depends on G08/G09 | S3 | Done |
 

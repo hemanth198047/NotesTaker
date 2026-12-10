@@ -182,3 +182,56 @@ describe('properties as front matter', () => {
     expect(noteToMarkdown(n as never).trim()).toBe('# T\n\nb');
   });
 });
+
+import { cleanCanvas, addEdge, removeNode, moveNode, freeSpot, zoomAt, fitView, edgePoint, MAX_NODES, type Canvas } from '../src/domain/canvas';
+const cv = (over: Partial<Canvas> = {}): Canvas => ({ id: 'cv_test_01', name: 'T', nodes: [{ id: 'na1', kind: 'text', x: 0, y: 0, w: 200, h: 100, text: 'a' }, { id: 'nb1', kind: 'note', x: 300, y: 0, w: 200, h: 100, noteId: 'note_abc123' }], edges: [], createdAt: 1, updatedAt: 1, ...over });
+describe('canvas', () => {
+  it('cleans: bad ids, sizes, duplicate and dangling arrows, caps', () => {
+    const c = cleanCanvas({ ...cv(), nodes: [...cv().nodes, { id: 'na1', kind: 'text' }, { id: '!', kind: 'text' }, { id: 'nc1', kind: 'note' }, { id: 'nd1', kind: 'text', x: 1e9, y: NaN, w: 5, h: 99999 }], edges: [{ id: 'e1x', from: 'na1', to: 'nb1' }, { id: 'e2x', from: 'na1', to: 'nb1' }, { id: 'e3x', from: 'na1', to: 'na1' }, { id: 'e4x', from: 'na1', to: 'gone' }] })!;
+    expect(c.nodes.map((n) => n.id)).toEqual(['na1', 'nb1', 'nd1']); expect(c.nodes[2]).toMatchObject({ x: 100000, y: 0, w: 120, h: 1200 }); expect(c.edges.map((e) => e.id)).toEqual(['e1x']);
+    expect(cleanCanvas({ id: '!' })).toBeNull();
+    expect(cleanCanvas({ ...cv(), nodes: Array.from({ length: MAX_NODES + 20 }, (_, i) => ({ id: `n${i}xx`, kind: 'text' })) })!.nodes).toHaveLength(MAX_NODES);
+  });
+  it('arrows: no self, duplicate or dangling ones; removing a card removes its arrows', () => {
+    let c = addEdge(cv(), 'e1', 'na1', 'nb1'); expect(c.edges).toHaveLength(1);
+    expect(addEdge(c, 'e2', 'na1', 'nb1')).toBe(c); expect(addEdge(c, 'e3', 'na1', 'na1')).toBe(c); expect(addEdge(c, 'e4', 'na1', 'zzz')).toBe(c);
+    expect(addEdge(c, 'e5', 'nb1', 'na1').edges).toHaveLength(2); // the opposite direction is a different arrow
+    c = removeNode(c, 'nb1'); expect(c.nodes).toHaveLength(1); expect(c.edges).toHaveLength(0);
+  });
+  it('moves within limits', () => { expect(moveNode(cv(), 'na1', 5e6, -5e6).nodes[0]).toMatchObject({ x: 100000, y: -100000 }); });
+  it('new cards do not land on top of existing ones', () => {
+    const c = cv(); const p = freeSpot(c, 200, 100, { x: 0, y: 0 });
+    expect(c.nodes.every((n) => p.x >= n.x + n.w || p.x + 200 <= n.x || p.y >= n.y + n.h || p.y + 100 <= n.y)).toBe(true);
+  });
+  it('zoom keeps the point under the pointer fixed, within limits', () => {
+    const v = { x: 100, y: 50, k: 1 }; const z = zoomAt(v, 2, 200, 100);
+    expect(v.x + 200 / v.k).toBeCloseTo(z.x + 200 / z.k); expect(v.y + 100 / v.k).toBeCloseTo(z.y + 100 / z.k);
+    expect(zoomAt(v, 1000, 0, 0).k).toBe(3); expect(zoomAt(v, 1e-6, 0, 0).k).toBe(0.1);
+  });
+  it('fit shows every card', () => {
+    const c = cv({ nodes: [{ id: 'a1x', kind: 'text', x: -1000, y: -500, w: 200, h: 100 }, { id: 'b1x', kind: 'text', x: 3000, y: 2000, w: 200, h: 100 }] });
+    const v = fitView(c, 800, 600); expect(v.k).toBeLessThan(1);
+    for (const n of c.nodes) { expect((n.x - v.x) * v.k).toBeGreaterThanOrEqual(0); expect((n.x + n.w - v.x) * v.k).toBeLessThanOrEqual(800); expect((n.y - v.y) * v.k).toBeGreaterThanOrEqual(0); expect((n.y + n.h - v.y) * v.k).toBeLessThanOrEqual(600); }
+    expect(fitView(cv({ nodes: [] }), 800, 600)).toEqual({ x: 0, y: 0, k: 1 });
+  });
+  it('arrow ends sit on the card edge', () => {
+    const n = { id: 'x1x', kind: 'text' as const, x: 0, y: 0, w: 200, h: 100 };
+    expect(edgePoint(n, { x: 1000, y: 50 })).toEqual({ x: 200, y: 50 }); expect(edgePoint(n, { x: 100, y: -1000 })).toEqual({ x: 100, y: 0 });
+  });
+});
+
+import { makeBackup, parseBackup } from '../src/domain/backup';
+describe('canvas backup', () => {
+  it('round-trips canvases and cleans a damaged one', () => {
+    const c: Canvas = { id: 'cv1', name: 'Map', createdAt: 1, updatedAt: 2, nodes: [{ id: 'aaa', kind: 'text', text: 'hi', x: 0, y: 0, w: 200, h: 100 }, { id: 'bbb', kind: 'text', text: 'yo', x: 300, y: 0, w: 200, h: 100 }], edges: [{ id: 'eee', from: 'aaa', to: 'bbb', label: '' }] };
+    const json = JSON.stringify(makeBackup([], [], 5, [], [], { canvases: [c] }));
+    expect(parseBackup(json).canvases).toEqual([c]);
+    const bad = JSON.parse(json); bad.canvases[0].edges.push({ id: 'zzz', from: 'aaa', to: 'gone', label: '' }); bad.canvases.push({ nope: true });
+    const back = parseBackup(JSON.stringify(bad)).canvases!;
+    expect(back).toHaveLength(1); expect(back[0].edges).toHaveLength(1);
+  });
+  it('accepts an older backup with no canvases', () => {
+    const old = JSON.parse(JSON.stringify(makeBackup([], [], 5))); delete old.canvases;
+    expect(parseBackup(JSON.stringify(old)).canvases ?? []).toEqual([]);
+  });
+});

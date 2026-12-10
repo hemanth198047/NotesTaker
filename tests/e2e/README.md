@@ -28,6 +28,8 @@ python3 tests/e2e/flow_stage3_4.py   # handwriting pages, emulated pen (pressure
 python3 tests/e2e/axe_stage3_4.py    # axe on the Stage 3.4 screens
 python3 tests/e2e/flow_stage4_1.py   # block ids, properties, table and board, embedded blocks and queries, front matter, backup round trip
 python3 tests/e2e/axe_stage4_1.py    # axe on the Stage 4.1 screens
+python3 tests/e2e/flow_stage4_2.py   # canvas: cards, drag, keyboard, arrows, pan and zoom, persistence, backup, phone touch pan
+python3 tests/e2e/axe_stage4_2.py    # axe on the canvas screens
 python3 tests/e2e/screenshots.py     # writes screenshots/ (git-ignored)
 ```
 Edit the Chrome path in each script if yours is not `/usr/bin/google-chrome`.

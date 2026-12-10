@@ -1,4 +1,5 @@
 import type { PropDef } from '../domain/props';
+import type { Canvas } from '../domain/canvas';
 import { useSyncExternalStore } from 'react';
 import type { Note, Notebook } from '../domain/types';
 import type { Route } from '../app/route';
@@ -78,6 +79,7 @@ export interface AppState {
   outlineOpen: boolean;
   savedQueries: SavedQuery[];
   propDefs: PropDef[];
+  canvases: Record<string, Canvas>;
   dbView: DbView;
   /** A second note shown beside the open one (desktop only). */
   splitId: string | null;
@@ -125,6 +127,7 @@ const initial: AppState = {
   outlineOpen: false,
   savedQueries: [],
   propDefs: [],
+  canvases: {},
   dbView: { mode: 'table', groupBy: null, sortBy: 'updated', sortDir: 'desc', filter: '', notebookId: null },
   splitId: null,
   editorEpoch: 0,

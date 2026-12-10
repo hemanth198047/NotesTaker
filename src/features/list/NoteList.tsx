@@ -16,6 +16,7 @@ import { TasksPane } from './TasksPane';
 import { CalendarPane } from './CalendarPane';
 import { CoursesPane } from './CoursesPane';
 import { DatabasePane } from './DatabasePane';
+import { CanvasPane } from './CanvasPane';
 import { useMedia } from '../../ui/useMedia';
 import { formatWhen, daysLeft } from '../../ui/format';
 
@@ -77,7 +78,7 @@ function RowSkeleton() {
 export function NoteList() {
   const kind = useStore((s) => s.route.view.kind);
   const narrow = !useMedia('(min-width: 900px)');
-  return kind === 'tasks' ? <TasksPane /> : kind === 'calendar' ? <CalendarPane /> : kind === 'courses' ? <CoursesPane /> : kind === 'database' && narrow ? <DatabasePane /> : <NotesListInner />;
+  return kind === 'tasks' ? <TasksPane /> : kind === 'calendar' ? <CalendarPane /> : kind === 'courses' ? <CoursesPane /> : kind === 'canvas' && narrow ? <CanvasPane /> : kind === 'database' && narrow ? <DatabasePane /> : <NotesListInner />;
 }
 
 function NotesListInner() {

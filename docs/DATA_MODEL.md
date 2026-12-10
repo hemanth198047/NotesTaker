@@ -137,3 +137,9 @@ Later versions add `revisions`, `attachments`, `links`, `cards`, `reviews`, `tas
 - **New document nodes**: `blockEmbed { noteId, blockId, title, text }` (title and text are the last seen, for export and for a missing source) and `queryBlock { q }`.
 - **Backup**: `propDefs` is added; older backups without it still restore.
 - No IndexedDB version change.
+
+## Additions in Stage 4.2
+
+- **Canvas**: `{ id, name, nodes[], edges[], createdAt, updatedAt }`. A node is `{ id, kind: 'note'|'text', x, y, w, h, noteId? , text? }` (world coordinates, width 120–1200, height 60–1200); an edge is `{ id, from, to, label }`. Ids match `[0-9A-Za-z_-]{3,40}`; at most 500 nodes and 1000 edges. Cleaning drops bad ids, duplicates, dangling, self and repeated-direction arrows.
+- **Storage**: settings records `canvas:<id>` (one per canvas) and `canvasIds` (list). No IndexedDB version change.
+- **Backup**: `canvases` is added; older backups without it still restore. A restored canvas replaces an existing one only if it is newer.

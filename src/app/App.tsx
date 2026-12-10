@@ -32,6 +32,7 @@ import { routeHref } from './route';
 import { readingVars } from './reading';
 import { useMedia } from '../ui/useMedia';
 import { DatabasePane } from '../features/list/DatabasePane';
+import { CanvasPane } from '../features/list/CanvasPane';
 import { PropsDialog } from '../features/list/PropsDialog';
 import { EmbedDialog } from '../features/editor/EmbedDialog';
 
@@ -176,6 +177,7 @@ function MainPane() {
     );
   }
   if (empty && !welcomeDone) return <Welcome />;
+  if (view === 'canvas' && wideEnough) return <CanvasPane />;
   if (view === 'database' && wideEnough) return <DatabasePane />; // on narrow screens the list column shows it instead
   return (
     <div className="main-empty">

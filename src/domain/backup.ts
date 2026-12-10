@@ -7,13 +7,14 @@ import { normalizeTags } from './tags';
 import { cleanSavedQueries, type SavedQuery } from './queries';
 import { cleanCardStates, type CardState } from './srs';
 import { cleanMeta } from './files';
+import { cleanCanvas, type Canvas } from './canvas';
 import { cleanDefs, cleanFields, type PropDef } from './props';
 import { cleanReviewLog, cleanFocusLog, type ReviewLog, type FocusLog } from './stats';
 
 export class BackupError extends Error {}
 
-export function makeBackup(notes: Note[], notebooks: Notebook[], now = Date.now(), savedQueries: SavedQuery[] = [], cardStates: CardState[] = [], study: { reviewLog?: ReviewLog[]; focusLog?: FocusLog[]; files?: BackupFile[]; propDefs?: PropDef[] } = {}): Backup {
-  return { app: 'marginalia', version: 1, exportedAt: now, notes, notebooks, savedQueries, cardStates, reviewLog: study.reviewLog ?? [], focusLog: study.focusLog ?? [], files: study.files ?? [], propDefs: study.propDefs ?? [] };
+export function makeBackup(notes: Note[], notebooks: Notebook[], now = Date.now(), savedQueries: SavedQuery[] = [], cardStates: CardState[] = [], study: { reviewLog?: ReviewLog[]; focusLog?: FocusLog[]; files?: BackupFile[]; propDefs?: PropDef[]; canvases?: Canvas[] } = {}): Backup {
+  return { app: 'marginalia', version: 1, exportedAt: now, notes, notebooks, savedQueries, cardStates, reviewLog: study.reviewLog ?? [], focusLog: study.focusLog ?? [], files: study.files ?? [], propDefs: study.propDefs ?? [], canvases: study.canvases ?? [] };
 }
 
 const str = (v: unknown, d = '') => (typeof v === 'string' ? v : d);
@@ -76,7 +77,7 @@ export function parseBackup(json: string): Backup {
   }
   const propDefs = cleanDefs(r.propDefs);
   if (propDefs.length) for (const n of notes) { const f = n.properties?.fields; if (f && typeof f === 'object') { const c = cleanFields(propDefs, f); if (Object.keys(c).length) n.properties = { ...n.properties, fields: c }; else { const { fields: _drop, ...rest } = n.properties; n.properties = rest; } } }
-  return { app: 'marginalia', version: 1, exportedAt: num(r.exportedAt), files, notes, notebooks, propDefs, savedQueries: cleanSavedQueries(r.savedQueries), cardStates: cleanCardStates(r.cardStates), reviewLog: cleanReviewLog(r.reviewLog), focusLog: cleanFocusLog(r.focusLog) };
+  return { app: 'marginalia', version: 1, exportedAt: num(r.exportedAt), files, notes, notebooks, propDefs, canvases: (Array.isArray(r.canvases) ? r.canvases : []).map(cleanCanvas).filter((c): c is Canvas => !!c), savedQueries: cleanSavedQueries(r.savedQueries), cardStates: cleanCardStates(r.cardStates), reviewLog: cleanReviewLog(r.reviewLog), focusLog: cleanFocusLog(r.focusLog) };
 }
 
 /** Which incoming records should be written: new ones, and ones newer than what we have. */
