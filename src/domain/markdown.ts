@@ -1,0 +1,244 @@
+import type { Note, PMNode } from './types';
+import { docToText, emptyDoc } from './notes';
+import { isSafeUrl, sanitizeDoc } from './sanitize';
+
+/* ------------------------------------------------------------------ export */
+
+const esc = (s: string) => s.replace(/([\\*_`\[\]~])/g, '\\$1').replace(/==/g, '\\=\\=');
+
+function inlineToMd(nodes: PMNode[] = []): string {
+  return nodes.map((n) => {
+    if (n.type === 'hardBreak') return '  \n';
+    if (n.type !== 'text') return '';
+    const raw = n.text ?? '';
+    const marks = (n.marks ?? []).map((m) => m.type);
+    const isCode = marks.includes('code');
+    const lead = raw.match(/^\s*/)![0];
+    const trail = raw.slice(lead.length).match(/\s*$/)![0];
+    const core = raw.slice(lead.length, raw.length - trail.length);
+    if (!core) return raw;
+    let s = isCode ? '`' + core.replace(/`/g, "'") + '`' : esc(core);
+    if (marks.includes('italic')) s = `*${s}*`;
+    if (marks.includes('bold')) s = `**${s}**`;
+    if (marks.includes('strike')) s = `~~${s}~~`;
+    if (marks.includes('highlight')) s = `==${s}==`;
+    const link = n.marks?.find((m) => m.type === 'link');
+    if (link && typeof link.attrs?.href === 'string') s = `[${s}](${link.attrs.href.replace(/\)/g, '%29').replace(/\s/g, '%20')})`;
+    return lead + s + trail;
+  }).join('');
+}
+
+function escapeLineStart(s: string): string {
+  return s.replace(/^(\s*)([#>+-]|\d+[.)])(\s|$)/, (_m, a, b, c) => `${a}\\${b}${c}`);
+}
+
+function blockToMd(node: PMNode, depth = 0): string {
+  const pad = '  '.repeat(depth);
+  switch (node.type) {
+    case 'paragraph': return escapeLineStart(inlineToMd(node.content));
+    case 'heading': return `${'#'.repeat(Number(node.attrs?.level ?? 1))} ${inlineToMd(node.content)}`;
+    case 'horizontalRule': return '---';
+    case 'blockquote': return (node.content ?? []).map((c) => blockToMd(c)).join('\n\n').split('\n').map((l) => `> ${l}`.trimEnd()).join('\n');
+    case 'codeBlock': {
+      const text = (node.content ?? []).map((c) => c.text ?? '').join('');
+      const fence = text.includes('```') ? '~~~~' : '```';
+      return `${fence}${node.attrs?.language ?? ''}\n${text}\n${fence}`;
+    }
+    case 'bulletList':
+    case 'orderedList':
+    case 'taskList': {
+      const start = Number(node.attrs?.start ?? 1);
+      return (node.content ?? []).map((item, i) => {
+        const marker = node.type === 'orderedList' ? `${start + i}.` : '-';
+        const task = node.type === 'taskList' ? (item.attrs?.checked ? '[x] ' : '[ ] ') : '';
+        const [first, ...rest] = item.content ?? [];
+        const head = first ? blockToMd(first, depth + 1) : '';
+        const lines = [`${pad}${marker} ${task}${head}`];
+        for (const r of rest) {
+          const isList = ['bulletList', 'orderedList', 'taskList'].includes(r.type);
+          lines.push(isList ? blockToMd(r, depth + 1) : blockToMd(r, depth + 1).split('\n').map((l) => `${pad}  ${l}`).join('\n'));
+        }
+        return lines.join('\n');
+      }).join('\n');
+    }
+    default: return (node.content ?? []).map((c) => blockToMd(c, depth)).join('\n\n');
+  }
+}
+
+export function docToMarkdown(doc: PMNode): string {
+  return (doc.content ?? []).map((b) => blockToMd(b)).join('\n\n').trim() + '\n';
+}
+
+/** Markdown for a whole note: title as H1, then body. Underline has no Markdown syntax and is not exported. */
+export function noteToMarkdown(note: Pick<Note, 'title' | 'doc'>): string {
+  const body = docToMarkdown(note.doc);
+  return note.title.trim() ? `# ${esc(note.title.trim())}\n\n${body}` : body;
+}
+
+/* ------------------------------------------------------------------ import */
+
+const PUA = 0xe000;
+const protect = (s: string) => s.replace(/\\([\\`*_{}\[\]()#+\-.!~=>|])/g, (_m, c: string) => String.fromCharCode(PUA + c.charCodeAt(0)));
+const restore = (s: string) => s.replace(/[\ue000-\ue07f]/g, (c) => String.fromCharCode(c.charCodeAt(0) - PUA));
+
+type Mark = { type: string; attrs?: Record<string, unknown> };
+interface Pattern { re: RegExp; kind: 'code' | 'link' | 'bold' | 'strike' | 'highlight' | 'italic' }
+const PATTERNS: Pattern[] = [
+  { re: /`([^`]+)`/, kind: 'code' },
+  { re: /\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/, kind: 'link' },
+  { re: /\*\*(?=\S)(.+?)(?<=\S)\*\*(?!\*)/, kind: 'bold' },
+  { re: /~~(.+?)~~/, kind: 'strike' },
+  { re: /==(.+?)==/, kind: 'highlight' },
+  { re: /(?<![*\w])\*(?!\s)([^*]+?)(?<!\s)\*(?![*\w])/, kind: 'italic' },
+  { re: /(?<![_\w])_(?!\s)([^_]+?)(?<!\s)_(?![_\w])/, kind: 'italic' },
+];
+
+function textNode(text: string, marks: Mark[]): PMNode[] {
+  const t = restore(text);
+  if (!t) return [];
+  return [marks.length ? { type: 'text', text: t, marks: marks.map((m) => ({ ...m })) } : { type: 'text', text: t }];
+}
+
+function parseInline(src: string, marks: Mark[] = []): PMNode[] {
+  let best: { idx: number; m: RegExpExecArray; p: Pattern } | null = null;
+  for (const p of PATTERNS) {
+    const m = p.re.exec(src);
+    if (m && (!best || m.index < best.idx)) best = { idx: m.index, m, p };
+  }
+  if (!best) return textNode(src, marks);
+  const { idx, m, p } = best;
+  const before = textNode(src.slice(0, idx), marks);
+  const after = parseInline(src.slice(idx + m[0].length), marks);
+  let mid: PMNode[];
+  if (p.kind === 'code') mid = textNode(m[1], [...marks, { type: 'code' }]);
+  else if (p.kind === 'link') {
+    const href = restore(m[2]);
+    mid = isSafeUrl(href) ? parseInline(m[1], [...marks, { type: 'link', attrs: { href } }]) : parseInline(m[1], marks);
+  } else mid = parseInline(m[1], [...marks, { type: p.kind }]);
+  return [...before, ...mid, ...after];
+}
+
+function inlineWithBreaks(lines: string[]): PMNode[] {
+  const out: PMNode[] = [];
+  lines.forEach((line, i) => {
+    const hard = / {2,}$|\\$/.test(line) && i < lines.length - 1;
+    const clean = line.replace(/( {2,}|\\)$/, '');
+    out.push(...parseInline(protect(clean.trim())));
+    if (hard) out.push({ type: 'hardBreak' });
+    else if (i < lines.length - 1) out.push({ type: 'text', text: ' ' });
+  });
+  return out;
+}
+
+const RE_LIST = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+const RE_HR = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
+const RE_HEAD = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
+const RE_FENCE = /^\s{0,3}(```+|~~~+)\s*([\w+-]*)\s*$/;
+
+interface Item { indent: number; ordered: boolean; start: number; task: boolean | null; text: string; children: Item[] }
+
+function itemsToNodes(items: Item[]): PMNode {
+  const first = items[0];
+  const isTask = first.task !== null;
+  const listType = isTask ? 'taskList' : first.ordered ? 'orderedList' : 'bulletList';
+  const list: PMNode = { type: listType, content: [] };
+  if (listType === 'orderedList') list.attrs = { start: first.start };
+  for (const it of items) {
+    const p: PMNode = { type: 'paragraph' };
+    const inl = parseInline(protect(it.text));
+    if (inl.length) p.content = inl;
+    const li: PMNode = { type: isTask ? 'taskItem' : 'listItem', content: [p] };
+    if (isTask) li.attrs = { checked: it.task === true };
+    if (it.children.length) li.content!.push(itemsToNodes(it.children));
+    list.content!.push(li);
+  }
+  return list;
+}
+
+function buildTree(flat: Item[]): Item[] {
+  const root: Item[] = [];
+  const stack: Item[] = [];
+  for (const it of flat) {
+    while (stack.length && stack[stack.length - 1].indent >= it.indent) stack.pop();
+    if (stack.length) stack[stack.length - 1].children.push(it);
+    else root.push(it);
+    stack.push(it);
+  }
+  return root;
+}
+
+function parseBlocks(lines: string[]): PMNode[] {
+  const out: PMNode[] = [];
+  let i = 0;
+  const startsBlock = (l: string) => RE_HEAD.test(l) || RE_HR.test(l) || RE_FENCE.test(l) || /^\s{0,3}>/.test(l) || RE_LIST.test(l);
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    const fence = RE_FENCE.exec(line);
+    if (fence) {
+      const body: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith(fence[1].slice(0, 3))) body.push(lines[i++]);
+      i++;
+      const node: PMNode = { type: 'codeBlock' };
+      if (fence[2]) node.attrs = { language: fence[2] };
+      if (body.length) node.content = [{ type: 'text', text: body.join('\n') }];
+      out.push(node);
+      continue;
+    }
+    if (RE_HR.test(line) && !RE_LIST.test(line)) { out.push({ type: 'horizontalRule' }); i++; continue; }
+    const head = RE_HEAD.exec(line);
+    if (head) {
+      const content = parseInline(protect(head[2]));
+      out.push({ type: 'heading', attrs: { level: head[1].length }, ...(content.length ? { content } : {}) });
+      i++;
+      continue;
+    }
+    if (/^\s{0,3}>/.test(line)) {
+      const inner: string[] = [];
+      while (i < lines.length && /^\s{0,3}>/.test(lines[i])) inner.push(lines[i++].replace(/^\s{0,3}>\s?/, ''));
+      out.push({ type: 'blockquote', content: parseBlocks(inner) });
+      continue;
+    }
+    if (RE_LIST.test(line)) {
+      const flat: Item[] = [];
+      while (i < lines.length && RE_LIST.test(lines[i]) && !RE_HR.test(lines[i])) {
+        const m = RE_LIST.exec(lines[i])!;
+        const taskM = /^\[( |x|X)\]\s+(.*)$/.exec(m[3]);
+        flat.push({
+          indent: m[1].replace(/\t/g, '    ').length,
+          ordered: /\d/.test(m[2]),
+          start: parseInt(m[2], 10) || 1,
+          task: taskM ? taskM[1].toLowerCase() === 'x' : null,
+          text: taskM ? taskM[2] : m[3],
+          children: [],
+        });
+        i++;
+      }
+      out.push(itemsToNodes(buildTree(flat)));
+      continue;
+    }
+    const para: string[] = [];
+    while (i < lines.length && lines[i].trim() && !startsBlock(lines[i])) para.push(lines[i++]);
+    if (!para.length) para.push(lines[i++]);
+    const content = inlineWithBreaks(para);
+    out.push(content.length ? { type: 'paragraph', content } : { type: 'paragraph' });
+  }
+  return out;
+}
+
+export interface ImportedMarkdown { title: string; doc: PMNode; text: string }
+
+/** Parse Markdown into a sanitised document. A leading H1 becomes the title. */
+export function markdownToDoc(md: string, fallbackTitle = ''): ImportedMarkdown {
+  const lines = md.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '').split('\n');
+  let blocks = parseBlocks(lines);
+  let title = fallbackTitle;
+  const h = blocks[0];
+  if (h?.type === 'heading' && h.attrs?.level === 1) {
+    title = (h.content ?? []).map((c) => c.text ?? '').join('') || fallbackTitle;
+    blocks = blocks.slice(1);
+  }
+  const doc = sanitizeDoc(blocks.length ? { type: 'doc', content: blocks } : emptyDoc());
+  return { title: title.slice(0, 300), doc, text: docToText(doc) };
+}

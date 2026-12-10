@@ -1,0 +1,46 @@
+import { defineConfig, type Plugin } from 'vite';
+import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+
+const CSP = [
+  "default-src 'self'",
+  "img-src 'self' data: blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "connect-src 'self'",
+  "manifest-src 'self'",
+  "worker-src 'self'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
+/** Emits sw.js with the list of built files to precache, and adds a CSP in production builds only. */
+function pwa(): Plugin {
+  return {
+    name: 'marginalia-pwa',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html) => html.replace('<!--CSP-->', `<meta http-equiv="Content-Security-Policy" content="${CSP}" />`),
+    },
+    generateBundle(_opts, bundle) {
+      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
+      const extra = ['./', 'offline.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+      const list = [...new Set([...files, ...extra])];
+      const version = createHash('sha256').update(list.join('|') + files.map((f) => {
+        const b = bundle[f];
+        return b.type === 'chunk' ? b.code.length : String((b as { source: string | Uint8Array }).source.length);
+      }).join(',')).digest('hex').slice(0, 10);
+      const tpl = readFileSync('src/sw.template.js', 'utf8')
+        .replace('__VERSION__', version)
+        .replace('__PRECACHE__', JSON.stringify(list));
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source: tpl });
+    },
+  };
+}
+
+export default defineConfig({
+  plugins: [react(), pwa()],
+  build: { target: 'es2022', sourcemap: false },
+  test: { environment: 'node', include: ['tests/**/*.test.ts'] },
+});
