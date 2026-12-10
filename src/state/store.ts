@@ -3,6 +3,7 @@ import type { Note, Notebook } from '../domain/types';
 import type { Route } from '../app/route';
 import type { TagStyle } from '../domain/colors';
 import type { SavedQuery, SmartQuery } from '../domain/queries';
+import type { Algo, CardState } from '../domain/srs';
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 export type Theme = 'system' | 'light' | 'dark';
@@ -27,13 +28,14 @@ export type DialogState =
   | { kind: 'bulkMove'; ids: string[] }
   | { kind: 'history'; id: string }
   | { kind: 'pickBeside' }
+  | { kind: 'review'; noteId?: string }
   | { kind: 'savedQuery'; id: string | null; qkind: 'smart' | 'search'; seed?: Partial<SmartQuery> }
   | { kind: 'confirm'; title: string; body: string; confirmLabel: string; danger?: boolean; run: () => void };
 
 export type ListView = 'comfortable' | 'compact' | 'cards';
 export interface Reading { font: 'serif' | 'sans' | 'mono'; size: number; width: 'narrow' | 'medium' | 'wide'; spacing: 'tight' | 'normal' | 'relaxed' }
 export const DEFAULT_READING: Reading = { font: 'serif', size: 17, width: 'medium', spacing: 'normal' };
-export interface Prefs { reading: Reading; theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[]; versionRetentionDays: number }
+export interface Prefs { reading: Reading; theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[]; versionRetentionDays: number; srsAlgo: Algo; newPerDay: number; desiredRetention: number }
 
 export interface AppState {
   ready: boolean;
@@ -62,6 +64,9 @@ export interface AppState {
   splitId: string | null;
   /** Bumped to make open editors reload their note from the store (after a restore or an edit made elsewhere). */
   editorEpoch: number;
+  cardStates: Record<string, CardState>;
+  /** How many new cards have been started today, so the daily allowance holds across sessions. */
+  newToday: { date: string; count: number };
 }
 
 const initial: AppState = {
@@ -69,7 +74,7 @@ const initial: AppState = {
   loadError: null,
   notes: {},
   notebooks: {},
-  prefs: { reading: DEFAULT_READING, theme: 'system', retentionDays: 30, welcomeDone: false, listView: 'comfortable', tagStyles: {}, collapsedNotebooks: [], versionRetentionDays: 30 },
+  prefs: { reading: DEFAULT_READING, theme: 'system', retentionDays: 30, welcomeDone: false, listView: 'comfortable', tagStyles: {}, collapsedNotebooks: [], versionRetentionDays: 30, srsAlgo: 'fsrs', newPerDay: 20, desiredRetention: 0.9 },
   save: 'idle',
   saveError: null,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -88,6 +93,8 @@ const initial: AppState = {
   savedQueries: [],
   splitId: null,
   editorEpoch: 0,
+  cardStates: {},
+  newToday: { date: '', count: 0 },
 };
 
 let state = initial;

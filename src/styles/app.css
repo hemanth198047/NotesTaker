@@ -550,7 +550,7 @@ textarea.field { resize: vertical; min-height: 96px; line-height: 1.5; }
 .diff-line.del { background: color-mix(in srgb, var(--danger) 14%, transparent); text-decoration: line-through; text-decoration-thickness: 1px; }
 .diff-key { font-weight: 600; margin-left: 10px; }
 @media (max-width: 699px) { .history { grid-template-columns: 1fr; } .history-list { max-height: 22vh; } }
-.nav-today { width: 100%; background: none; border: 0; text-align: left; font: inherit; cursor: pointer; }
+.nav-today, .nav-review { width: 100%; background: none; border: 0; text-align: left; font: inherit; cursor: pointer; }
 .day-nav { display: inline-flex; gap: 2px; margin-left: 6px; }
 .task-group { padding: 6px 12px; }
 .task-group h2 { font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin: 10px 0 6px; display: flex; gap: 8px; align-items: center; }
@@ -581,3 +581,21 @@ textarea.field { resize: vertical; min-height: 96px; line-height: 1.5; }
 .app[data-split='true'] .outline-panel { display: none; }
 .app[data-split='true'] .back-btn { display: inline-grid !important; }
 .app[data-split='true'] .ed-head { display: flex; }
+
+/* Stage 2.5: review, cloze */
+.review { display: flex; flex-direction: column; gap: 14px; align-items: stretch; }
+.review-progress { color: var(--ink-2); font-size: .875rem; margin: 0; text-align: center; }
+.card-face { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 28px 22px; min-height: 160px; display: flex; flex-direction: column; justify-content: center; gap: 14px; text-align: center; }
+.card-front { margin: 0; font: 1.375rem/1.5 var(--font-read); overflow-wrap: anywhere; }
+.card-question { margin: 0; color: var(--ink-2); font-size: .9375rem; border-top: 1px dashed var(--line-strong); padding-top: 12px; }
+.cloze-hidden { display: inline-block; min-width: 3.5ch; padding: 0 8px; border-radius: 6px; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.cloze-answer { color: var(--accent-text, var(--accent)); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.card-source { align-self: center; }
+.review-show { align-self: center; min-width: 220px; justify-content: center; gap: 10px; }
+.grade-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.grade { flex-direction: column; gap: 2px; padding: 10px 6px; height: auto; border: 1px solid var(--line-strong); background: var(--surface); }
+.grade small { color: var(--ink-2); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.grade:hover { border-color: var(--accent); background: var(--surface-2); }
+.grade .kbd { margin-top: 2px; }
+@media (max-width: 420px) { .grade .kbd { display: none; } .card-front { font-size: 1.1875rem; } }
+.review-empty code { background: var(--surface-2); padding: 1px 6px; border-radius: 4px; }

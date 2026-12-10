@@ -3,7 +3,7 @@ import { openRepo, type Repo } from '../data/repo';
 import type { Note, Notebook, PMNode } from '../domain/types';
 import { createNote, docToText, duplicateNote, isExpiredTrash, validateNote } from '../domain/notes';
 import { SearchIndex } from '../domain/search';
-import { markdownToDoc, noteToMarkdown } from '../domain/markdown';
+import { markdownToDoc } from '../domain/markdown';
 import { buildSample } from '../domain/sample';
 import { TEMPLATES } from '../domain/templates';
 import { makeBackup, parseBackup, planRestore } from '../domain/backup';
@@ -17,7 +17,10 @@ import { sanitizeDoc } from '../domain/sanitize';
 import { dateKey, longDate } from '../domain/dates';
 import { extractTasks, completeTask, setTaskDue, setTaskChecked } from '../domain/tasks';
 import { shouldSnapshot, versionId, versionsToPrune, type Version } from '../domain/versions';
-import { setLinkResolver } from '../domain/markdown';
+import { setLinkResolver, noteToMarkdown } from '../domain/markdown';
+import { schedule, type Grade, type CardState } from '../domain/srs';
+import { noteToHtml } from '../domain/html';
+import type { Card } from '../domain/cards';
 import { syncInlineTags } from '../domain/inlineTags';
 import { cleanSavedQueries, cleanQuery, type SavedQuery, type SmartQuery } from '../domain/queries';
 
@@ -107,12 +110,19 @@ export async function init() {
     if (expired.length) { await repo.deleteNotes(expired.map((n) => n.id)); await repo.deleteVersionsForNotes(expired.map((n) => n.id)); }
     const live = notes.filter((n) => !expired.includes(n));
     prefs.versionRetentionDays = typeof prefs.versionRetentionDays === 'number' ? prefs.versionRetentionDays : 30;
+    prefs.srsAlgo = prefs.srsAlgo === 'sm2' ? 'sm2' : 'fsrs';
+    prefs.newPerDay = typeof prefs.newPerDay === 'number' ? prefs.newPerDay : 20;
+    prefs.desiredRetention = typeof prefs.desiredRetention === 'number' ? Math.min(0.97, Math.max(0.7, prefs.desiredRetention)) : 0.9;
 
     index.rebuild(live);
     links.rebuild(live);
     const savedQueries = cleanSavedQueries(await repo.getSetting<unknown>('savedQueries', []));
+    const cardList = await repo.allCardStates();
+    const newToday = await repo.getSetting<{ date: string; count: number }>('newToday', { date: '', count: 0 });
     store.set({
       savedQueries,
+      cardStates: Object.fromEntries(cardList.map((s) => [s.id, s])),
+      newToday,
       ready: true,
       notes: Object.fromEntries(live.map((n) => [n.id, n])),
       notebooks: Object.fromEntries(notebooks.map((b) => [b.id, b])),
@@ -338,6 +348,8 @@ export async function deleteForever(ids: string[]) {
     for (const id of ids) pending.delete(id);
     await repo.deleteNotes(ids);
     await repo.deleteVersionsForNotes(ids);
+    await repo.deleteCardStatesForNotes(ids);
+    store.set((s) => ({ cardStates: Object.fromEntries(Object.entries(s.cardStates).filter(([k]) => !ids.some((id) => k.startsWith(`${id}:`)))) }));
     ids.forEach((id) => { index.remove(id); links.remove(id); });
     store.set((s) => {
       const notes = { ...s.notes };
@@ -485,7 +497,7 @@ export function exportNoteMarkdown(id: string) {
 
 export function exportBackup() {
   const s = store.get();
-  const b = makeBackup(Object.values(s.notes), Object.values(s.notebooks), Date.now(), s.savedQueries);
+  const b = makeBackup(Object.values(s.notes), Object.values(s.notebooks), Date.now(), s.savedQueries, Object.values(s.cardStates));
   const stamp = new Date().toISOString().slice(0, 10);
   download(`Marginalia backup ${stamp}.json`, JSON.stringify(b), 'application/json');
   toast(`Backup downloaded (${b.notes.length} notes). It is not encrypted, so keep it somewhere private.`, 'success');
@@ -520,6 +532,9 @@ export async function restoreBackupFile(file: File) {
     await repo.putNotebooks(plan.notebooks);
     await repo.putNotes(plan.notes);
     plan.notes.forEach((n) => { index.upsert(n); links.set(n); });
+    const mine = store.get().cardStates;
+    const newer = (incoming.cardStates ?? []).filter((c) => !mine[c.id] || mine[c.id].last < c.last);
+    if (newer.length) { await repo.putCardStates(newer); store.set((st) => ({ cardStates: { ...st.cardStates, ...Object.fromEntries(newer.map((c) => [c.id, c])) } })); }
     const have = new Set(s.savedQueries.map((q) => q.id));
     const addedQueries = (incoming.savedQueries ?? []).filter((q) => !have.has(q.id));
     if (addedQueries.length) await persistQueries([...s.savedQueries, ...addedQueries]);
@@ -573,6 +588,64 @@ export async function versionStats(): Promise<{ count: number; bytes: number }> 
   const s = await repo.versionSummary();
   return { count: s.length, bytes: s.reduce((a, v) => a + v.bytes, 0) };
 }
+/* ------------------------------------------------ flashcards and review */
+
+export function newCardsLeftToday(): number {
+  const s = store.get();
+  const today = dateKey();
+  const used = s.newToday.date === today ? s.newToday.count : 0;
+  return Math.max(0, s.prefs.newPerDay - used);
+}
+
+/** Records an answer: the scheduler decides when the card is next due. */
+export function gradeCard(card: Card, g: Grade): CardState {
+  const s = store.get();
+  const prev = s.cardStates[card.id] ?? null;
+  const next = schedule(s.prefs.srsAlgo, prev, g, Date.now(), card.id, s.prefs.desiredRetention);
+  const wasNew = !prev || prev.reps === 0;
+  const today = dateKey();
+  const newToday = wasNew ? { date: today, count: (s.newToday.date === today ? s.newToday.count : 0) + 1 } : s.newToday;
+  store.set({ cardStates: { ...s.cardStates, [card.id]: next }, newToday });
+  void repo?.putCardState(next).catch(() => toast("Couldn't save that answer. Your progress may not be kept.", 'error'));
+  if (wasNew) void repo?.setSetting('newToday', newToday);
+  return next;
+}
+export const setSrsAlgo = (algo: 'fsrs' | 'sm2') => void savePrefs({ srsAlgo: algo });
+export const setNewPerDay = (n: number) => void savePrefs({ newPerDay: Math.max(0, Math.min(200, Math.round(n) || 0)) });
+export const setDesiredRetention = (r: number) => void savePrefs({ desiredRetention: Math.min(0.97, Math.max(0.7, r)) });
+
+/* ------------------------------------------------------ HTML export, print */
+
+function noteHtml(id: string): string | null {
+  const n = store.get().notes[id];
+  if (!n) return null;
+  return noteToHtml(n, { titleOf: (nid) => store.get().notes[nid]?.title.trim() || null });
+}
+export function exportNoteHtml(id: string) {
+  const n = store.get().notes[id]; const html = noteHtml(id);
+  if (n && html) download(safeFileName(n.title || n.text.split('\n')[0] || 'Untitled', 'html'), html, 'text/html');
+}
+/** Prints through a hidden frame holding the exported page, so the app's own screen is not printed. */
+export function printNote(id: string) {
+  const html = noteHtml(id);
+  if (!html) return;
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.title = 'Print preview';
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  frame.srcdoc = html;
+  let cleaned = false;
+  const clean = () => { if (!cleaned) { cleaned = true; frame.remove(); } };
+  frame.onload = () => {
+    const w = frame.contentWindow;
+    if (!w) { clean(); return; }
+    w.addEventListener('afterprint', clean);
+    try { w.focus(); w.print(); } catch { toast("Couldn't open the print dialog. Download as HTML and print that instead.", 'error'); clean(); }
+    setTimeout(clean, 120_000);
+  };
+  document.body.appendChild(frame);
+}
+
 export function setVersionRetention(days: number) { void savePrefs({ versionRetentionDays: days }).then(() => pruneAllVersions()); }
 
 export async function restoreVersion(noteId: string, v: Version) {
@@ -668,7 +741,7 @@ function startSync() {
 export async function reloadFromStorage() {
   if (!repo) return;
   try {
-    const [dbNotes, dbBooks, prefs, queries] = await Promise.all([repo.allNotes(), repo.allNotebooks(), repo.getSetting<Prefs>('prefs', store.get().prefs), repo.getSetting<unknown>('savedQueries', [])]);
+    const [dbNotes, dbBooks, prefs, queries, cardList, newToday] = await Promise.all([repo.allNotes(), repo.allNotebooks(), repo.getSetting<Prefs>('prefs', store.get().prefs), repo.getSetting<unknown>('savedQueries', []), repo.allCardStates(), repo.getSetting<{ date: string; count: number }>('newToday', store.get().newToday)]);
     const cur = store.get().notes;
     const next = { ...cur };
     let reopen = false;
@@ -684,7 +757,7 @@ export async function reloadFromStorage() {
     }
     for (const id of Object.keys(cur)) if (!ids.has(id) && !pending.has(id)) { delete next[id]; index.remove(id); links.remove(id); }
     const p = { ...store.get().prefs, ...prefs, tagStyles: cleanTagStyles(prefs.tagStyles), reading: cleanReading(prefs.reading), collapsedNotebooks: Array.isArray(prefs.collapsedNotebooks) ? prefs.collapsedNotebooks : [] };
-    store.set((s) => ({ notes: next, notebooks: Object.fromEntries(dbBooks.map((b) => [b.id, b])), prefs: p, savedQueries: cleanSavedQueries(queries), editorEpoch: reopen ? s.editorEpoch + 1 : s.editorEpoch }));
+    store.set((s) => ({ notes: next, notebooks: Object.fromEntries(dbBooks.map((b) => [b.id, b])), prefs: p, savedQueries: cleanSavedQueries(queries), cardStates: Object.fromEntries(cardList.map((c) => [c.id, c])), newToday, editorEpoch: reopen ? s.editorEpoch + 1 : s.editorEpoch }));
     if (p.theme !== prefs.theme) applyTheme(p.theme);
   } catch { /* the next change will try again */ }
 }

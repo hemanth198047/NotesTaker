@@ -31,3 +31,14 @@ describe('version storage', () => {
     expect(await repo.versionsFor('a')).toHaveLength(1);
   });
 });
+
+import { schedule } from '../src/domain/srs';
+describe('card state storage', () => {
+  it('stores states and deletes them per note by id prefix', async () => {
+    const repo = await openRepo(`c-${n++}`);
+    await repo.putCardStates([schedule('fsrs', null, 3, 1, 'n1:abc:b'), schedule('fsrs', null, 3, 1, 'n1:abc:c1'), schedule('fsrs', null, 3, 1, 'n10:abc:b')]);
+    expect(await repo.allCardStates()).toHaveLength(3);
+    await repo.deleteCardStatesForNotes(['n1']);
+    expect((await repo.allCardStates()).map((s) => s.id)).toEqual(['n10:abc:b']);
+  });
+});

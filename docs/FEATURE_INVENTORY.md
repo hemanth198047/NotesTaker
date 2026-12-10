@@ -135,9 +135,9 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | G04 | Reminders (time-based) | Keep S7; Evernote S4 | Web Push + Notifications API; iOS only for installed PWA on 16.4+ S17 | scheduling needs server for closed-app delivery | S6 | Planned |
 | G05 | Location reminders | Keep S7 | **Blocked-web**: browsers have no geofencing | alternative: native wrapper (S8) or time-based reminder with place in the text | S8 | Blocked-web |
 | G06 | Calendar view of notes, tasks and exams | Evernote S4; Notion S1 | month/agenda; M agenda | none | S3 | Backlog |
-| G07 | Flashcards written inside notes | RemNote S11; Logseq `#card` S9; Notability S12 | `Q:: A` and `==` shorthand; review screen | none | S2 | Planned |
-| G08 | Cloze deletions | Anki S16; RemNote S11 | select text → cloze | `{{c1::text}}` compatible with Anki export | S2 | Planned |
-| G09 | Spaced repetition scheduler (FSRS default, SM-2 option) | Anki S16; RemNote S11 | review queue | scheduler is pure function, unit-tested | S2 | Planned |
+| G07 | Flashcards written inside notes | RemNote S11; Logseq `#card` S9; Notability S12 | `Q:: A` lines; review screen (the `==` shorthand was not built: it clashes with highlight) | none | S2 | Done |
+| G08 | Cloze deletions | Anki S16; RemNote S11 | select text → cloze | `{{c1::text}}` compatible with Anki export | S2 | Done |
+| G09 | Spaced repetition scheduler (FSRS default, SM-2 option) | Anki S16; RemNote S11 | review queue | scheduler is pure function, unit-tested | S2 | Done |
 | G10 | Exam scheduler: set date, get daily study plan | RemNote S11 | course page | uses G09 data | S3 | Backlog |
 | G11 | Image occlusion cards | Anki S16; RemNote S11 | mask rectangles on image | needs E01 | S3 | Backlog |
 | G12 | Review statistics and streaks | Anki add-ons S16 | stats page | local only | S3 | Backlog |
@@ -164,7 +164,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
 |---|---|---|---|---|---|---|
 | I01 | Export a note as Markdown | Bear S14; Joplin S8; Obsidian S2 | download; M uses Share API where available | images exported alongside | S1 | Done |
-| I02 | Export to HTML and PDF; print | Bear S14 | print stylesheet; PDF through print dialog | none | S2 | Planned |
+| I02 | Export to HTML and PDF; print | Bear S14 | print stylesheet; PDF through print dialog | none | S2 | Done |
 | I03 | Full backup and restore (JSON) | Joplin S8; Standard Notes backups S13 | settings | file is **unencrypted** unless S4 encryption is on; UI says so | S1 | Done |
 | I04 | Import Markdown files | Obsidian Importer S2; Joplin S8 | file picker, multi-select | sanitise HTML in Markdown | S1 | Done |
 | I05 | Import Evernote ENEX, Notion, Obsidian vaults | Joplin ENEX S8; Notion Evernote import S1 | file picker | ENEX parser in a worker | S6 | Planned |

@@ -7,6 +7,7 @@ import { Sidebar } from '../features/sidebar/Sidebar';
 import { NoteList, listIds } from '../features/list/NoteList';
 import { EditorPane } from '../features/editor/EditorPane';
 import { Palette } from '../features/palette/Palette';
+import { ReviewDialog } from '../features/review/ReviewDialog';
 import { HistoryDialog } from '../features/editor/HistoryDialog';
 import { PickBesideDialog } from '../features/editor/PickBesideDialog';
 import { SavedQueryDialog } from '../features/sidebar/SavedQueryDialog';
@@ -98,6 +99,7 @@ function DialogHost() {
     case 'bulkTag': return <BulkTagDialog ids={d.ids} />;
     case 'bulkMove': return <BulkMoveDialog ids={d.ids} />;
     case 'history': return <HistoryDialog id={d.id} />;
+    case 'review': return <ReviewDialog noteId={d.noteId} />;
     case 'pickBeside': return <PickBesideDialog />;
     case 'savedQuery': return <SavedQueryDialog id={d.id} qkind={d.qkind} seed={d.seed} />;
     case 'confirm': return <ConfirmDialog {...d} />;

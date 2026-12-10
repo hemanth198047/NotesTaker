@@ -11,6 +11,9 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { MenuButton } from '../../ui/Menu';
 import { runSaved } from '../../state/queryRun';
 import { tasksOf } from '../../state/taskCache';
+import { allCards } from '../../state/cardsCache';
+import { buildQueue } from '../../domain/srs';
+import { newCardsLeftToday } from '../../state/actions';
 import { openToday } from '../../state/actions';
 import { deleteQuery, deleteNotebook, newNote, openDialog, setDrawer, setTheme, toggleNotebookCollapsed } from '../../state/actions';
 
@@ -120,6 +123,9 @@ export function Sidebar() {
   const smartList = saved.filter((q) => q.kind === 'smart');
   const searchList = saved.filter((q) => q.kind === 'search');
   const openTasks = useMemo(() => all.reduce((c, n) => (n.state === 'active' ? c + tasksOf(n).filter((t) => !t.checked).length : c), 0), [all]);
+  const cardStates = useStore((s) => s.cardStates);
+  const newToday = useStore((s) => s.newToday);
+  const dueCards = useMemo(() => { const q = buildQueue(allCards(all), cardStates, Date.now(), newCardsLeftToday()); return q.due.length + q.fresh.length; }, [all, cardStates, newToday]);
   const cur = route.view;
   const nextTheme = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light';
 
@@ -146,6 +152,7 @@ export function Sidebar() {
             <NavLink view={{ kind: 'inbox' }} icon="inbox" label="Inbox" count={counts.inbox} current={cur} />
             <NavLink view={{ kind: 'favorites' }} icon="star" label="Favourites" count={counts.favorites} current={cur} />
             <NavLink view={{ kind: 'tasks' }} icon="checklist" label="Tasks" count={openTasks} current={cur} />
+            <button type="button" className="nav-link nav-review" onClick={() => { openDialog({ kind: 'review' }); setDrawer(false); }}><Icon name="cards" size={18} /><span className="nav-label">Review</span>{dueCards > 0 && <span className="nav-count">{dueCards}</span>}</button>
             <button type="button" className="nav-link nav-today" onClick={() => { openToday(); setDrawer(false); }}><Icon name="calendar" size={18} /><span className="nav-label">Today</span></button>
           </div>
 

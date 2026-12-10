@@ -3,7 +3,7 @@ import { Dialog } from '../../ui/Dialog';
 import { Icon, type IconName } from '../../ui/Icon';
 import { useStore, type Theme } from '../../state/store';
 import {
-  closeDialog, setVersionRetention, versionStats, resetReading, setReading, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme,
+  closeDialog, setSrsAlgo, setNewPerDay, setDesiredRetention, setVersionRetention, versionStats, resetReading, setReading, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme,
 } from '../../state/actions';
 import { NOTEBOOK_HUES, BRAND } from '../../brand';
 import { SWATCHES, TAG_ICONS, type TagIcon } from '../../domain/colors';
@@ -66,6 +66,22 @@ export function SettingsDialog() {
           <div><strong>Keep Trash for</strong><p className="muted">Then notes are deleted permanently.</p></div>
           <select className="field field-sm" aria-label="Trash retention" value={prefs.retentionDays} onChange={(e) => setRetention(Number(e.target.value))}>
             {[7, 14, 30, 90].map((d) => <option key={d} value={d}>{d} days</option>)}
+          </select>
+        </div>
+        <div className="set-row">
+          <div><strong>Flashcard scheduling</strong><p className="muted">FSRS predicts when you will forget a card. SM-2 is the classic, simpler method. Switching keeps your progress.</p></div>
+          <select className="field field-sm" aria-label="Scheduling method" value={prefs.srsAlgo} onChange={(e) => setSrsAlgo(e.target.value as 'fsrs' | 'sm2')}>
+            <option value="fsrs">FSRS</option><option value="sm2">SM-2</option>
+          </select>
+        </div>
+        <div className="set-row">
+          <div><strong>New cards per day</strong><p className="muted">Cards you have not seen yet. Due cards are always shown.</p></div>
+          <input type="number" className="field field-sm" aria-label="New cards per day" min={0} max={200} value={prefs.newPerDay} onChange={(e) => setNewPerDay(Number(e.target.value))} />
+        </div>
+        <div className="set-row">
+          <div><strong>Target recall</strong><p className="muted">Higher means more reviews. 90% suits most people.</p></div>
+          <select className="field field-sm" aria-label="Target recall" value={String(prefs.desiredRetention)} onChange={(e) => setDesiredRetention(Number(e.target.value))}>
+            {[0.8, 0.85, 0.9, 0.95].map((r) => <option key={r} value={String(r)}>{Math.round(r * 100)}%</option>)}
           </select>
         </div>
         <div className="set-row">

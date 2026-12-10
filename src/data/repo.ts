@@ -5,6 +5,7 @@ import type { Note, Notebook } from '../domain/types';
 import { migrateNote } from '../domain/migrate';
 import { validateNote } from '../domain/notes';
 import type { Version } from '../domain/versions';
+import type { CardState } from '../domain/srs';
 
 /** The only module that talks to IndexedDB. Everything else goes through this. */
 export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
@@ -77,6 +78,21 @@ export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
       for (const nid of noteIds) {
         for (const k of await tx.store.index('noteId').getAllKeys(nid)) await tx.store.delete(k);
       }
+      await tx.done;
+    },
+    async allCardStates(): Promise<CardState[]> {
+      return db.getAll('cards');
+    },
+    async putCardState(s: CardState) {
+      await db.put('cards', s);
+    },
+    async putCardStates(list: CardState[]) {
+      const tx = db.transaction('cards', 'readwrite');
+      await Promise.all([...list.map((s) => tx.store.put(s)), tx.done]);
+    },
+    async deleteCardStatesForNotes(noteIds: string[]) {
+      const tx = db.transaction('cards', 'readwrite');
+      for (const id of noteIds) await tx.store.delete(IDBKeyRange.bound(`${id}:`, `${id}:\uffff`));
       await tx.done;
     },
     close: () => db.close(),

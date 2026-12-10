@@ -16,6 +16,8 @@ python3 tests/e2e/flow_stage2_3.py   # inline tags, wiki links, backlinks, menti
 python3 tests/e2e/axe_stage2_3.py    # axe on the Stage 2.3 screens
 python3 tests/e2e/flow_stage2_4.py   # history, retention, daily notes, tasks, side by side, multi-window
 python3 tests/e2e/axe_stage2_4.py    # axe on the Stage 2.4 screens
+python3 tests/e2e/flow_stage2_5.py   # flashcards, cloze, review sessions, schedulers, HTML export, print
+python3 tests/e2e/axe_stage2_5.py    # axe on the Stage 2.5 screens
 python3 tests/e2e/screenshots.py     # writes screenshots/ (git-ignored)
 ```
 Edit the Chrome path in each script if yours is not `/usr/bin/google-chrome`.

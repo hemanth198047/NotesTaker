@@ -52,6 +52,8 @@ export interface Backup {
   notebooks: Notebook[];
   /** Smart folders and saved searches. Absent in older backups. */
   savedQueries?: import('./queries').SavedQuery[];
+  /** Study progress for flashcards. Absent in older backups. */
+  cardStates?: import('./srs').CardState[];
 }
 
 export const SCHEMA_VERSION = 1;

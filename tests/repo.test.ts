@@ -61,7 +61,7 @@ describe('repo', () => {
   });
   it('creates the expected stores and indexes', async () => {
     const db = await openMarginalia(`schema-${n++}`);
-    expect([...db.objectStoreNames].sort()).toEqual(['meta', 'notebooks', 'notes', 'settings', 'versions']);
+    expect([...db.objectStoreNames].sort()).toEqual(['cards', 'meta', 'notebooks', 'notes', 'settings', 'versions']);
     expect([...db.transaction('notes').store.indexNames].sort()).toEqual(['notebookId', 'state', 'updatedAt']);
   });
 });

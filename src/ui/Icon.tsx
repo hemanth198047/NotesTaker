@@ -62,6 +62,9 @@ const P = {
   tableDel: 'M4 5h16v14H4zM4 10h16M10 5v14M13 13l5 5M18 13l-5 5',
   smart: 'M4 5h16l-6 8v6l-4-2v-4z',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01',
+  cards: 'M7 7h12v12H7zM5 17V5h12M11 11h4M11 15h4',
+  cloze: 'M4 8h5M15 8h5M9 5h6v6H9zM4 17h16M4 21h10',
+  printer: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
   bookmark: 'M7 4h10v16l-5-4-5 4z',
 } as const;
 

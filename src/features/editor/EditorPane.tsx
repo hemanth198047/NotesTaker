@@ -10,7 +10,8 @@ import { LinksPanel } from './LinksPanel';
 import { OutlineList, OutlinePanel, useOutline } from './Outline';
 import { useIsPhone, useMedia } from '../../ui/useMedia';
 import { isDateKey, addDays } from '../../domain/dates';
-import { toggleFocus, toggleOutline, closeSplit, openInNewWindow, openDay } from '../../state/actions';
+import { nextClozeNumber } from '../../domain/cards';
+import { toggleFocus, toggleOutline, closeSplit, openInNewWindow, openDay, exportNoteHtml, printNote } from '../../state/actions';
 import type { Note } from '../../domain/types';
 import { useStore } from '../../state/store';
 import {
@@ -79,6 +80,15 @@ function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () => void }
   );
 }
 
+/** Wraps the selected text as {{cN::text}}, numbering it after any clozes already in the paragraph. */
+function makeCloze(editor: Editor) {
+  const { from, to, empty, $from } = editor.state.selection;
+  if (empty || !$from.sameParent(editor.state.selection.$to)) return;
+  const selected = editor.state.doc.textBetween(from, to);
+  const n = nextClozeNumber($from.parent.textContent);
+  editor.chain().focus().insertContentAt({ from, to }, `{{c${n}::${selected}}}`).run();
+}
+
 /* ------------------------------------------------------------------- toolbar */
 
 function Toolbar({ editor, onLink }: { editor: Editor; onLink: () => void }) {
@@ -126,6 +136,7 @@ function Toolbar({ editor, onLink }: { editor: Editor; onLink: () => void }) {
       {B('code', 'Code block', s.code, () => c().toggleCodeBlock().run(), false, `${mod}Alt+C`)}
       {B('divider', 'Divider', false, () => c().setHorizontalRule().run())}
       {B('link', 'Link', s.link, onLink)}
+      {B('cloze', 'Hide selection as a flashcard blank', false, () => makeCloze(editor))}
     </div>
     {s.inTable && (
       <div className="toolbar table-tools" role="toolbar" aria-label="Table">
@@ -290,7 +301,10 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
     { label: 'Version history…', icon: 'restore' as const, onSelect: () => { flush(); openDialog({ kind: 'history', id: note.id }); } },
     ...(wide && !secondary && !splitting && !trashed ? [{ label: 'Open another note beside this one', icon: 'blocks' as const, onSelect: () => { flush(); openDialog({ kind: 'pickBeside' }); } }] : []),
     { label: 'Open in a new window', icon: 'upload' as const, onSelect: () => { flush(); openInNewWindow(note.id); } },
+    { label: 'Review flashcards in this note', icon: 'cards' as const, onSelect: () => { flush(); openDialog({ kind: 'review', noteId: note.id }); } },
     { label: 'Download as Markdown', icon: 'download' as const, onSelect: () => { flush(); exportNoteMarkdown(note.id); } },
+    { label: 'Download as HTML', icon: 'download' as const, onSelect: () => { flush(); exportNoteHtml(note.id); } },
+    { label: 'Print or save as PDF…', icon: 'printer' as const, onSelect: () => { flush(); printNote(note.id); } },
     { separator: true, label: '' },
     note.state === 'archived'
       ? { label: 'Unarchive', icon: 'archive' as const, onSelect: () => unarchiveNote(note.id) }
