@@ -1,4 +1,4 @@
-import { store, type Prefs, type Theme } from './store';
+import { store, type Prefs, type Theme, type ListView } from './store';
 import { openRepo, type Repo } from '../data/repo';
 import type { Note, Notebook, PMNode } from '../domain/types';
 import { createNote, docToText, duplicateNote, isExpiredTrash, validateNote } from '../domain/notes';
@@ -9,6 +9,8 @@ import { TEMPLATES } from '../domain/templates';
 import { makeBackup, parseBackup, planRestore } from '../domain/backup';
 import { normalizeTags } from '../domain/tags';
 import { newId } from '../domain/ids';
+import { canMoveNotebook, depthOf, MAX_NOTEBOOK_DEPTH } from '../domain/notebooks';
+import { isSwatchId, cleanTagStyles, type TagStyle } from '../domain/colors';
 import { routeHref, type View, parseRoute } from '../app/route';
 
 export const index = new SearchIndex();
@@ -98,7 +100,7 @@ export async function init() {
       ready: true,
       notes: Object.fromEntries(live.map((n) => [n.id, n])),
       notebooks: Object.fromEntries(notebooks.map((b) => [b.id, b])),
-      prefs: { ...store.get().prefs, ...prefs },
+      prefs: { ...store.get().prefs, ...prefs, tagStyles: cleanTagStyles(prefs.tagStyles), collapsedNotebooks: Array.isArray(prefs.collapsedNotebooks) ? prefs.collapsedNotebooks : [] },
     });
     applyTheme(prefs.theme);
     void checkStorage();
@@ -145,6 +147,61 @@ async function savePrefs(p: Partial<Prefs>) {
 
 export function setTheme(t: Theme) { applyTheme(t); void savePrefs({ theme: t }); }
 export function setRetention(days: number) { void savePrefs({ retentionDays: days }); }
+export function setListView(v: ListView) { void savePrefs({ listView: v }); }
+export function toggleNotebookCollapsed(id: string) {
+  const cur = store.get().prefs.collapsedNotebooks;
+  void savePrefs({ collapsedNotebooks: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });
+}
+export function setTagStyle(path: string, style: TagStyle | null) {
+  const next = { ...store.get().prefs.tagStyles };
+  if (style && (style.color || style.icon)) next[path] = style; else delete next[path];
+  void savePrefs({ tagStyles: next });
+}
+
+/* -------------------------------------------------------------- note colour */
+
+export function setNoteColor(ids: string[], color: string | null) {
+  if (color !== null && !isSwatchId(color)) return;
+  ids.forEach((id) => patchMeta(id, { color }));
+}
+
+/* ------------------------------------------------------------- bulk actions */
+
+export function clearSelection() { store.set({ selection: [], selectAnchor: null }); }
+export function toggleSelected(id: string) {
+  store.set((s) => ({ selection: s.selection.includes(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id], selectAnchor: id }));
+}
+/** Ticks every note between the anchor and `id` (inclusive) in list order. */
+export function selectRange(id: string, orderedIds: string[]) {
+  const { selectAnchor, selection } = store.get();
+  const a = selectAnchor ? orderedIds.indexOf(selectAnchor) : -1;
+  const b = orderedIds.indexOf(id);
+  if (a < 0 || b < 0) { toggleSelected(id); return; }
+  const [lo, hi] = a < b ? [a, b] : [b, a];
+  store.set({ selection: [...new Set([...selection, ...orderedIds.slice(lo, hi + 1)])] });
+}
+export function selectAll(ids: string[]) { store.set({ selection: [...ids] }); }
+
+function undoable(ids: string[], patch: Partial<Note>, message: string) {
+  const before = ids.map((id) => store.get().notes[id]).filter(Boolean) as Note[];
+  if (!before.length) return;
+  before.forEach((n) => commit(touch(n, patch)));
+  clearSelection();
+  const r = store.get().route;
+  if (r.noteId && ids.includes(r.noteId)) closeNote();
+  toast(message, 'success', { label: 'Undo', run: () => before.forEach((n) => { const cur = store.get().notes[n.id]; if (cur) commit(touch(cur, { state: n.state, trashedAt: n.trashedAt, pinned: n.pinned, notebookId: n.notebookId, tags: n.tags })); }) });
+}
+const plural = (n: number) => `${n} note${n === 1 ? '' : 's'}`;
+export const bulkArchive = (ids: string[]) => undoable(ids, { state: 'archived', trashedAt: null }, `${plural(ids.length)} archived`);
+export const bulkTrash = (ids: string[]) => undoable(ids, { state: 'trashed', trashedAt: Date.now(), pinned: false }, `${plural(ids.length)} moved to Trash`);
+export const bulkMove = (ids: string[], notebookId: string | null) => undoable(ids, { notebookId }, `${plural(ids.length)} moved`);
+export function bulkPin(ids: string[], pinned: boolean) { ids.forEach((id) => patchMeta(id, { pinned })); clearSelection(); }
+export function bulkAddTags(ids: string[], tags: string[]) {
+  const add = normalizeTags(tags);
+  ids.forEach((id) => { const n = store.get().notes[id]; if (n) patchMeta(id, { tags: normalizeTags([...n.tags, ...add]) }); });
+  clearSelection();
+  toast(`Tagged ${plural(ids.length)}`, 'success');
+}
 
 /* --------------------------------------------------------------- navigation */
 
@@ -276,14 +333,23 @@ export function duplicate(id: string) {
 
 /* --------------------------------------------------------------- notebooks */
 
-export function saveNotebook(id: string | null, name: string, hue: number) {
+export function saveNotebook(id: string | null, name: string, hue: number, parentId?: string | null) {
   const clean = name.trim().slice(0, 80);
   if (!clean || !repo) return false;
   const now = Date.now();
   const existing = id ? store.get().notebooks[id] : null;
+  const all = Object.values(store.get().notebooks);
+  let parent = parentId === undefined ? (existing?.parentId ?? null) : parentId;
+  if (existing && parent !== existing.parentId) {
+    const check = canMoveNotebook(existing.id, parent, all);
+    if (!check.ok) { toast(check.reason, 'error'); return false; }
+  } else if (!existing && parent && depthOf(parent, all) >= MAX_NOTEBOOK_DEPTH) {
+    toast(`Notebooks can be nested ${MAX_NOTEBOOK_DEPTH} levels deep at most.`, 'error'); return false;
+  }
+  if (parent && !store.get().notebooks[parent]) parent = null;
   const nb: Notebook = existing
-    ? { ...existing, name: clean, hue, updatedAt: now }
-    : { id: newId(), name: clean, emoji: null, hue, parentId: null, sort: Object.keys(store.get().notebooks).length, examDate: null, createdAt: now, updatedAt: now, state: 'active' };
+    ? { ...existing, name: clean, hue, parentId: parent, updatedAt: now }
+    : { id: newId(), name: clean, emoji: null, hue, parentId: parent, sort: Object.keys(store.get().notebooks).length, examDate: null, createdAt: now, updatedAt: now, state: 'active' };
   store.set((s) => ({ notebooks: { ...s.notebooks, [nb.id]: nb } }));
   repo.putNotebook(nb).catch(() => toast("Couldn't save the notebook. Try again.", 'error'));
   return nb.id;
@@ -293,15 +359,19 @@ export function deleteNotebook(id: string) {
   const nb = store.get().notebooks[id];
   if (!nb || !repo) return;
   const affected = Object.values(store.get().notes).filter((n) => n.notebookId === id);
-  affected.forEach((n) => commit(touch(n, { notebookId: null })));
+  affected.forEach((n) => commit(touch(n, { notebookId: nb.parentId })));
+  // Sub-notebooks move up one level; nothing inside is lost.
+  const children = Object.values(store.get().notebooks).filter((b) => b.parentId === id).map((b) => ({ ...b, parentId: nb.parentId, updatedAt: Date.now() }));
   store.set((s) => {
     const notebooks = { ...s.notebooks };
     delete notebooks[id];
+    children.forEach((c) => { notebooks[c.id] = c; });
     return { notebooks };
   });
+  repo.putNotebooks(children).catch(() => toast("Couldn't update the sub-notebooks. Try again.", 'error'));
   repo.deleteNotebook(id).catch(() => toast("Couldn't remove the notebook. Try again.", 'error'));
   if (store.get().route.view.kind === 'notebook') goView({ kind: 'all' });
-  toast(`Notebook deleted. ${affected.length} note${affected.length === 1 ? '' : 's'} moved to Inbox.`, 'success');
+  toast(`Notebook deleted. ${affected.length} note${affected.length === 1 ? '' : 's'} moved to ${nb.parentId && store.get().notebooks[nb.parentId] ? `“${store.get().notebooks[nb.parentId].name}”` : 'Inbox'}.`, 'success');
 }
 
 /* -------------------------------------------------------------- onboarding */

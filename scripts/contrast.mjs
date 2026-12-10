@@ -11,6 +11,8 @@ const pairs = [
   ['ink-3', 'paper', 4.5], ['ink-3', 'surface', 4.5], ['ink-3', 'surface-2', 4.5], ['accent', 'paper', 4.5], ['accent', 'accent-soft', 4.5], ['accent-ink', 'accent', 4.5],
   ['accent-ink', 'accent-hover', 4.5], ['highlight-ink', 'highlight', 4.5], ['danger', 'paper', 4.5], ['ok', 'paper', 4.5], ['focus', 'paper', 3], ['line-strong', 'paper', 1.5],
 ];
+for (const n of ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'grey']) pairs.push([`sw-${n}`, 'paper', 4.5], [`sw-${n}`, 'surface-2', 4.5]);
+for (let i = 0; i < 8; i++) pairs.push([`hue-${i}`, 'paper', 3]);
 let fail = 0;
 for (const [t, v] of Object.entries(themes)) for (const [f, b, min] of pairs) {
   const r = ratio(v[f], v[b]); const pass = r >= min; if (!pass) fail++;

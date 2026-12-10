@@ -30,10 +30,10 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | A05 | Favorites / shortcuts list | Roam shortcuts S10; Notion favorites S1 | sidebar section on D/T; tab in mobile nav | none | S1 | Done |
 | A06 | Archive and unarchive | Google Keep S7; Bear S14 | same | archived notes stay searchable on request | S1 | Done |
 | A07 | Trash, restore, delete forever, retention window (30 days) | baseline; Keep archive recovery S7 | same; confirm before delete forever | purge job runs on app start | S1 | Done |
-| A08 | Note colour | Google Keep S7 | colour chip in note menu; accessible names, never colour-only | contrast checked per theme | S2 | Planned |
+| A08 | Note colour | Google Keep S7 | colour chip in note menu; accessible names, never colour-only | contrast checked per theme | S2 | Done |
 | A09 | Quick capture (one-key new note, share target, quick note) | Apple Quick Note S6; Notion fast entry S1 | D: `N` and global palette; M: FAB + PWA shortcut; share target needs installed PWA (Android) | iOS Safari has no Web Share Target; alternative: paste/`/new?text=` URL | S1 (in-app) / S6 (share target) | In progress |
-| A10 | Multi-select and bulk actions | baseline | D: checkbox on hover/shift-click; M: long-press | confirm destructive bulk actions | S2 | Planned |
-| A11 | List density and card view | Keep S7 (single/multi column); Apple Notes S6 (thumbnail cards) | list default; card grid on D/T | none | S2 | Planned |
+| A10 | Multi-select and bulk actions | baseline | D: checkbox on hover/shift-click; M: long-press | confirm destructive bulk actions | S2 | Done |
+| A11 | List density and card view | Keep S7 (single/multi column); Apple Notes S6 (thumbnail cards) | list default; card grid on D/T | none | S2 | Done |
 | A12 | Two notes side by side | Notability Multi-Note S12; Obsidian panes S3 | D/T only; M shows one at a time | needs ≥ 900 px width | S2 | Planned |
 | A13 | Word count and reading time | Obsidian status bar S2; Roam word-count component S10 | footer line on D/T; compact line on M | computed locally | S1 | Done |
 
@@ -65,7 +65,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
 |---|---|---|---|---|---|---|
 | C01 | Notebooks (one per course or subject) | Evernote S4; Joplin S8; OneNote S5; Notability subjects S12 | sidebar; M: Notebooks tab | none | S1 | Done |
-| C02 | Nested notebooks and sections | OneNote section groups S5; Joplin sub-notebooks S8; Apple subfolders S6 | tree with expand/collapse | depth limit 4 for usability | S2 | Planned |
+| C02 | Nested notebooks and sections | OneNote section groups S5; Joplin sub-notebooks S8; Apple subfolders S6 | tree with expand/collapse | depth limit 4 for usability | S2 | Done |
 | C03 | Tags, including nested tags (`course/topic`) | Bear S14; Standard Notes S13; Evernote S4 | sidebar tag tree; tag picker in editor | none | S1 (flat + `/` paths) | In progress |
 | C04 | Inline `#tags` in text | Bear S14; Keep hashtag labels S7 | autocomplete popover | parsing must ignore code blocks and URLs | S2 | Planned |
 | C05 | Wiki links `[[Note]]` and backlinks panel | Obsidian S2; Bear S14; Roam S10; Logseq S9; RemNote S11 | autocomplete; backlinks panel D/T, sheet on M | rename updates links (needs stable note IDs, see DATA_MODEL) | S2 | Planned |
@@ -76,7 +76,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | C10 | Properties (typed metadata) and table/board views | Obsidian Properties and Bases S2; Notion databases S1 | table view D/T; M card list | schema stability, see DATA_MODEL `properties` | S4 | Backlog |
 | C11 | Relations and rollups | Notion S1 | D/T only | depends on C10 | S8 | Backlog |
 | C12 | Canvas / whiteboard of notes | Obsidian Canvas S2; Logseq whiteboards S9 | D/T pan-zoom; M view-only first | pointer-event based, touch tested | S4 | Backlog |
-| C13 | Tag icons and colours | Bear TagCons S14 | tag editor | never colour-only | S2 | Planned |
+| C13 | Tag icons and colours | Bear TagCons S14 | tag editor | never colour-only | S2 | Done |
 | C14 | Course dashboard: notes per course, next exam, due cards | own (study focus; informed by RemNote exam scheduler S11) | home screen | depends on G08/G09 | S3 | Backlog |
 
 ## D. Search

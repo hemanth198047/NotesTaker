@@ -21,6 +21,8 @@
   --warn-soft: #FBEFD0;
   --info-soft: #E4EAF6;
   --focus: #1D5FA8;
+  --hue-0: #B8420C; --hue-1: #3F6B2A; --hue-2: #0B6B6B; --hue-3: #1D5FA8; --hue-4: #5B45B5; --hue-5: #8F2D77; --hue-6: #B02A4A; --hue-7: #4A5470;
+  --sw-red: #B42318; --sw-orange: #B03D0A; --sw-yellow: #7D5500; --sw-green: #1A6B43; --sw-blue: #1D5FA8; --sw-purple: #6D3FA0; --sw-grey: #5A6275;
   --scrim: rgba(24, 28, 40, 0.42);
   --shadow: 0 1px 2px rgba(31, 42, 68, .08), 0 8px 24px rgba(31, 42, 68, .14);
 
@@ -58,6 +60,8 @@
   --warn-soft: #3A3115;
   --info-soft: #232C40;
   --focus: #7DB4F2;
+  --hue-0: #F59E5B; --hue-1: #9BD07A; --hue-2: #5FD0CF; --hue-3: #7DB4F2; --hue-4: #B3A2F5; --hue-5: #E69AD4; --hue-6: #F595AE; --hue-7: #B3BBD0;
+  --sw-red: #F97066; --sw-orange: #F59E5B; --sw-yellow: #E8C547; --sw-green: #5FD39A; --sw-blue: #7DB4F2; --sw-purple: #B99AE6; --sw-grey: #A9B0C0;
   --scrim: rgba(0, 0, 0, 0.55);
   --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .5);
 }
@@ -70,6 +74,8 @@
     --accent: #F59E5B; --accent-hover: #FFB578; --accent-ink: #1B1D22; --accent-soft: #3A2C20;
     --highlight: #5B4B12; --highlight-ink: #FFF3C4; --danger: #F97066; --danger-soft: #3D2321;
     --ok: #5FD39A; --warn-soft: #3A3115; --info-soft: #232C40; --focus: #7DB4F2;
+    --hue-0: #F59E5B; --hue-1: #9BD07A; --hue-2: #5FD0CF; --hue-3: #7DB4F2; --hue-4: #B3A2F5; --hue-5: #E69AD4; --hue-6: #F595AE; --hue-7: #B3BBD0;
+  --sw-red: #F97066; --sw-orange: #F59E5B; --sw-yellow: #E8C547; --sw-green: #5FD39A; --sw-blue: #7DB4F2; --sw-purple: #B99AE6; --sw-grey: #A9B0C0;
     --scrim: rgba(0, 0, 0, 0.55);
     --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .5);
   }

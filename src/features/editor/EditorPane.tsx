@@ -8,7 +8,7 @@ import type { Note } from '../../domain/types';
 import { useStore } from '../../state/store';
 import {
   archiveNote, closeNote, confirmDeleteForever, duplicate, editNote, exportNoteMarkdown, markDirty, moveToNotebook,
-  restoreNote, retrySaveNow, setTags, toggleFavorite, togglePin, trashNote, unarchiveNote,
+  openDialog, restoreNote, retrySaveNow, setTags, toggleFavorite, togglePin, trashNote, unarchiveNote,
 } from '../../state/actions';
 import { isSafeUrl } from '../../domain/sanitize';
 import { readingMinutes, wordCount } from '../../domain/notes';
@@ -17,7 +17,7 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { MenuButton } from '../../ui/Menu';
 import { Dialog } from '../../ui/Dialog';
 import { formatFull, daysLeft } from '../../ui/format';
-import { NOTEBOOK_HUES } from '../../brand';
+
 
 /* ---------------------------------------------------------------- save state */
 
@@ -135,9 +135,9 @@ function TagBar({ note }: { note: Note }) {
   const book = note.notebookId ? notebooks[note.notebookId] : undefined;
   return (
     <div className="meta-bar">
-      <label className="nb-select" style={book ? ({ '--nb': NOTEBOOK_HUES[book.hue % 8].light } as React.CSSProperties) : undefined}>
+      <label className="nb-select" style={book ? ({ '--nb': `var(--hue-${book.hue % 8})` } as React.CSSProperties) : undefined}>
         <span className="sr-only">Notebook</span>
-        <span className="nb-dot" aria-hidden="true" style={{ background: book ? NOTEBOOK_HUES[book.hue % 8].light : 'var(--ink-3)' }} />
+        <span className="nb-dot" aria-hidden="true" style={{ background: book ? `var(--hue-${book.hue % 8})` : 'var(--ink-3)' }} />
         <select value={note.notebookId ?? ''} disabled={locked} onChange={(e) => moveToNotebook(note.id, e.target.value || null)}>
           <option value="">Inbox</option>
           {books.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -169,6 +169,7 @@ function TagBar({ note }: { note: Note }) {
 
 export function EditorPane({ note }: { note: Note }) {
   const retention = useStore((s) => s.prefs.retentionDays);
+  const nbHue = useStore((s) => (note.notebookId ? s.notebooks[note.notebookId]?.hue : undefined));
   const trashed = note.state === 'trashed';
   const [linkOpen, setLinkOpen] = useState(false);
   const [title, setTitle] = useState(note.title);
@@ -238,6 +239,7 @@ export function EditorPane({ note }: { note: Note }) {
     { label: note.pinned ? 'Unpin' : 'Pin to top', icon: 'pin' as const, onSelect: () => togglePin(note.id), disabled: trashed },
     { label: note.favorite ? 'Remove from favourites' : 'Add to favourites', icon: 'star' as const, onSelect: () => toggleFavorite(note.id), disabled: trashed },
     { label: 'Duplicate', icon: 'copy' as const, onSelect: () => { flush(); duplicate(note.id); } },
+    { label: 'Colour…', icon: 'highlight' as const, onSelect: () => openDialog({ kind: 'noteColor', ids: [note.id] }), disabled: trashed },
     { label: 'Download as Markdown', icon: 'download' as const, onSelect: () => { flush(); exportNoteMarkdown(note.id); } },
     { separator: true, label: '' },
     note.state === 'archived'
@@ -247,7 +249,7 @@ export function EditorPane({ note }: { note: Note }) {
   ];
 
   return (
-    <article className="editor-pane" aria-label="Note editor">
+    <article className="editor-pane" aria-label="Note editor" style={nbHue !== undefined ? ({ '--nb': `var(--hue-${nbHue % 8})` } as React.CSSProperties) : undefined}>
       <header className="ed-head">
         <button type="button" className="icon-btn back-btn" aria-label="Back to notes" onClick={() => { flush(); closeNote(); }}><Icon name="back" /></button>
         <SaveState />

@@ -3,9 +3,12 @@ import { Dialog } from '../../ui/Dialog';
 import { Icon, type IconName } from '../../ui/Icon';
 import { useStore, type Theme } from '../../state/store';
 import {
-  closeDialog, exportBackup, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme,
+  closeDialog, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme,
 } from '../../state/actions';
 import { NOTEBOOK_HUES, BRAND } from '../../brand';
+import { SWATCHES, TAG_ICONS, type TagIcon } from '../../domain/colors';
+import { buildNotebookTree, canMoveNotebook, type NotebookNode } from '../../domain/notebooks';
+import { normalizeTags } from '../../domain/tags';
 import { TEMPLATES } from '../../domain/templates';
 import { canInstall, isStandalone, onInstallChange, promptInstall } from '../../app/pwa';
 
@@ -122,36 +125,133 @@ export function ShortcutsDialog() {
   );
 }
 
-export function NotebookDialog({ id }: { id: string | null }) {
+function flatten(nodes: NotebookNode[], out: NotebookNode[] = []): NotebookNode[] {
+  for (const n of nodes) { out.push(n); flatten(n.children, out); }
+  return out;
+}
+
+export function NotebookDialog({ id, parentId: initialParent }: { id: string | null; parentId?: string | null }) {
   const existing = useStore((s) => (id ? s.notebooks[id] : undefined));
-  const count = useStore((s) => Object.keys(s.notebooks).length);
+  const notebooks = useStore((s) => s.notebooks);
   const [name, setName] = useState(existing?.name ?? '');
-  const [hue, setHue] = useState(existing?.hue ?? count % 8);
+  const [hue, setHue] = useState(existing?.hue ?? Object.keys(notebooks).length % 8);
+  const [parent, setParent] = useState<string>(existing?.parentId ?? initialParent ?? '');
   const [err, setErr] = useState('');
   useEffect(() => { setErr(''); }, [name]);
+  const all = Object.values(notebooks);
+  const options = flatten(buildNotebookTree(all)).filter((n) => {
+    if (!id) return n.depth + 1 < 4;
+    return canMoveNotebook(id, n.notebook.id, all).ok || n.notebook.id === existing?.parentId;
+  });
   const submit = () => {
     if (!name.trim()) { setErr('Give the notebook a name, like “Organic Chemistry”.'); return; }
-    saveNotebook(id, name, hue);
+    if (saveNotebook(id, name, hue, parent || null) === false) return;
     closeDialog();
   };
   return (
-    <Dialog title={id ? 'Edit notebook' : 'New notebook'} size="sm" onClose={closeDialog}
+    <Dialog title={id ? 'Edit notebook' : initialParent ? 'New sub-notebook' : 'New notebook'} size="sm" onClose={closeDialog}
       footer={<><span className="spacer" /><button type="button" className="btn btn-secondary" onClick={closeDialog}>Cancel</button><button type="button" className="btn btn-primary" onClick={submit}>{id ? 'Save' : 'Create'}</button></>}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label className="field-label" htmlFor="nb-name">Name</label>
         <input id="nb-name" data-autofocus className="field" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Organic Chemistry" autoComplete="off" aria-invalid={!!err} aria-describedby={err ? 'nb-err' : undefined} />
         {err && <p id="nb-err" className="field-error">{err}</p>}
+        <label className="field-label spaced" htmlFor="nb-parent">Inside</label>
+        <select id="nb-parent" className="field" value={parent} onChange={(e) => setParent(e.target.value)}>
+          <option value="">Top level</option>
+          {options.filter((o) => o.notebook.id !== id).map((o) => (
+            <option key={o.notebook.id} value={o.notebook.id}>{'\u00A0\u00A0'.repeat(o.depth)}{o.notebook.name}</option>
+          ))}
+        </select>
         <fieldset className="hue-set">
           <legend className="field-label">Colour</legend>
           <div className="hues" role="radiogroup" aria-label="Notebook colour">
             {NOTEBOOK_HUES.map((h, i) => (
-              <button key={h.name} type="button" role="radio" aria-checked={hue === i} aria-label={h.name} title={h.name} className={`hue${hue === i ? ' on' : ''}`} style={{ background: h.light }} onClick={() => setHue(i)}>
+              <button key={h.name} type="button" role="radio" aria-checked={hue === i} aria-label={h.name} title={h.name} className={`hue${hue === i ? ' on' : ''}`} style={{ background: `var(--hue-${i})` }} onClick={() => setHue(i)}>
                 {hue === i && <Icon name="check" size={16} />}
               </button>
             ))}
           </div>
         </fieldset>
       </form>
+    </Dialog>
+  );
+}
+
+function SwatchPicker({ value, onPick, label }: { value: string | null; onPick: (id: string | null) => void; label: string }) {
+  return (
+    <div className="swatches" role="radiogroup" aria-label={label}>
+      <button type="button" role="radio" aria-checked={value === null} className={`swatch none${value === null ? ' on' : ''}`} onClick={() => onPick(null)}>
+        <span className="swatch-dot" aria-hidden="true"><Icon name="x" size={14} /></span> None
+      </button>
+      {SWATCHES.map((sw) => (
+        <button key={sw.id} type="button" role="radio" aria-checked={value === sw.id} className={`swatch${value === sw.id ? ' on' : ''}`} onClick={() => onPick(sw.id)}>
+          <span className="swatch-dot" style={{ background: `var(--sw-${sw.id})` }} aria-hidden="true">{value === sw.id && <Icon name="check" size={14} />}</span> {sw.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function NoteColorDialog({ ids }: { ids: string[] }) {
+  const current = useStore((s) => (ids.length === 1 ? s.notes[ids[0]]?.color ?? null : null));
+  return (
+    <Dialog title={ids.length > 1 ? `Colour ${ids.length} notes` : 'Note colour'} size="sm" onClose={closeDialog}
+      footer={<><span className="spacer" /><button type="button" className="btn btn-secondary" onClick={closeDialog}>Done</button></>}>
+      <p className="muted">A colour helps you spot a note in the list. Its name is shown too, so it never relies on colour alone.</p>
+      <SwatchPicker label="Note colour" value={current} onPick={(c) => { setNoteColor(ids, c); }} />
+    </Dialog>
+  );
+}
+
+export function TagStyleDialog({ path }: { path: string }) {
+  const style = useStore((s) => s.prefs.tagStyles[path]);
+  const color = style?.color ?? null;
+  const icon = style?.icon ?? null;
+  return (
+    <Dialog title={`Appearance of #${path}`} size="sm" onClose={closeDialog}
+      footer={<><button type="button" className="btn btn-quiet" onClick={() => setTagStyle(path, null)}>Reset</button><span className="spacer" /><button type="button" className="btn btn-secondary" onClick={closeDialog}>Done</button></>}>
+      <p className="field-label">Colour</p>
+      <SwatchPicker label="Tag colour" value={color} onPick={(c) => setTagStyle(path, { color: c, icon })} />
+      <p className="field-label spaced">Icon</p>
+      <div className="swatches" role="radiogroup" aria-label="Tag icon">
+        <button type="button" role="radio" aria-checked={icon === null} className={`swatch${icon === null ? ' on' : ''}`} onClick={() => setTagStyle(path, { color, icon: null })}>#</button>
+        {TAG_ICONS.map((ic: TagIcon) => (
+          <button key={ic} type="button" role="radio" aria-checked={icon === ic} aria-label={ic} className={`swatch icon-only${icon === ic ? ' on' : ''}`} onClick={() => setTagStyle(path, { color, icon: ic })}><Icon name={ic} size={18} /></button>
+        ))}
+      </div>
+    </Dialog>
+  );
+}
+
+export function BulkTagDialog({ ids }: { ids: string[] }) {
+  const [text, setText] = useState('');
+  const submit = () => { const tags = normalizeTags(text.split(/[\s,]+/).filter(Boolean)); if (!tags.length) return; bulkAddTags(ids, tags); closeDialog(); };
+  return (
+    <Dialog title={`Add tags to ${ids.length} note${ids.length === 1 ? '' : 's'}`} size="sm" onClose={closeDialog}
+      footer={<><span className="spacer" /><button type="button" className="btn btn-secondary" onClick={closeDialog}>Cancel</button><button type="button" className="btn btn-primary" onClick={submit} disabled={!normalizeTags(text.split(/[\s,]+/).filter(Boolean)).length}>Add tags</button></>}>
+      <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <label className="field-label" htmlFor="bulk-tags">Tags, separated by spaces</label>
+        <input id="bulk-tags" data-autofocus className="field" value={text} onChange={(e) => setText(e.target.value)} placeholder="exam chem/organic" autoComplete="off" />
+      </form>
+    </Dialog>
+  );
+}
+
+export function BulkMoveDialog({ ids }: { ids: string[] }) {
+  const notebooks = useStore((s) => s.notebooks);
+  const rows = flatten(buildNotebookTree(Object.values(notebooks)));
+  const pick = (id: string | null) => { bulkMove(ids, id); closeDialog(); };
+  return (
+    <Dialog title={`Move ${ids.length} note${ids.length === 1 ? '' : 's'}`} size="sm" onClose={closeDialog}>
+      <ul className="pick-list">
+        <li><button type="button" className="pick" data-autofocus onClick={() => pick(null)}><Icon name="inbox" size={18} /> Inbox (no notebook)</button></li>
+        {rows.map((n) => (
+          <li key={n.notebook.id}><button type="button" className="pick" style={{ paddingLeft: 12 + n.depth * 16 }} onClick={() => pick(n.notebook.id)}>
+            <span className="nb-dot" style={{ background: `var(--hue-${n.notebook.hue % 8})` }} aria-hidden="true" /> {n.notebook.name}
+          </button></li>
+        ))}
+      </ul>
+      {rows.length === 0 && <p className="muted">You have no notebooks yet. Create one from the sidebar first.</p>}
     </Dialog>
   );
 }

@@ -7,7 +7,7 @@ import { Sidebar } from '../features/sidebar/Sidebar';
 import { NoteList, listIds } from '../features/list/NoteList';
 import { EditorPane } from '../features/editor/EditorPane';
 import { Palette } from '../features/palette/Palette';
-import { ConfirmDialog, NotebookDialog, SettingsDialog, ShortcutsDialog, TemplatesDialog } from '../features/settings/Dialogs';
+import { BulkMoveDialog, BulkTagDialog, ConfirmDialog, NoteColorDialog, NotebookDialog, TagStyleDialog, SettingsDialog, ShortcutsDialog, TemplatesDialog } from '../features/settings/Dialogs';
 import { Welcome } from '../features/onboarding/Welcome';
 import { Toasts } from '../ui/Toasts';
 import { Icon } from '../ui/Icon';
@@ -85,7 +85,11 @@ function DialogHost() {
     case 'shortcuts': return <ShortcutsDialog />;
     case 'palette': return <Palette />;
     case 'templates': return <TemplatesDialog />;
-    case 'notebook': return <NotebookDialog id={d.id} />;
+    case 'notebook': return <NotebookDialog id={d.id} parentId={d.parentId} />;
+    case 'noteColor': return <NoteColorDialog ids={d.ids} />;
+    case 'tagStyle': return <TagStyleDialog path={d.path} />;
+    case 'bulkTag': return <BulkTagDialog ids={d.ids} />;
+    case 'bulkMove': return <BulkMoveDialog ids={d.ids} />;
     case 'confirm': return <ConfirmDialog {...d} />;
   }
 }

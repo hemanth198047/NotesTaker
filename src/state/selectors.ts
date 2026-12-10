@@ -1,9 +1,10 @@
-import type { Note } from '../domain/types';
+import type { Note, Notebook } from '../domain/types';
+import { subtreeIds } from '../domain/notebooks';
 import { compareNotes } from '../domain/notes';
 import { tagMatches } from '../domain/tags';
 import type { View } from '../app/route';
 
-export function notesForView(notes: Note[], view: View): Note[] {
+export function notesForView(notes: Note[], view: View, notebooks: Notebook[] = []): Note[] {
   const active = (n: Note) => n.state === 'active';
   let out: Note[];
   switch (view.kind) {
@@ -11,7 +12,7 @@ export function notesForView(notes: Note[], view: View): Note[] {
     case 'favorites': out = notes.filter((n) => active(n) && n.favorite); break;
     case 'archive': out = notes.filter((n) => n.state === 'archived'); break;
     case 'trash': return notes.filter((n) => n.state === 'trashed').sort((a, b) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0));
-    case 'notebook': out = notes.filter((n) => active(n) && n.notebookId === view.id); break;
+    case 'notebook': { const ids = subtreeIds(view.id, notebooks); out = notes.filter((n) => active(n) && n.notebookId !== null && ids.has(n.notebookId)); break; }
     case 'tag': out = notes.filter((n) => active(n) && n.tags.some((t) => tagMatches(t, view.path))); break;
     default: out = notes.filter(active);
   }
@@ -33,4 +34,15 @@ export function countNotes(notes: Note[]): Counts {
     }
   }
   return c;
+}
+
+/** Notes per notebook including everything in its sub-notebooks. */
+export function rolledNotebookCounts(byNotebook: Record<string, number>, notebooks: Notebook[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const b of notebooks) {
+    let total = 0;
+    for (const id of subtreeIds(b.id, notebooks)) total += byNotebook[id] ?? 0;
+    out[b.id] = total;
+  }
+  return out;
 }

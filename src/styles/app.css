@@ -360,3 +360,60 @@
   .app[data-welcome='true'] .list-pane, .app[data-welcome='true'] .tabbar, .app[data-welcome='true'] .new-btn { display: none; }
   .app[data-welcome='true'][data-note-open][data-view] .main-pane { display: flex !important; }
 }
+
+/* ---------- Stage 2.1: notebook tree, selection, list layouts, colours ---------- */
+.nb-tree, .nb-children { list-style: none; margin: 0; padding: 0; }
+.nb-row { padding-right: 2px; }
+.nb-row .twisty, .tag-row .twisty { border-radius: var(--r-sm); }
+.nb-row .twisty:hover, .tag-row .twisty:hover { background: var(--surface-2); color: var(--ink); }
+.tag-row .nb-more { opacity: 0; }
+.tag-row:hover .nb-more, .tag-row:focus-within .nb-more { opacity: 1; }
+@media (hover: none) { .tag-row .nb-more { opacity: 1; } }
+.tag-hash { display: inline-grid; place-items: center; }
+.field-label.spaced { margin-top: 16px; }
+.spacer { flex: 1; }
+.muted { color: var(--ink-2); }
+select.field { appearance: auto; }
+
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px 0 8px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--raised); color: var(--ink); }
+.swatch:hover { background: var(--surface-2); }
+.swatch.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 650; }
+.swatch.icon-only { padding: 0 11px; min-width: 40px; justify-content: center; }
+.swatch-dot { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; border: 1px solid transparent; }
+:root[data-theme='dark'] .swatch-dot { color: #1B1D22; }
+.swatch.none .swatch-dot { border-color: var(--line-strong); color: var(--ink-3); background: transparent; }
+.pick-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.pick { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--r-md); text-align: left; }
+.pick:hover { background: var(--surface-2); }
+
+/* rows: the checkbox sits over the left edge, shown on hover, focus, or while selecting */
+.row-item { position: relative; list-style: none; }
+.row-check { position: absolute; z-index: 2; left: 4px; top: 12px; width: 24px; height: 24px; display: grid; place-items: center; border: 2px solid var(--ink-3); border-radius: 6px; background: var(--raised); color: transparent; opacity: 0; transition: opacity var(--t-fast); }
+.row-item:hover .row-check, .row-check:focus-visible, .row-item.ticked .row-check, .rows:has(.ticked) .row-check { opacity: 1; }
+.row-item.ticked .row-check { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.rows:has(.ticked) .row, .row-item:hover .row-check ~ .row { }
+.rows:has(.ticked) .row { padding-left: 38px; }
+.row-item.ticked .row { background: var(--accent-soft); }
+@media (hover: none) { .row-check { display: none; } .rows:has(.ticked) .row { padding-left: 16px; } .row-item.ticked .row { box-shadow: inset 4px 0 0 var(--accent); } }
+.row.has-color { box-shadow: inset 4px 0 0 var(--note-color); }
+.row.has-color.selected { box-shadow: inset 4px 0 0 var(--note-color), inset 7px 0 0 var(--accent); }
+.rows > li.row-item:first-child > .row { border-top-color: transparent; }
+.bulk-bar { background: var(--accent-soft); gap: 6px; }
+.bulk-count { font-weight: 650; }
+
+/* compact list */
+.rows-compact .row { padding-block: 7px; gap: 0; }
+.rows-compact .row-preview { display: none; }
+.rows-compact .row-meta { margin-top: 0; }
+.rows-compact .row-tag { display: none; }
+/* cards */
+.rows-cards { display: grid; grid-template-columns: 1fr; gap: 10px; padding: 4px 12px; }
+.rows-cards .row-item { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--raised); overflow: hidden; }
+.rows-cards .row { border-top: 0; padding: 14px; min-height: 120px; }
+.rows-cards .row-preview { -webkit-line-clamp: 3; }
+.rows-cards .row.selected { box-shadow: inset 0 0 0 2px var(--accent); }
+.rows-cards .row-check { top: 10px; }
+.rows-cards .row-check { left: auto; right: 10px; top: auto; bottom: 10px; }
+.rows-cards .row-item:has(.ticked), .rows-cards .row-item.ticked { border-color: var(--accent); }
+.rows-cards:has(.ticked) .row { padding-left: 14px; }

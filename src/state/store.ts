@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Note, Notebook } from '../domain/types';
 import type { Route } from '../app/route';
+import type { TagStyle } from '../domain/colors';
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 export type Theme = 'system' | 'light' | 'dark';
@@ -18,10 +19,15 @@ export type DialogState =
   | { kind: 'shortcuts' }
   | { kind: 'palette' }
   | { kind: 'templates' }
-  | { kind: 'notebook'; id: string | null }
+  | { kind: 'notebook'; id: string | null; parentId?: string | null }
+  | { kind: 'noteColor'; ids: string[] }
+  | { kind: 'tagStyle'; path: string }
+  | { kind: 'bulkTag'; ids: string[] }
+  | { kind: 'bulkMove'; ids: string[] }
   | { kind: 'confirm'; title: string; body: string; confirmLabel: string; danger?: boolean; run: () => void };
 
-export interface Prefs { theme: Theme; retentionDays: number; welcomeDone: boolean }
+export type ListView = 'comfortable' | 'compact' | 'cards';
+export interface Prefs { theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[] }
 
 export interface AppState {
   ready: boolean;
@@ -40,6 +46,9 @@ export interface AppState {
   route: Route;
   drawerOpen: boolean;
   lastBrowseHash: string;
+  /** Ids of notes ticked for a bulk action, in the order they were ticked. */
+  selection: string[];
+  selectAnchor: string | null;
 }
 
 const initial: AppState = {
@@ -47,7 +56,7 @@ const initial: AppState = {
   loadError: null,
   notes: {},
   notebooks: {},
-  prefs: { theme: 'system', retentionDays: 30, welcomeDone: false },
+  prefs: { theme: 'system', retentionDays: 30, welcomeDone: false, listView: 'comfortable', tagStyles: {}, collapsedNotebooks: [] },
   save: 'idle',
   saveError: null,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -59,6 +68,8 @@ const initial: AppState = {
   route: { view: { kind: 'all' }, noteId: null, create: false },
   drawerOpen: false,
   lastBrowseHash: '#/all',
+  selection: [],
+  selectAnchor: null,
 };
 
 let state = initial;

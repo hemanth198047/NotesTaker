@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../../state/store';
-import { countNotes } from '../../state/selectors';
+import { countNotes, rolledNotebookCounts } from '../../state/selectors';
+import { buildNotebookTree, type NotebookNode } from '../../domain/notebooks';
+import { swatchById } from '../../domain/colors';
 import { buildTagTree, type TagNode } from '../../domain/tags';
 import { routeHref, sameView, type View } from '../../app/route';
-import { NOTEBOOK_HUES, BRAND } from '../../brand';
+import { BRAND } from '../../brand';
 import { Icon, type IconName } from '../../ui/Icon';
 import { MenuButton } from '../../ui/Menu';
-import { deleteNotebook, newNote, openDialog, setDrawer, setTheme } from '../../state/actions';
+import { deleteNotebook, newNote, openDialog, setDrawer, setTheme, toggleNotebookCollapsed } from '../../state/actions';
 
 function NavLink({ view, icon, label, count, current, dot }: { view: View; icon?: IconName; label: string; count?: number; current: View; dot?: string }) {
   const active = sameView(view, current);
@@ -21,6 +23,8 @@ function NavLink({ view, icon, label, count, current, dot }: { view: View; icon?
 
 function TagRow({ node, current, depth }: { node: TagNode; current: View; depth: number }) {
   const [open, setOpen] = useState(true);
+  const style = useStore((s) => s.prefs.tagStyles[node.path]);
+  const sw = swatchById(style?.color);
   const view: View = { kind: 'tag', path: node.path };
   const active = sameView(view, current);
   return (
@@ -32,12 +36,42 @@ function TagRow({ node, current, depth }: { node: TagNode; current: View; depth:
           </button>
         ) : <span className="twisty-spacer" />}
         <a href={routeHref(view)} className={`nav-link tag-link${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
-          <span className="tag-hash" aria-hidden="true">#</span>
+          <span className="tag-hash" aria-hidden="true" style={sw ? { color: `var(--sw-${sw.id})` } : undefined}>{style?.icon ? <Icon name={style.icon} size={14} /> : '#'}</span>
           <span className="nav-label">{node.name}</span>
+          {sw && <span className="sr-only">, {sw.name}</span>}
           <span className="nav-count">{node.count}</span>
         </a>
+        <MenuButton label={`Options for tag ${node.name}`} buttonClassName="icon-btn small nb-more" items={[
+          { label: 'Colour and icon', icon: 'edit', onSelect: () => openDialog({ kind: 'tagStyle', path: node.path }) },
+        ]} />
       </div>
       {open && node.children.length > 0 && <ul className="tag-children">{node.children.map((c) => <TagRow key={c.path} node={c} current={current} depth={depth + 1} />)}</ul>}
+    </li>
+  );
+}
+
+function NotebookRow({ node, current, counts }: { node: NotebookNode; current: View; counts: Record<string, number> }) {
+  const b = node.notebook;
+  const collapsed = useStore((s) => s.prefs.collapsedNotebooks.includes(b.id));
+  const hasKids = node.children.length > 0;
+  return (
+    <li>
+      <div className="nb-row" style={{ paddingLeft: node.depth * 14 }}>
+        {hasKids ? (
+          <button type="button" className="twisty" aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${b.name}`} aria-expanded={!collapsed} onClick={() => toggleNotebookCollapsed(b.id)}>
+            <Icon name={collapsed ? 'chevR' : 'chevD'} size={14} />
+          </button>
+        ) : <span className="twisty-spacer" />}
+        <NavLink view={{ kind: 'notebook', id: b.id }} label={b.name} count={counts[b.id]} current={current} dot={`var(--hue-${b.hue % 8})`} />
+        <MenuButton label={`Options for ${b.name}`} buttonClassName="icon-btn small nb-more" items={[
+          { label: 'Add sub-notebook', icon: 'plus', disabled: node.depth + 1 >= 4, hint: node.depth + 1 >= 4 ? 'Max depth' : undefined, onSelect: () => openDialog({ kind: 'notebook', id: null, parentId: b.id }) },
+          { label: 'Rename, recolour or move', icon: 'edit', onSelect: () => openDialog({ kind: 'notebook', id: b.id }) },
+          { label: 'Delete notebook', icon: 'trash', danger: true, onSelect: () => openDialog({
+            kind: 'confirm', title: `Delete “${b.name}”?`, body: hasKids ? 'Its notes and sub-notebooks are kept and move up one level.' : 'The notes inside are kept and moved to your Inbox.', confirmLabel: 'Delete notebook', danger: true, run: () => deleteNotebook(b.id),
+          }) },
+        ]} />
+      </div>
+      {hasKids && !collapsed && <ul className="nb-children">{node.children.map((c) => <NotebookRow key={c.notebook.id} node={c} current={current} counts={counts} />)}</ul>}
     </li>
   );
 }
@@ -51,7 +85,8 @@ export function Sidebar() {
   const all = useMemo(() => Object.values(notes), [notes]);
   const counts = useMemo(() => countNotes(all), [all]);
   const tags = useMemo(() => buildTagTree(all.filter((n) => n.state === 'active')), [all]);
-  const books = useMemo(() => Object.values(notebooks).sort((a, b) => a.sort - b.sort), [notebooks]);
+  const tree = useMemo(() => buildNotebookTree(Object.values(notebooks)), [notebooks]);
+  const rolled = useMemo(() => rolledNotebookCounts(counts.byNotebook, Object.values(notebooks)), [counts, notebooks]);
   const cur = route.view;
   const nextTheme = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light';
 
@@ -84,18 +119,8 @@ export function Sidebar() {
             <button type="button" className="icon-btn small" aria-label="New notebook" title="New notebook" onClick={() => openDialog({ kind: 'notebook', id: null })}><Icon name="plus" size={16} /></button>
           </div>
           <div className="nav-group">
-            {books.length === 0 && <p className="side-hint">Make a notebook for each course or project.</p>}
-            {books.map((b) => (
-              <div className="nb-row" key={b.id}>
-                <NavLink view={{ kind: 'notebook', id: b.id }} label={b.name} count={counts.byNotebook[b.id]} current={cur} dot={NOTEBOOK_HUES[b.hue % 8].light} />
-                <MenuButton label={`Options for ${b.name}`} buttonClassName="icon-btn small nb-more" items={[
-                  { label: 'Rename or recolour', icon: 'edit', onSelect: () => openDialog({ kind: 'notebook', id: b.id }) },
-                  { label: 'Delete notebook', icon: 'trash', danger: true, onSelect: () => openDialog({
-                    kind: 'confirm', title: `Delete “${b.name}”?`, body: 'The notes inside are kept and moved to your Inbox.', confirmLabel: 'Delete notebook', danger: true, run: () => deleteNotebook(b.id),
-                  }) },
-                ]} />
-              </div>
-            ))}
+            {tree.length === 0 && <p className="side-hint">Make a notebook for each course or project.</p>}
+            <ul className="nb-tree">{tree.map((n) => <NotebookRow key={n.notebook.id} node={n} current={cur} counts={rolled} />)}</ul>
           </div>
 
           {tags.length > 0 && (

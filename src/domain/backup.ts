@@ -1,3 +1,4 @@
+import { isSwatchId } from './colors';
 import type { Backup, Note, Notebook } from './types';
 import { SCHEMA_VERSION } from './types';
 import { docToText, validateNote } from './notes';
@@ -39,7 +40,7 @@ export function parseBackup(json: string): Backup {
         favorite: n.favorite === true,
         state: n.state === 'archived' || n.state === 'trashed' ? n.state : 'active',
         trashedAt: n.state === 'trashed' ? num(n.trashedAt, Date.now()) : null,
-        color: typeof n.color === 'string' ? n.color : null,
+        color: isSwatchId(n.color) ? n.color : null,
         properties: n.properties && typeof n.properties === 'object' ? (n.properties as Record<string, unknown>) : {},
         createdAt: created,
         updatedAt: num(n.updatedAt, created),

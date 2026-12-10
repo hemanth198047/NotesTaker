@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useStore } from '../../state/store';
-import { index, newNote, openDialog, setDrawer, emptyTrash, restoreNote, confirmDeleteForever, go } from '../../state/actions';
+import { MenuButton } from '../../ui/Menu';
+import { swatchById } from '../../domain/colors';
+import { useStore, type ListView } from '../../state/store';
+import { index, newNote, openDialog, setDrawer, emptyTrash, restoreNote, confirmDeleteForever, go, setListView, clearSelection, toggleSelected, selectRange, selectAll, bulkArchive, bulkTrash, bulkPin } from '../../state/actions';
 import { notesForView } from '../../state/selectors';
 import { displayTitle, previewText } from '../../domain/notes';
 import { makeSnippet, type Segment } from '../../domain/search';
 import { routeHref, viewTitle, type View } from '../../app/route';
-import { NOTEBOOK_HUES } from '../../brand';
+
 import type { Note } from '../../domain/types';
 import { Icon } from '../../ui/Icon';
 import { formatWhen, daysLeft } from '../../ui/format';
@@ -16,24 +18,45 @@ function Snippet({ segs }: { segs: Segment[] }) {
   return <>{segs.map((s, i) => (s.m ? <mark key={i}>{s.t}</mark> : <span key={i}>{s.t}</span>))}</>;
 }
 
-interface RowProps { note: Note; view: View; selected: boolean; segs?: Segment[]; retention: number }
+interface RowProps { note: Note; view: View; selected: boolean; segs?: Segment[]; retention: number; ticked: boolean; selecting: boolean }
 
-function NoteRow({ note, view, selected, segs, retention }: RowProps) {
+function NoteRow({ note, view, selected, segs, retention, ticked, selecting }: RowProps) {
   const book = useStore((s) => (note.notebookId ? s.notebooks[note.notebookId] : undefined));
+  const tagStyles = useStore((s) => s.prefs.tagStyles);
   const title = displayTitle(note);
   const trashed = note.state === 'trashed';
+  const sw = swatchById(note.color);
+  const press = useRef<{ timer: number; fired: boolean } | null>(null);
+  const onClick = (e: React.MouseEvent) => {
+    if (press.current?.fired) { e.preventDefault(); press.current.fired = false; return; }
+    if (e.shiftKey) { e.preventDefault(); selectRange(note.id, listIds.current); return; }
+    if (e.ctrlKey || e.metaKey || selecting) { e.preventDefault(); toggleSelected(note.id); }
+  };
+  const startPress = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'touch') return;
+    const st = { fired: false, timer: window.setTimeout(() => { st.fired = true; if (navigator.vibrate) navigator.vibrate(10); toggleSelected(note.id); }, 480) };
+    press.current = st;
+  };
+  const endPress = () => { if (press.current) window.clearTimeout(press.current.timer); };
   return (
-    <li>
-      <a href={routeHref(view, note.id)} className={`row${selected ? ' selected' : ''}${note.pinned ? ' pinned' : ''}`} data-note-id={note.id}
-        aria-current={selected ? 'true' : undefined}>
+    <li className={`row-item${ticked ? ' ticked' : ''}`}>
+      <button type="button" role="checkbox" aria-checked={ticked} aria-label={`Select ${title}`} className="row-check" onClick={() => toggleSelected(note.id)}>
+        <Icon name="check" size={14} />
+      </button>
+      <a href={routeHref(view, note.id)} className={`row${selected ? ' selected' : ''}${note.pinned ? ' pinned' : ''}${sw ? ' has-color' : ''}`} data-note-id={note.id}
+        style={sw ? ({ '--note-color': `var(--sw-${sw.id})` } as React.CSSProperties) : undefined}
+        aria-current={selected ? 'true' : undefined} onClick={onClick} onPointerDown={startPress} onPointerUp={endPress} onPointerLeave={endPress} onPointerCancel={endPress} onContextMenu={(e) => { if (press.current?.fired) e.preventDefault(); }}>
         {note.pinned && <span className="ribbon" role="img" aria-label="Pinned" />}
-        <span className="row-title"><span className="row-title-text">{title}</span>{note.favorite && <Icon name="star" size={13} className="row-star" />}</span>
+        <span className="row-title"><span className="row-title-text">{title}</span>{note.favorite && <Icon name="star" size={13} className="row-star" />}{sw && <span className="sr-only">, colour {sw.name}</span>}</span>
         <span className="row-preview">{segs ? <Snippet segs={segs} /> : (previewText(note) || <em>No additional text</em>)}</span>
         <span className="row-meta">
           <time dateTime={new Date(note.updatedAt).toISOString()}>{trashed && note.trashedAt ? `${daysLeft(note.trashedAt, retention)} days left` : formatWhen(note.updatedAt)}</time>
-          {book && <span className="row-book"><span className="nb-dot" style={{ background: NOTEBOOK_HUES[book.hue % 8].light }} aria-hidden="true" />{book.name}</span>}
+          {book && <span className="row-book"><span className="nb-dot" style={{ background: `var(--hue-${book.hue % 8})` }} aria-hidden="true" />{book.name}</span>}
           {note.state === 'archived' && <span className="row-tag">Archived</span>}
-          {note.tags.slice(0, 2).map((t) => <span className="row-tag" key={t}>#{t}</span>)}
+          {note.tags.slice(0, 2).map((t) => {
+            const st = tagStyles[t]; const tsw = swatchById(st?.color);
+            return <span className="row-tag" key={t} style={tsw ? { color: `var(--sw-${tsw.id})` } : undefined}>{st?.icon ? <Icon name={st.icon} size={11} /> : '#'}{t}{tsw && <span className="sr-only"> ({tsw.name})</span>}</span>;
+          })}
         </span>
       </a>
     </li>
@@ -53,6 +76,8 @@ export function NoteList() {
   const welcomeDone = useStore((s) => s.prefs.welcomeDone);
   const lastBrowse = useStore((s) => s.lastBrowseHash);
   const view = route.view;
+  const listView = useStore((s) => s.prefs.listView);
+  const selection = useStore((s) => s.selection);
   const searchRef = useRef<HTMLInputElement>(null);
   const q = view.kind === 'search' ? view.q : '';
 
@@ -64,9 +89,19 @@ export function NoteList() {
       note: n, segs: makeSnippet(n.text || n.title, h.terms.length ? h.terms : q.split(/\s+/)),
     }));
   }, [view, q, notes]);
-  const plain = useMemo(() => (view.kind === 'search' ? [] : notesForView(all, view)), [all, view]);
+  const plain = useMemo(() => (view.kind === 'search' ? [] : notesForView(all, view, Object.values(notebooks))), [all, view, notebooks]);
   const rows = results ? results.map((r) => r.note) : plain;
   listIds.current = rows.map((r) => r.id);
+
+  // Selection belongs to one list: leaving the view clears it, and Esc clears it.
+  const viewKey = JSON.stringify(view);
+  useEffect(() => { clearSelection(); }, [viewKey]);
+  useEffect(() => {
+    if (!selection.length) return;
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role="dialog"]')) clearSelection(); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [selection.length]);
 
   useEffect(() => {
     if (view.kind === 'search' && !route.noteId) searchRef.current?.focus();
@@ -83,13 +118,35 @@ export function NoteList() {
 
   return (
     <section className="list-pane" aria-label={heading}>
+      {selection.length > 0 ? (
+        <header className="list-head bulk-bar" role="toolbar" aria-label="Bulk actions">
+          <button type="button" className="icon-btn" aria-label="Clear selection" title="Clear selection (Esc)" onClick={clearSelection}><Icon name="x" /></button>
+          <span className="bulk-count" aria-live="polite">{selection.length} selected</span>
+          <button type="button" className="btn btn-quiet btn-sm" onClick={() => (selection.length === rows.length ? clearSelection() : selectAll(listIds.current))}>{selection.length === rows.length ? 'Select none' : 'Select all'}</button>
+          <span className="spacer" />
+          <MenuButton label="Bulk actions" items={[
+            { label: 'Pin', icon: 'pin', onSelect: () => bulkPin(selection, true) },
+            { label: 'Unpin', icon: 'pin', onSelect: () => bulkPin(selection, false) },
+            { label: 'Move to notebook…', icon: 'folder', onSelect: () => openDialog({ kind: 'bulkMove', ids: selection }) },
+            { label: 'Add tags…', icon: 'tag', onSelect: () => openDialog({ kind: 'bulkTag', ids: selection }) },
+            { label: 'Set colour…', icon: 'highlight', onSelect: () => openDialog({ kind: 'noteColor', ids: selection }) },
+            { separator: true, label: '' },
+            { label: 'Archive', icon: 'archive', disabled: view.kind === 'trash', onSelect: () => bulkArchive(selection) },
+            { label: 'Move to Trash…', icon: 'trash', danger: true, disabled: view.kind === 'trash', onSelect: () => openDialog({
+              kind: 'confirm', title: `Move ${selection.length} note${selection.length === 1 ? '' : 's'} to Trash?`, body: 'They stay in Trash for a while, and you can undo straight afterwards.', confirmLabel: 'Move to Trash', danger: true, run: () => bulkTrash(selection),
+            }) },
+          ]} />
+        </header>
+      ) : (
       <header className="list-head">
         <button type="button" className="icon-btn drawer-open" aria-label="Open library menu" onClick={() => setDrawer(true)}><Icon name="menu" /></button>
         <h1 className="list-title">{heading}</h1>
         <span className="list-count" aria-live="polite">{ready ? `${count} ${count === 1 ? 'note' : 'notes'}` : ''}</span>
         {view.kind === 'trash' && count > 0 && <button type="button" className="btn btn-quiet btn-sm" onClick={emptyTrash}>Empty Trash</button>}
+        <MenuButton label="List layout" icon="list" items={(['comfortable', 'compact', 'cards'] as ListView[]).map((v) => ({ label: v === 'comfortable' ? 'Comfortable list' : v === 'compact' ? 'Compact list' : 'Cards', checked: listView === v, onSelect: () => setListView(v) }))} />
         <button type="button" className="icon-btn new-btn" aria-label="New note" title="New note (N)" onClick={() => newNote()}><Icon name="plus" /></button>
       </header>
+      )}
 
       <div className="search-box">
         <Icon name="search" size={18} className="search-ico" />
@@ -107,8 +164,8 @@ export function NoteList() {
         ) : count === 0 ? (
           <Empty view={view} q={q} hasAny={all.length > 0 || welcomeDone} />
         ) : (
-          <ul className="rows">
-            {rows.map((n, i) => <NoteRow key={n.id} note={n} view={view} selected={route.noteId === n.id} segs={results?.[i].segs} retention={retention} />)}
+          <ul className={`rows rows-${listView}`}>
+            {rows.map((n, i) => <NoteRow key={n.id} note={n} view={view} selected={route.noteId === n.id} segs={results?.[i].segs} retention={retention} ticked={selection.includes(n.id)} selecting={selection.length > 0} />)}
           </ul>
         )}
       </div>

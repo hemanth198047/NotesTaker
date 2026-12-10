@@ -1,3 +1,4 @@
+import { isSwatchId } from './colors';
 import { LIMITS, SCHEMA_VERSION, type Note, type PMNode } from './types';
 import { newId } from './ids';
 import { normalizeTags } from './tags';
@@ -102,6 +103,7 @@ export function validateNote(n: Note): Note {
   if (!n.doc || n.doc.type !== 'doc') throw new ValidationError('Note content is not a document.');
   if (JSON.stringify(n.doc).length > LIMITS.docBytes) throw new ValidationError('This note is too large to save.');
   if (!['active', 'archived', 'trashed'].includes(n.state)) throw new ValidationError('Unknown note state.');
+  if (n.color !== null && !isSwatchId(n.color)) throw new ValidationError('Unknown note colour.');
   return n;
 }
 
