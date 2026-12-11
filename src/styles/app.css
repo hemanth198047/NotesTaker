@@ -1075,3 +1075,5 @@ html, body { overflow-x: clip; }
 :root[dir='rtl'] .ribbon { clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); }
 :root[dir='rtl'] .prose blockquote { padding: 2px 16px 2px 0; }
 :root[dir='rtl'] .tb-select { background-position: left 8px center; }
+.board-col.drop { outline: 2px dashed var(--accent); outline-offset: -4px; background: var(--accent-soft); }
+.board-card[draggable='true'] { cursor: grab; }

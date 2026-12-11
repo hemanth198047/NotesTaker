@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMemo } from 'react';
 import { useStore } from '../../state/store';
 import { newNote, openNote, openDialog, setDrawer, setDbView, setNoteField } from '../../state/actions';
@@ -95,17 +96,18 @@ export function DatabasePane() {
 }
 
 function Board({ rows, def }: { rows: ReturnType<typeof runTable>; def: PropDef }) {
+  const [over, setOver] = useState<string | null>(null);
   const columns = [...def.options.map((o) => ({ key: o, label: o })), { key: '', label: 'No value' }];
   return (
     <div className="board" role="list" aria-label={`Board by ${def.name}`}>
       {columns.map((c) => {
         const items = rows.filter((n) => { const v = fieldsOf(n)[def.id]; return (typeof v === 'string' ? v : '') === c.key; });
         return (
-          <section key={c.key || '_none'} className="board-col" role="listitem" aria-label={`${c.label}, ${items.length} ${items.length === 1 ? 'note' : 'notes'}`}>
+          <section key={c.key || '_none'} className={`board-col${over === c.key ? ' drop' : ''}`} onDragOver={(e) => { if (e.dataTransfer.types.includes('text/x-marginalia-note')) { e.preventDefault(); setOver(c.key); } }} onDragLeave={() => setOver((o) => (o === c.key ? null : o))} onDrop={(e) => { const id = e.dataTransfer.getData('text/x-marginalia-note'); setOver(null); if (id) { e.preventDefault(); setNoteField(id, def.id, c.key || undefined); } }} role="listitem" aria-label={`${c.label}, ${items.length} ${items.length === 1 ? 'note' : 'notes'}`}>
             <h2>{c.label} <span className="links-count">{items.length}</span></h2>
             <ul>
               {items.map((n) => (
-                <li key={n.id} className="board-card">
+                <li key={n.id} className="board-card" draggable onDragStart={(e) => { e.dataTransfer.setData('text/x-marginalia-note', n.id); e.dataTransfer.effectAllowed = 'move'; }}>
                   <button type="button" className="link-btn" onClick={() => openNote(n.id)}>{displayTitle(n)}</button>
                   <label className="board-move">Move to
                     <select aria-label={`Move ${displayTitle(n)} to column`} value={c.key} onChange={(e) => setNoteField(n.id, def.id, e.target.value || undefined)}>

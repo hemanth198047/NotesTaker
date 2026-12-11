@@ -143,7 +143,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | G12 | Review statistics and streaks | Anki add-ons S16 | stats page | local only | S3 | Done |
 | G13 | Lecture mode (audio + notes + slides side by side) | Notability S12; OneNote S5 | D/T split; M tabs | depends on E03, E04, E12 | S3 | Done |
 | G14 | Citation and reference manager link | Logseq Zotero S9 | import `.bib` / DOI lookup | DOI lookup contacts a third party: opt-in. Stage 8: "Insert citation (DOI)…": Crossref lookup through the sync server (only the DOI leaves, on button press), formatted author-year reference added to the note. Not built: a reference library, other styles (APA-like only), import from Zotero or BibTeX | S6 | In progress |
-| G15 | Kanban board of tasks | Roam component S10 | D/T; M list | depends on C10 | S4 | In progress |
+| G15 | Kanban board of tasks | Roam component S10 | D/T; M list | depends on C10. Stage 8: cards can be dragged between columns (mouse); the "Move to" menu stays as the keyboard and touch route. Not built: ordering within a column, a board of tasks across notes, touch-drag | S4 | Done |
 | G16 | Study session timer | own | header | none | S3 | Done |
 
 ## H. Sharing and collaboration
