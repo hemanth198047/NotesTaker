@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable,
 import { StatusBar } from 'expo-status-bar';
 import { openPhoneRepo, makeDeps } from './src/boot';
 import { THEME } from './src/theme';
-import { Block, blockText, plainBlock, withText } from './src/blocks';
+import { EditorView, type EditorHandle } from './src/EditorView';
 import type { Repo } from '../src/data/repo';
 import type { Note, Notebook, PMNode } from '../src/domain/types';
 import { createNote, docToText } from '../src/domain/notes';
@@ -39,7 +39,7 @@ export default function App() {
 
   if (screen.name === 'loading') return <SafeAreaView style={st.root}><ActivityIndicator color={THEME.accent} style={{ marginTop: 80 }} accessibilityLabel="Loading" /></SafeAreaView>;
   if (screen.name === 'setup') return <Setup onDone={async (server) => { const repo = repoRef.current!; await repo.setSetting('serverUrl', server); depsRef.current = makeDeps(repo, server); repo.setSyncOn(true); await repo.markAllDirty(); await reload(); setScreen({ name: 'list' }); void sync(); }} repo={() => repoRef.current!} />;
-  if (screen.name === 'note') return <NoteScreen id={screen.id} repo={repoRef.current!} device={deviceRef.current} notes={notes} onBack={async () => { await reload(); setScreen({ name: 'list' }); void sync(); }} />;
+  if (screen.name === 'note') return <NoteScreen key={screen.id} id={screen.id} repo={repoRef.current!} device={deviceRef.current} notes={notes} onOpen={async (nid) => { await reload(); setScreen({ name: 'note', id: nid }); }} onBack={async () => { await reload(); setScreen({ name: 'list' }); void sync(); }} />;
   return <ListScreen notes={notes} notebooks={notebooks} status={status} busy={busy} onSync={sync}
     onOpen={(id) => setScreen({ name: 'note', id })}
     onNew={async (nb) => { const n = createNote({ deviceId: deviceRef.current, notebookId: nb }); await repoRef.current!.putNote(n); await reload(); setScreen({ name: 'note', id: n.id }); }}
@@ -92,28 +92,32 @@ function ListScreen({ notes, notebooks, status, busy, onSync, onOpen, onNew, onS
   </SafeAreaView>;
 }
 
-function NoteScreen({ id, repo, device, notes, onBack }: { id: string; repo: Repo; device: string; notes: Note[]; onBack: () => void }) {
+function NoteScreen({ id, repo, device, notes, onBack, onOpen }: { id: string; repo: Repo; device: string; notes: Note[]; onBack: () => void; onOpen: (id: string) => void }) {
   const note = notes.find((n) => n.id === id);
-  const [title, setTitle] = useState(note?.title ?? ''); const [doc, setDoc] = useState<PMNode | null>(note?.doc ?? null); const [dirty, setDirty] = useState(false); const [saved, setSaved] = useState('');
+  const [title, setTitle] = useState(note?.title ?? ''); const docRef = useRef<PMNode | null>(note?.doc ?? null); const [dirty, setDirty] = useState(false); const [saved, setSaved] = useState(''); const [words, setWords] = useState(0);
+  const noteRef = useRef(note); noteRef.current = note ?? noteRef.current; const titleRef = useRef(title); titleRef.current = title;
+  const editor = useRef<EditorHandle>(null);
+  const known = useMemo(() => Object.fromEntries(notes.map((n) => [n.id, { id: n.id, title: n.title, state: n.state }])), [notes]);
   const save = useCallback(async (patch?: Partial<Note>) => {
-    if (!note || !doc) return; const text = docToText(doc);
-    await repo.putNote({ ...note, title, doc, text, ...patch, updatedAt: Date.now(), rev: note.rev + 1, deviceId: device }); setDirty(false); setSaved('Saved');
-  }, [note, doc, title, repo, device]);
+    const n = noteRef.current; const doc = docRef.current; if (!n || !doc) return;
+    const next: Note = { ...n, title: titleRef.current, doc, text: docToText(doc), ...patch, updatedAt: Date.now(), rev: n.rev + 1, deviceId: device };
+    await repo.putNote(next); noteRef.current = next; setDirty(false); setSaved('Saved');
+  }, [repo, device]);
   useEffect(() => { if (!dirty) return; const t = setTimeout(() => { void save(); }, 900); return () => clearTimeout(t); }, [dirty, save]);
-  if (!note || !doc) return <SafeAreaView style={st.root}><Text style={st.muted}>This note is not here any more.</Text><Button label="Back" onPress={onBack} /></SafeAreaView>;
-  const locked = !!note.lock;
+  if (!note || !docRef.current) return <SafeAreaView style={st.root}><Text style={st.muted}>This note is not here any more.</Text><Button label="Back" onPress={onBack} /></SafeAreaView>;
+  const locked = !!note.lock; const trashed = note.state === 'trashed';
+  const leave = async (then: () => void) => { if (dirty) await save(); then(); };
   return <SafeAreaView style={st.root}><KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-    <View style={st.bar}><Button kind="quiet" label="Back" onPress={async () => { if (dirty) await save(); onBack(); }} /><Text style={st.muted} accessibilityLiveRegion="polite">{dirty ? 'Editing…' : saved}</Text>
+    <View style={st.bar}><Button kind="quiet" label="Back" onPress={() => leave(onBack)} /><Text style={st.muted} accessibilityLiveRegion="polite">{dirty ? 'Editing…' : saved ? `${saved} · ${words || wordCountOf(note.text)} words` : `${wordCountOf(note.text)} words`}</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}><Button kind="quiet" label={note.pinned ? 'Unpin' : 'Pin'} onPress={async () => { await save({ pinned: !note.pinned }); onBack(); }} />
-        <Button kind="danger" label={note.state === 'trashed' ? 'Restore' : 'Trash'} onPress={async () => { await save(note.state === 'trashed' ? { state: 'active', trashedAt: null } : { state: 'trashed', trashedAt: Date.now() }); onBack(); }} /></View></View>
-    <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-      {locked ? <Text style={st.muted}>This note is locked with a passcode. Unlocking is not on the phone yet.</Text> : <>
-        <TextInput style={st.titleInput} value={title} onChangeText={(t) => { setTitle(t); setDirty(true); }} placeholder="Title" placeholderTextColor={THEME.muted} accessibilityLabel="Note title" />
-        {(doc.content ?? []).map((b, i) => <Block key={i} n={b} edit={plainBlock(b) ? { value: blockText(b), onChange: (t) => { setDoc({ ...doc, content: (doc.content ?? []).map((x, j) => (j === i ? withText(x, t) : x)) }); setDirty(true); } } : undefined} />)}
-        {!(doc.content ?? []).length && <Button kind="quiet" label="Start writing" onPress={() => { setDoc({ ...doc, content: [{ type: 'paragraph' }] }); setDirty(true); }} />}
-        {(doc.content ?? []).length > 0 && <Button kind="quiet" label="Add a paragraph" onPress={() => { setDoc({ ...doc, content: [...(doc.content ?? []), { type: 'paragraph' }] }); setDirty(true); }} />}</>}
-    </ScrollView></KeyboardAvoidingView></SafeAreaView>;
+        <Button kind="danger" label={trashed ? 'Restore' : 'Trash'} onPress={async () => { await save(trashed ? { state: 'active', trashedAt: null } : { state: 'trashed', trashedAt: Date.now() }); onBack(); }} /></View></View>
+    {locked ? <Text style={[st.muted, { padding: 16 }]}>This note is locked with a passcode. Unlocking is not on the phone yet.</Text> : <>
+      <TextInput style={[st.titleInput, { paddingHorizontal: 16 }]} value={title} editable={!trashed} onChangeText={(t) => { setTitle(t); setDirty(true); }} placeholder="Title" placeholderTextColor={THEME.muted} accessibilityLabel="Note title" />
+      <View style={{ flex: 1, paddingHorizontal: 12 }}><EditorView ref={editor} doc={docRef.current} editable={!trashed} notes={known}
+        onDoc={(d, _t, w) => { docRef.current = d; setWords(w); setDirty(true); }} onOpenNote={(nid) => leave(() => onOpen(nid))} /></View></>}
+  </KeyboardAvoidingView></SafeAreaView>;
 }
+const wordCountOf = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0);
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: THEME.bg }, bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12 },

@@ -15,7 +15,8 @@
     "coverage:inventory": "python3 scripts/coverage.py",
     "prebuild": "node scripts/copy-assets.mjs",
     "predev": "node scripts/copy-assets.mjs",
-    "pretest": "node scripts/copy-assets.mjs"
+    "pretest": "node scripts/copy-assets.mjs",
+    "build:editor": "node scripts/build-editor.mjs"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "^1.0.0",

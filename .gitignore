@@ -40,3 +40,7 @@ server/data/
 
 # Local run files (start/stop scripts)
 .run/
+
+# Phone editor page (generated)
+dist-editor/
+mobile/src/editorHtml.ts

@@ -9,14 +9,14 @@ The phone imports these straight from `src/` so the rules cannot drift apart: no
 ```
 cd mobile
 npm install
-npx expo start        # scan the QR code with Expo Go (Android or iOS), or press a for an emulator
+npm start             # builds the editor page first, then starts Expo; scan the QR code with Expo Go (Android or iOS), or press a for an emulator
 ```
 Sign in with the server address (your Notecary server, https), email and password. Features that need native modules (camera, background location, biometrics, widgets) need a development build: `npx expo run:android` (needs the Android SDK) or `npx expo run:ios` (needs a Mac with Xcode), or EAS Build.
 
 ## Plan
 The parity table `docs/MOBILE_PARITY.md` lists every feature with its phone status (`python3 scripts/mobile_parity.py` rewrites it).
-1. M1 (this stage): sign in, sync both ways, notebook filter, search, create/edit/pin/trash, read most block types, light and dark.
-2. M2: the rich editor (one embedded editing view using the web editor, so all block types match exactly), formatting toolbar, slash menu, find in note.
+1. M1 (done): sign in, sync both ways, notebook filter, search, create/edit/pin/trash, read most block types, light and dark.
+2. M2 (done, see below): the rich editor, one embedded editing view using the web editor so every block type matches, with a native formatting bar. Still to do from the original M2: slash menu, find in note, link and formula entry boxes.
 3. M3: notebooks and tags management, backlinks, smart folders, properties and board, canvas.
 4. M4: media: images, files, camera, audio, scanning, OCR, handwriting, PDF.
 5. M5: study: flashcards, spaced repetition, exam planner, tasks, calendar, reminders and native location reminders, timer.
@@ -24,12 +24,16 @@ The parity table `docs/MOBILE_PARITY.md` lists every feature with its phone stat
 7. M7: security: end-to-end encryption (native Argon2 and AES), locked notes with Face ID or fingerprint, two-step sign-in and passkeys, account tools.
 8. M8: phone-only extras: share into the app, home-screen widgets, Siri and App Shortcuts, AI assistant, languages, accessibility pass with TalkBack and VoiceOver.
 
+## The editor (M2)
+`src/editor-embed/` is the web app's own editor (the same TipTap extensions) in a bare page. `npm run build:editor` (run for you by `npm start` in `mobile/`) packs it into one HTML string, `mobile/src/editorHtml.ts` (generated, not committed, about 2.4 MB). The phone shows it in a web view and talks to it with small messages: the phone sends the note, theme and the list of notes (for note links); the page sends back the whole document after each edit, the toolbar state, and requests to open a note. Notes, navigation, title, toolbar, autosave and sync are native. Pictures and files inside notes come in M4.
+
 ## Checked so far
+- `tests/e2e/flow_phone_editor.py` (real Chrome, phone-sized): the editor page renders headings, checklists, tables and maths; opening a note changes nothing; typing sends the document back with the table, maths and tasks intact; the bold, checklist and undo commands work; unsafe links are refused; tapping a note link asks the phone to open it; dark theme; trashed notes are read-only.
 - Unit tests (`tests/mobileStore.test.ts`): the web storage code runs unchanged on SQLite through the adapter; web and phone devices sync through the real server, including a picture and two edits to different paragraphs that merge.
 - `npx tsc --noEmit` in `mobile/` is clean, and `npx expo export` produces Android (Hermes) and iOS bundles, so the app compiles for both.
 
 ## Not checked, and known limits
-- The app has never been run on a phone or emulator: this machine has no Android SDK, no Xcode and no device. Screens are written but their look, touch behaviour and accessibility labels are unverified. Please run it in Expo Go and tell me what you see.
+- The native formatting bar, the web view hosting and keyboard behaviour have never run on a phone; the app has never been run on a phone or emulator: this machine has no Android SDK, no Xcode and no device. Screens are written but their look, touch behaviour and accessibility labels are unverified. Please run it in Expo Go and tell me what you see.
 - End-to-end encrypted accounts do not work on the phone yet: the engine uses WebAssembly Argon2 and WebCrypto, which the phone's JavaScript engine lacks. The app shows a clear message instead of failing. Planned for M7.
 - Two-step sign-in is not on the phone yet; accounts that have it cannot sign in from the phone.
 - The sign-in token is stored in the app database, not yet in the system keychain.

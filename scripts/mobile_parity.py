@@ -4,8 +4,19 @@ Phone status words:  Not started | Written (code exists, not yet run on a phone)
 Edit PHONE below when a row changes, then run: python3 scripts/mobile_parity.py"""
 import re, collections
 PHONE = {
- 'A01': ('Written', 'Create, view and edit. Paragraphs and headings are editable; lists, quotes, code are shown; other blocks are kept unchanged and shown as a placeholder.'),
+ 'A01': ('Written', 'Create, view and edit with the full web editor (every block type opens and saves unchanged).'),
  'A02': ('Written', 'Saves 0.9 s after typing stops and says "Saved".'),
+ 'A13': ('Written', 'Word count in the top bar.'),
+ 'B01': ('Verified', 'Headings, bold, italic, strikethrough, highlight, inline code, lists: the editor page ran in Chrome (typing, commands, undo). The native formatting bar itself has not run on a phone. Underline is missing from the bar.'),
+ 'B03': ('Verified', 'Checklists: toggle from the bar, tap to complete (editor page in Chrome).'),
+ 'B04': ('Written', 'Insert a 3x3 table from the bar; existing tables display and edit. Row and column tools are not on the bar yet.'),
+ 'B05': ('Written', 'Code blocks (web extension); the language picker is not on the phone yet.'),
+ 'B06': ('Written', 'Maths displays (verified in Chrome). Typing or editing a formula has no dialog on the phone yet.'),
+ 'B07': ('Written', 'Links keep working and are refused when unsafe (verified); a link entry box is not on the bar yet. Web embeds are not shown.'),
+ 'B09': ('Written', 'Divider button.'),
+ 'B10': ('Written', 'Indent and outdent buttons for list items.'),
+ 'B15': ('Written', 'The system spellchecker and automatic text direction are on in the editor.'),
+ 'C05': ('Written', 'Tapping a [[note link]] opens that note (verified in Chrome); no backlinks panel yet.'),
  'A04': ('Written', 'Pin and unpin.'),
  'A07': ('Written', 'Trash and restore. Delete-forever and the 30-day purge are not on the phone yet.'),
  'C01': ('Written', 'Filter the list by notebook. Creating and editing notebooks is not done yet.'),

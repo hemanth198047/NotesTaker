@@ -61,3 +61,6 @@ Edit the Chrome path in each script if yours is not `/usr/bin/google-chrome`.
 ## Batch G flows
 - `flow_batchG.py`: build first with `VITE_DAV_ORIGINS=http://127.0.0.1:4198 npm run build`, run it in the background (over 10 minutes), then rebuild with plain `npm run build`.
 - `flow_a11y.py`: keyboard and landmark audit against the preview server.
+
+## Phone editor
+`flow_phone_editor.py`: run `npm run build:editor` first; it loads the generated editor page in Chrome and drives it with the same messages the phone sends.

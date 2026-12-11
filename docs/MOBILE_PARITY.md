@@ -2,11 +2,11 @@
 
 Rule: every web feature gets a row here. A row is only "Verified" after a test or a run proved it, and "Written" means the code exists but nobody has run it on a phone yet.
 
-**138 features.** Verified: 2. Written: 8. Not started: 128.
+**138 features.** Verified: 4. Written: 17. Not started: 117.
 
 | ID | Feature | Web app | Phone app | Note |
 |---|---|---|---|---|
-| A01 | Create, edit and view notes | Done | Written | Create, view and edit. Paragraphs and headings are editable; lists, quotes, code are shown; other blocks are kept unchanged and shown as a placeholder. |
+| A01 | Create, edit and view notes | Done | Written | Create, view and edit with the full web editor (every block type opens and saves unchanged). |
 | A02 | Autosave with visible save state ("Saving… / Saved / Offline, will sync") | Done | Written | Saves 0.9 s after typing stops and says "Saved". |
 | A03 | Duplicate a note | Done | Not started |  |
 | A04 | Pin notes to top of list | Done | Written | Pin and unpin. |
@@ -18,22 +18,22 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | A10 | Multi-select and bulk actions | Done | Not started |  |
 | A11 | List density and card view | Done | Not started |  |
 | A12 | Two notes side by side | Done | Not started |  |
-| A13 | Word count and reading time | Done | Not started |  |
-| B01 | Rich text: headings, bold, italic, underline, strike, highlight, quote, lists | Done | Not started |  |
+| A13 | Word count and reading time | Done | Written | Word count in the top bar. |
+| B01 | Rich text: headings, bold, italic, underline, strike, highlight, quote, lists | Done | Verified | Headings, bold, italic, strikethrough, highlight, inline code, lists: the editor page ran in Chrome (typing, commands, undo). The native formatting bar itself has not run on a phone. Underline is missing from the bar. |
 | B02 | Markdown shortcuts while typing, and Markdown source mode | Done | Not started |  |
-| B03 | Checklists with tap-to-complete | Done | Not started |  |
-| B04 | Tables | Done | Not started |  |
-| B05 | Code blocks with syntax highlighting | Done | Not started |  |
-| B06 | Math: inline and block LaTeX | Done | Not started |  |
-| B07 | Links and web embeds | Done | Not started |  |
+| B03 | Checklists with tap-to-complete | Done | Verified | Checklists: toggle from the bar, tap to complete (editor page in Chrome). |
+| B04 | Tables | Done | Written | Insert a 3x3 table from the bar; existing tables display and edit. Row and column tools are not on the bar yet. |
+| B05 | Code blocks with syntax highlighting | Done | Written | Code blocks (web extension); the language picker is not on the phone yet. |
+| B06 | Math: inline and block LaTeX | Done | Written | Maths displays (verified in Chrome). Typing or editing a formula has no dialog on the phone yet. |
+| B07 | Links and web embeds | Done | Written | Links keep working and are refused when unsafe (verified); a link entry box is not on the bar yet. Web embeds are not shown. |
 | B08 | Collapsible sections | Done | Not started |  |
-| B09 | Horizontal dividers | Done | Not started |  |
-| B10 | Outliner mode (nested bullets as first-class blocks) | Done | Not started |  |
+| B09 | Horizontal dividers | Done | Written | Divider button. |
+| B10 | Outliner mode (nested bullets as first-class blocks) | Done | Written | Indent and outdent buttons for list items. |
 | B11 | Slash menu to insert blocks | Done | Not started |  |
 | B12 | Reading typography settings (font, size, line width, theme) | Done | Not started |  |
 | B13 | Focus mode (hides chrome) | Done | Not started |  |
 | B14 | Presentation mode | Done | Not started |  |
-| B15 | Spellcheck and RTL text | Done | Not started |  |
+| B15 | Spellcheck and RTL text | Done | Written | The system spellchecker and automatic text direction are on in the editor. |
 | B16 | Outline (table of contents) panel | Done | Not started |  |
 | B17 | Inline calculations ("math notes") | Done | Not started |  |
 | B18 | Footnotes | Done | Not started |  |
@@ -41,7 +41,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | C02 | Nested notebooks and sections | Done | Not started |  |
 | C03 | Tags, including nested tags (`course/topic`) | Done | Not started |  |
 | C04 | Inline `#tags` in text | Done | Not started |  |
-| C05 | Wiki links `[[Note]]` and backlinks panel | Done | Not started |  |
+| C05 | Wiki links `[[Note]]` and backlinks panel | Done | Written | Tapping a [[note link]] opens that note (verified in Chrome); no backlinks panel yet. |
 | C06 | Unlinked mentions | Done | Not started |  |
 | C07 | Graph view | Done | Not started |  |
 | C08 | Block references and transclusion | Done | Not started |  |
