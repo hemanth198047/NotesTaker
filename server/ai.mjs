@@ -1,6 +1,13 @@
 // AI features (M01 to M05). The provider key lives only in this server's environment; the browser never sees it.
 // The server builds every prompt itself from a fixed list of tasks, so it is not an open relay to the provider.
 export const AI_LIMITS = { text: 20_000, passages: 8, passageChars: 2_000, question: 500, out: 2_000 };
+const FIELD_TYPES = new Set(['text', 'number', 'date', 'checkbox', 'select', 'multi', 'url']);
+/** M05: the property fields the person has left empty, described so the model can suggest values. Names and choices are clipped; only listed choices are accepted by the app. */
+function fieldsPrompt(raw) {
+  const f = (Array.isArray(raw) ? raw : []).slice(0, 20).filter((x) => x && FIELD_TYPES.has(x.type) && typeof x.name === 'string').map((x) => ({ name: clip(x.name, 60), type: x.type, ...(x.type === 'select' || x.type === 'multi' ? { options: (Array.isArray(x.options) ? x.options : []).slice(0, 40).map((o) => clip(o, 60)) } : {}) }));
+  if (!f.length) return 'Reply with JSON only: {"tags":["tag"]}. ';
+  return `Also suggest values for these properties, only where the text makes the value clear: ${JSON.stringify(f)}. For a choice use exactly one of its options; for several choices use an array of options; dates are YYYY-MM-DD; checkbox is true or false. Reply with JSON only: {"tags":["tag"],"props":{"property name":"value"}}. `;
+}
 export const TASKS = ['summarize', 'rewrite', 'translate', 'explain', 'meeting', 'flashcards', 'tags', 'ask'];
 const STYLES = { simpler: 'in simpler words, keeping the meaning', formal: 'in a formal, polished tone', shorter: 'more briefly, keeping the key points', friendlier: 'in a warmer, friendlier tone', fix: 'with spelling, grammar and punctuation corrected and nothing else changed' };
 
@@ -31,7 +38,7 @@ export function buildPrompt(b) {
     case 'explain': return { system: `Explain the text simply, as to a student meeting it for the first time, in a few short paragraphs. ${GUARD}`, user: d };
     case 'meeting': return { system: `The text is a transcript or rough notes of a meeting or lecture. Write: a two-sentence summary; then "Key points:" with bullets beginning "- "; then "Action items:" with bullets beginning "- " (write "- None" if there are none). Use only what the text says. ${GUARD}`, user: d };
     case 'flashcards': return { system: `Make up to 10 study flashcards from the text, using only facts it states. Reply with JSON only, no other words: {"cards":[{"q":"question","a":"short answer"}]}. ${GUARD}`, user: d };
-    case 'tags': { const vocab = (Array.isArray(b.vocab) ? b.vocab : []).slice(0, 60).map((t) => clip(t, 40)).join(', '); return { system: `Suggest up to 5 short lowercase tags for the text. Prefer tags from this list when they fit: ${vocab || '(none yet)'}. Reply with JSON only: {"tags":["tag"]}. ${GUARD}`, user: d }; }
+    case 'tags': { const vocab = (Array.isArray(b.vocab) ? b.vocab : []).slice(0, 60).map((t) => clip(t, 40)).join(', '); return { system: `Suggest up to 5 short lowercase tags for the text. Prefer tags from this list when they fit: ${vocab || '(none yet)'}. ${fieldsPrompt(b.fields)}${GUARD}`, user: d }; }
   }
   return { error: 'Unknown task.' };
 }

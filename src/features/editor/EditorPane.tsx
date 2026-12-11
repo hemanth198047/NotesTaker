@@ -401,6 +401,18 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
       if (d.noteId !== id || editor.isDestroyed || secondary) return;
       editor.chain().focus().insertContentAt(editor.state.selection.to, { type: 'blockEmbed', attrs: d.attrs }).run();
     };
+    const onBlockLink = (e: Event) => {
+      const d = (e as CustomEvent<{ noteId: string; attrs: Record<string, string> }>).detail;
+      if (d.noteId !== id || editor.isDestroyed || secondary) return;
+      editor.chain().focus().insertContentAt(editor.state.selection.to, [{ type: 'wikiLink', attrs: d.attrs }, { type: 'text', text: ' ' }]).run();
+    };
+    const onWebEmbed = (e: Event) => {
+      const d = (e as CustomEvent<{ noteId: string; attrs: Record<string, string> }>).detail;
+      if (d.noteId !== id || editor.isDestroyed || secondary) return;
+      editor.chain().focus().insertContentAt(editor.state.selection.to, { type: 'webEmbed', attrs: { url: d.attrs.url, provider: d.attrs.provider, link: d.attrs.link } }).run();
+    };
+    window.addEventListener('marginalia:insert-webembed', onWebEmbed);
+    window.addEventListener('marginalia:insert-blocklink', onBlockLink);
     window.addEventListener('marginalia:insert-embed', onEmbed);
     window.addEventListener('marginalia:insert-attach', onAttach);
     window.addEventListener('marginalia:remove-file', onRemove);
@@ -422,7 +434,7 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
       else if (name === 'scan') openDialog({ kind: 'scan', noteId: id });
     };
     if (!secondary) window.addEventListener('marginalia:editor', onCmd);
-    return () => { dom.removeEventListener(MATH_EDIT_EVENT, onMath); dom.removeEventListener(FILE_EVENT, onOpen); dom.removeEventListener(DROP_EVENT, onDrop); window.removeEventListener('marginalia:editor', onCmd); window.removeEventListener('marginalia:insert-text', onText); window.removeEventListener('marginalia:insert-attach', onAttach); window.removeEventListener('marginalia:insert-embed', onEmbed); window.removeEventListener('marginalia:remove-file', onRemove); window.removeEventListener('marginalia:set-alt', onAlt); };
+    return () => { dom.removeEventListener(MATH_EDIT_EVENT, onMath); dom.removeEventListener(FILE_EVENT, onOpen); dom.removeEventListener(DROP_EVENT, onDrop); window.removeEventListener('marginalia:editor', onCmd); window.removeEventListener('marginalia:insert-text', onText); window.removeEventListener('marginalia:insert-attach', onAttach); window.removeEventListener('marginalia:insert-webembed', onWebEmbed); window.removeEventListener('marginalia:insert-blocklink', onBlockLink); window.removeEventListener('marginalia:insert-embed', onEmbed); window.removeEventListener('marginalia:remove-file', onRemove); window.removeEventListener('marginalia:set-alt', onAlt); };
   }, [editor, secondary, id, insertFiles]);
 
   const flush = useCallback(() => {
@@ -485,6 +497,7 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
       ? { label: 'Unarchive', icon: 'archive' as const, onSelect: () => unarchiveNote(note.id) }
       : { label: 'Archive', icon: 'archive' as const, onSelect: () => { flush(); archiveNote(note.id); }, disabled: trashed },
     { label: 'AI assistant…', icon: 'star' as const, onSelect: () => { const sel = editor && !editor.state.selection.empty ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, '\n') : ''; flush(); openDialog({ kind: 'ai', noteId: note.id, selection: sel }); }, disabled: trashed },
+    { label: 'Embed a web page…', icon: 'link' as const, onSelect: () => { flush(); openDialog({ kind: 'webEmbed', noteId: note.id }); }, disabled: trashed },
     { label: 'Insert citation (DOI)…', icon: 'book' as const, onSelect: () => { flush(); openDialog({ kind: 'cite', noteId: note.id }); }, disabled: trashed },
     { label: 'Location…', icon: 'bookmark' as const, onSelect: () => { flush(); openDialog({ kind: 'place', noteId: note.id }); }, disabled: trashed },
     { label: 'Remind me…', icon: 'calendar' as const, onSelect: () => { flush(); openDialog({ kind: 'remind', id: note.id }); }, disabled: trashed },

@@ -67,3 +67,14 @@ export function buildTagTree(notes: Pick<Note, 'tags'>[]): TagNode[] {
   sort(roots);
   return roots;
 }
+
+/** Moves a tag and everything under it: "chem" -> "science/chem" turns "chem/organic" into "science/chem/organic". Merges when the target already exists. */
+export function renameTagIn(tags: string[], from: string, to: string): string[] {
+  const dest = normalizeTag(to);
+  if (!dest || !from) return tags;
+  return normalizeTags(tags.map((t) => (t === from ? dest : t.startsWith(from + '/') ? dest + t.slice(from.length) : t)));
+}
+/** Removes a tag and the tags under it. */
+export function removeTagIn(tags: string[], path: string): string[] {
+  return tags.filter((t) => !(t === path || t.startsWith(path + '/')));
+}

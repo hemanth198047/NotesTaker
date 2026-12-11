@@ -1,5 +1,7 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import { NOTE_ID_RE } from '../domain/links';
+import { isBlockId } from '../domain/blockIds';
+import { gotoBlock } from '../state/actions';
 import { displayTitle } from '../domain/notes';
 import { store } from '../state/store';
 import { routeHref } from '../app/route';
@@ -15,6 +17,7 @@ export const WikiLink = Node.create({
   addAttributes() {
     return {
       noteId: { default: '', parseHTML: (el) => { const v = el.getAttribute('data-note-id') ?? ''; return NOTE_ID_RE.test(v) ? v : ''; }, renderHTML: (a) => ({ 'data-note-id': a.noteId }) },
+      blockId: { default: '', parseHTML: (el) => { const v = el.getAttribute('data-block-id') ?? ''; return isBlockId(v) ? v : ''; }, renderHTML: (a) => (a.blockId ? { 'data-block-id': a.blockId } : {}) },
       title: { default: '', parseHTML: (el) => (el.getAttribute('data-title') ?? el.textContent ?? '').slice(0, 300), renderHTML: (a) => ({ 'data-title': a.title }) },
     };
   },
@@ -36,7 +39,7 @@ export const WikiLink = Node.create({
         const target = store.get().notes[id];
         const missing = !target;
         const trashed = target?.state === 'trashed';
-        const text = target ? displayTitle(target) : fallback || 'Missing note';
+        const text = (target ? displayTitle(target) : fallback || 'Missing note') + (node.attrs.blockId ? ' ¶' : '');
         const key = `${text}|${missing}|${trashed}`;
         if (key === last) return;
         last = key;
@@ -49,7 +52,8 @@ export const WikiLink = Node.create({
       };
       paint();
       const off = store.subscribe(paint);
-      const open = (e: Event) => { e.preventDefault(); if (store.get().notes[id]) location.hash = routeHref(store.get().route.view, id); };
+      const block = String(node.attrs.blockId || '');
+      const open = (e: Event) => { e.preventDefault(); if (!store.get().notes[id]) return; if (block) gotoBlock(id, block); else location.hash = routeHref(store.get().route.view, id); };
       dom.addEventListener('click', open);
       dom.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') open(e); });
       return { dom, destroy: off, stopEvent: () => false, ignoreMutation: () => true };

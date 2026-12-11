@@ -34,6 +34,8 @@ export type DialogState =
   | { kind: 'import' }
   | { kind: 'cite'; noteId: string }
   | { kind: 'place'; noteId: string }
+  | { kind: 'tags' }
+  | { kind: 'webEmbed'; noteId: string }
   | { kind: 'ai'; noteId?: string; selection?: string }
   | { kind: 'connections' }
   | { kind: 'shortcuts' }
@@ -65,7 +67,7 @@ export type DialogState =
 export type ListView = 'comfortable' | 'compact' | 'cards';
 export interface Reading { font: 'serif' | 'sans' | 'mono'; size: number; width: 'narrow' | 'medium' | 'wide'; spacing: 'tight' | 'normal' | 'relaxed' }
 export const DEFAULT_READING: Reading = { font: 'serif', size: 17, width: 'medium', spacing: 'normal' };
-export interface Prefs { reading: Reading; theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[]; versionRetentionDays: number; srsAlgo: Algo; newPerDay: number; desiredRetention: number; focusMin: number; breakMin: number; speechOk: boolean }
+export interface Prefs { reading: Reading; theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[]; versionRetentionDays: number; srsAlgo: Algo; newPerDay: number; desiredRetention: number; focusMin: number; breakMin: number; speechOk: boolean; webEmbeds: boolean }
 
 export interface SyncState {
   account: string | null;
@@ -141,7 +143,7 @@ const initial: AppState = {
   loadError: null,
   notes: {},
   notebooks: {},
-  prefs: { reading: DEFAULT_READING, theme: 'system', retentionDays: 30, welcomeDone: false, listView: 'comfortable', tagStyles: {}, collapsedNotebooks: [], versionRetentionDays: 30, srsAlgo: 'fsrs', newPerDay: 20, desiredRetention: 0.9, focusMin: 25, breakMin: 5, speechOk: false },
+  prefs: { reading: DEFAULT_READING, theme: 'system', retentionDays: 30, welcomeDone: false, listView: 'comfortable', tagStyles: {}, collapsedNotebooks: [], versionRetentionDays: 30, srsAlgo: 'fsrs', newPerDay: 20, desiredRetention: 0.9, focusMin: 25, breakMin: 5, speechOk: false, webEmbeds: false },
   save: 'idle',
   saveError: null,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,

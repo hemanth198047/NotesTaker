@@ -84,6 +84,7 @@ function blockToMd(node: PMNode, depth = 0): string {
       return `<details${node.attrs?.open ? ' open' : ''}>\n<summary>${inlineToMd(sum?.content).replace(/</g, '&lt;')}</summary>\n\n${inner}\n\n</details>`;
     }
     case 'image': return `*[Picture${node.attrs?.alt ? `: ${String(node.attrs.alt).replace(/[\[\]*_]/g, ' ')}` : ''}]*`;
+    case 'webEmbed': return String(node.attrs?.link ?? '');
     case 'blockEmbed': return `> ${String(node.attrs?.text ?? '').split('\n').join('\n> ')}\n>\n> *Embedded from ${String(node.attrs?.title || 'another note').replace(/[\[\]*_]/g, ' ')}*`;
     case 'queryBlock': return `*[Query: ${String(node.attrs?.q ?? '').replace(/[\[\]*_]/g, ' ')}]*`;
     case 'attachment': return `*[Attached file: ${String(node.attrs?.name ?? 'file').replace(/[\[\]*_]/g, ' ')}]*`;
@@ -336,8 +337,8 @@ export function markdownToDoc(md: string, fallbackTitle = ''): ImportedMarkdown 
 }
 
 const countTypes = (n: PMNode, into: Record<string, number> = {}) => { into[n.type] = (into[n.type] ?? 0) + 1; for (const c of n.content ?? []) countTypes(c, into); return into; };
-export const LOSSY_NODE_TYPES: string[] = ['image', 'attachment', 'mathBlock', 'mathInline', 'footnote', 'blockEmbed', 'queryBlock', 'wikiLink', 'details', 'table'];
-const KIND_NAMES: Record<string, string> = { image: 'pictures', attachment: 'attachments', mathBlock: 'maths blocks', mathInline: 'inline maths', footnote: 'footnotes', blockEmbed: 'block embeds', queryBlock: 'live queries', wikiLink: 'note links', details: 'collapsible sections', table: 'tables', };
+export const LOSSY_NODE_TYPES: string[] = ['image', 'attachment', 'mathBlock', 'mathInline', 'footnote', 'blockEmbed', 'webEmbed', 'queryBlock', 'wikiLink', 'details', 'table'];
+const KIND_NAMES: Record<string, string> = { image: 'pictures', attachment: 'attachments', mathBlock: 'maths blocks', mathInline: 'inline maths', footnote: 'footnotes', blockEmbed: 'block embeds', webEmbed: 'web embeds', queryBlock: 'live queries', wikiLink: 'note links', details: 'collapsible sections', table: 'tables', };
 /** Kinds of content that would not survive a trip through Markdown, in plain words, so source mode can warn before replacing the note. */
 export function markdownLoss(doc: PMNode): string[] {
   const before = countTypes(doc);

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Dialog } from '../../ui/Dialog';
-import { closeDialog, planImportFiles, applyImportPlan, toast, exportMarkdownZipFile, tools } from '../../state/actions';
+import { CITE_STYLES, type CiteStyle } from '../../domain/citation';
+import { closeDialog, importBibtexFile, planImportFiles, applyImportPlan, toast, exportMarkdownZipFile, tools } from '../../state/actions';
 import type { ImportPlan, ImportSource } from '../../domain/importers';
 
 const SOURCES: { id: ImportSource; label: string; help: string; accept: string; folder?: boolean }[] = [
@@ -12,6 +13,7 @@ const SOURCES: { id: ImportSource; label: string; help: string; accept: string; 
 
 /** Import from other apps (I05): choose files, look at what was found, then confirm. */
 export function ImportDialog() {
+  const [bibStyle, setBibStyle] = useState<CiteStyle>('apa'); const bibInput = useRef<HTMLInputElement>(null);
   const [source, setSource] = useState<ImportSource>('enex');
   const [plan, setPlan] = useState<ImportPlan | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null); const dir = useRef<HTMLInputElement>(null);
@@ -47,6 +49,14 @@ export function ImportDialog() {
       <p className="muted">One Markdown file per note, in folders named like your notebooks, with tags and dates in the front matter. Obsidian, Logseq and most editors open them. Locked notes are left out; pictures and files are not included.</p>
       <button type="button" className="btn btn-secondary" onClick={exportMarkdownZipFile}>Download Markdown (.zip)</button>
       <h3 className="h-sub">Calendar file</h3>
+      <h3 className="h-sm">References (.bib)</h3>
+      <p className="muted">A BibTeX file from Zotero, Mendeley or Google Scholar becomes one note per reference, tagged “reference”, written in the style you pick.</p>
+      <div className="row-gap">
+        <label className="label" htmlFor="bib-style">Style</label>
+        <select id="bib-style" className="field" value={bibStyle} onChange={(e) => setBibStyle(e.target.value as CiteStyle)}>{CITE_STYLES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+        <button type="button" className="btn btn-secondary" onClick={() => bibInput.current?.click()}>Choose a .bib file</button>
+        <input ref={bibInput} type="file" accept=".bib,text/plain" hidden aria-label="BibTeX file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importBibtexFile(f, bibStyle); e.target.value = ''; }} />
+      </div>
       <p className="muted">Open task due dates, waiting reminders and exam dates in any calendar app (.ics). It is a copy made now, not a live feed.</p>
       <button type="button" className="btn btn-secondary" onClick={tools.downloadIcs}>Download calendar (.ics)</button>
     </Dialog>

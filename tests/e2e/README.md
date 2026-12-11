@@ -45,6 +45,7 @@ python3 tests/e2e/axe_stage6.py    # axe on the Stage 6 dialogs (preview server 
 python3 tests/e2e/flow_stage7.py   # AI assistant against a fake provider, incl. axe (own server on 4180, fake provider on 4199)
 python3 tests/e2e/flow_stage8.py   # accents, languages and right-to-left, location, calendar file, citation (own server on 4180, fake Crossref on 4198)
 python3 tests/e2e/flow_stage8b.py  # board drag and drop (preview server, 1800 px wide window)
+python3 tests/e2e/flow_batchA.py   # tags, block links, rollups, web embeds, BibTeX
 python3 tests/e2e/axe_stage5.py    # axe on the share dialogs, the viewer and the shared-notebook dialogs
 python3 tests/e2e/axe_stage4_3.py    # axe on the sync dialog (also starts its own server)
 python3 tests/e2e/screenshots.py     # writes screenshots/ (git-ignored)

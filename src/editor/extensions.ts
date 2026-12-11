@@ -15,6 +15,7 @@ import { InlineCalc } from './calc';
 import { Outliner } from './outliner';
 import { BlockIds } from './blockIds';
 import { BlockEmbed, QueryBlock } from './embeds';
+import { WebEmbed } from './webEmbed';
 import { ImageNode, AttachmentNode, AudioMarks, MediaDrop } from './media';
 
 /** "- [ ] " is the Markdown way to start a checklist, so honour it even though "- " has already made a bullet. */
@@ -50,7 +51,7 @@ export function buildExtensions() {
     Details.configure({ persist: true, HTMLAttributes: { class: 'details' } }),
     DetailsSummary, DetailsContent,
     MathInline, MathBlock, WikiLink, Footnote,
-    Find, InlineCalc, Outliner, BlockIds, BlockEmbed, QueryBlock, ImageNode, AttachmentNode, AudioMarks, MediaDrop,
+    Find, InlineCalc, Outliner, BlockIds, BlockEmbed, WebEmbed, QueryBlock, ImageNode, AttachmentNode, AudioMarks, MediaDrop,
     DashChecklist,
     Placeholder.configure({ placeholder: 'Start writing. Type “/” for blocks, “- [ ] ” for a checklist or “## ” for a heading.' }),
   ];

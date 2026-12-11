@@ -87,6 +87,10 @@ export function SettingsDialog() {
           <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'ai' })}>{t('Open')}</button>
         </div>
         <div className="set-row">
+          <div><strong>Manage tags</strong><p className="muted">Rename, merge, nest or remove tags across all notes.</p></div>
+          <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'tags' })}>{t('Open')}</button>
+        </div>
+        <div className="set-row">
           <div><strong>{t('Connections')}</strong><p className="muted">Web clipper, email-in, API tokens and webhooks.</p></div>
           <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'connections' })}>{t('Open')}</button>
         </div>

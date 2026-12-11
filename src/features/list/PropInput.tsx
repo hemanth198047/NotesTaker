@@ -1,12 +1,34 @@
 import { useEffect, useState } from 'react';
 import type { PropDef, PropValue } from '../../domain/props';
+import { rollupValue } from '../../domain/props';
+import { useStore } from '../../state/store';
+import { displayTitle } from '../../domain/notes';
 
 /** One editor for any property type. Calls onChange with the new value (undefined clears it). */
-export function PropInput({ def, value, onChange, label }: { def: PropDef; value: PropValue | undefined; onChange: (v: unknown) => void; label: string }) {
+function RelationInput({ def, value, onChange, label, noteId }: { def: PropDef; value: PropValue | undefined; onChange: (v: unknown) => void; label: string; noteId?: string }) {
+  const notes = useStore((s) => s.notes);
+  const cur = Array.isArray(value) ? value : [];
+  const options = Object.values(notes).filter((n) => n.state === 'active' && n.id !== noteId && !cur.includes(n.id)).sort((a, b) => displayTitle(a).localeCompare(displayTitle(b))).slice(0, 200);
+  return (
+    <span className="prop-multi" role="group" aria-label={label}>
+      {cur.map((id) => <span key={id} className="prop-chip">{notes[id] ? displayTitle(notes[id]) : 'Missing note'} <button type="button" className="chip-x" aria-label={`Remove ${notes[id] ? displayTitle(notes[id]) : 'missing note'} from ${def.name}`} onClick={() => onChange(cur.filter((x) => x !== id))}>×</button></span>)}
+      <select className="prop-in" aria-label={`Add a note to ${def.name}`} value="" onChange={(e) => { if (e.target.value) onChange([...cur, e.target.value]); }}>
+        <option value="">Add a note…</option>{options.map((n) => <option key={n.id} value={n.id}>{displayTitle(n)}</option>)}
+      </select>
+    </span>);
+}
+function RollupCell({ def, noteId, label }: { def: PropDef; noteId?: string; label: string }) {
+  const notes = useStore((s) => s.notes); const defs = useStore((s) => s.propDefs);
+  const n = noteId ? notes[noteId] : undefined; const v = n ? rollupValue(def, n, notes, defs) : undefined;
+  return <output className="prop-roll" aria-label={`${label}, calculated`}>{v === undefined ? '—' : String(v)}</output>;
+}
+export function PropInput({ def, value, onChange, label, noteId }: { def: PropDef; value: PropValue | undefined; onChange: (v: unknown) => void; label: string; noteId?: string }) {
   const [draft, setDraft] = useState(typeof value === 'string' || typeof value === 'number' ? String(value) : '');
   useEffect(() => { setDraft(typeof value === 'string' || typeof value === 'number' ? String(value) : ''); }, [value]);
   const commit = () => { if (draft !== (value === undefined ? '' : String(value))) onChange(draft === '' ? undefined : draft); };
   switch (def.type) {
+    case 'relation': return <RelationInput def={def} value={value} onChange={onChange} label={label} noteId={noteId} />;
+    case 'rollup': return <RollupCell def={def} noteId={noteId} label={label} />;
     case 'checkbox': return <input type="checkbox" aria-label={label} checked={value === true} onChange={(e) => onChange(e.target.checked ? true : undefined)} />;
     case 'select': return (
       <select className="prop-in" aria-label={label} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value || undefined)}>

@@ -3,6 +3,8 @@ import { Dialog } from '../../ui/Dialog';
 import { useStore } from '../../state/store';
 import { ai, closeDialog, openDialog, openNote, toast } from '../../state/actions';
 import type { AiRequest, AiStatus } from '../../sync/engine';
+import { cleanValue, showValue } from '../../domain/props';
+import { store } from '../../state/store';
 
 type Mode = 'write' | 'cards' | 'tags' | 'ask';
 const MODES: { id: Mode; label: string }[] = [{ id: 'write', label: 'Write' }, { id: 'cards', label: 'Flashcards' }, { id: 'tags', label: 'Tags' }, { id: 'ask', label: 'Ask your notes' }];
@@ -17,12 +19,12 @@ export function AiDialog({ noteId, selection }: { noteId?: string; selection?: s
   const [action, setAction] = useState<string>('summarize'); const [lang, setLang] = useState('Spanish'); const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [out, setOut] = useState<string | null>(null); const [cards, setCards] = useState<{ q: string; a: string; on: boolean }[] | null>(null);
-  const [tags, setTags] = useState<{ t: string; on: boolean }[] | null>(null); const [cites, setCites] = useState<{ id: string; title: string }[]>([]);
+  const [tags, setTags] = useState<{ t: string; on: boolean }[] | null>(null); const [propSugs, setPropSugs] = useState<{ id: string; name: string; value: unknown; on: boolean }[]>([]); const [cites, setCites] = useState<{ id: string; title: string }[]>([]);
   const [agree, setAgree] = useState(false);
   useEffect(() => { if (!account) return; ai.status().then(setSt, () => setSt(null)); void ai.consented().then(setConsent); }, [account]);
   const source = (selection && selection.trim()) || note?.text || ''; const scope = selection && selection.trim() ? 'the selected text' : 'this note';
   const sent = source.slice(0, 20_000);
-  const reset = () => { setOut(null); setCards(null); setTags(null); setCites([]); setErr(null); };
+  const reset = () => { setOut(null); setCards(null); setTags(null); setPropSugs([]); setCites([]); setErr(null); };
   const go = async (req: AiRequest, then: (r: { text?: string; data?: unknown }) => void) => {
     setBusy(true); reset();
     try { if (!consent) { await ai.consent(); setConsent(true); } then(await ai.run(req)); } catch (e) { setErr(e instanceof Error ? e.message : 'Something went wrong.'); } finally { setBusy(false); }
@@ -33,7 +35,17 @@ export function AiDialog({ noteId, selection }: { noteId?: string; selection?: s
       return go(req as AiRequest, (r) => setOut(r.text ?? ''));
     }
     if (mode === 'cards') return go({ task: 'flashcards', text: sent }, (r) => { const raw = (r.data as { cards?: unknown })?.cards; const list = Array.isArray(raw) ? raw.flatMap((c) => (c && typeof (c as { q?: unknown }).q === 'string' && typeof (c as { a?: unknown }).a === 'string' ? [{ q: (c as { q: string }).q.trim().slice(0, 300), a: (c as { a: string }).a.trim().slice(0, 300), on: true }] : [])).filter((c) => c.q && c.a && !c.q.includes('::') && !c.a.includes('::')).slice(0, 10) : []; if (!list.length) throw new Error('No cards came back. Try again, or choose a note with more facts in it.'); setCards(list); });
-    if (mode === 'tags') return go({ task: 'tags', text: sent, vocab: ai.vocab() }, (r) => { const raw = (r.data as { tags?: unknown })?.tags; const list = Array.isArray(raw) ? raw.filter((t): t is string => typeof t === 'string').map((t) => t.toLowerCase().replace(/[^\p{L}\p{N}/_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40)).filter(Boolean).slice(0, 5) : []; if (!list.length) throw new Error('No tags came back.'); setTags([...new Set(list)].map((t) => ({ t, on: true }))); });
+    if (mode === 'tags') {
+      const fields = noteId ? ai.emptyFields(noteId) : [];
+      return go({ task: 'tags', text: sent, vocab: ai.vocab(), fields: fields.map((f) => ({ name: f.name, type: f.type, options: f.options })) }, (r) => {
+        const data = r.data as { tags?: unknown; props?: unknown } | undefined; const raw = data?.tags;
+        const list = Array.isArray(raw) ? raw.filter((t): t is string => typeof t === 'string').map((t) => t.toLowerCase().replace(/[^\p{L}\p{N}/_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40)).filter(Boolean).slice(0, 5) : [];
+        const sugs: { id: string; name: string; value: unknown; on: boolean }[] = [];
+        if (data?.props && typeof data.props === 'object') for (const f of fields) { const v = (data.props as Record<string, unknown>)[f.name]; const def = store.get().propDefs.find((d) => d.id === f.id); const ok = def && v !== undefined ? cleanValue(def, v) : undefined; if (ok !== undefined) sugs.push({ id: f.id, name: f.name, value: ok, on: true }); }
+        if (!list.length && !sugs.length) throw new Error('No suggestions came back.');
+        setTags([...new Set(list)].map((t) => ({ t, on: true }))); setPropSugs(sugs);
+      });
+    }
     const ps = ai.passages(question); if (!ps.length) { setErr('None of your notes matches those words, so there is nothing to look in.'); return; }
     return go({ task: 'ask', question, passages: ps }, (r) => { setOut(r.text ?? ''); setCites(ps.map((p) => ({ id: p.id, title: p.title }))); });
   };
@@ -84,10 +96,15 @@ export function AiDialog({ noteId, selection }: { noteId?: string; selection?: s
                 <button type="button" className="btn btn-primary" disabled={!cards.some((c) => c.on)} onClick={() => { const keep = cards.filter((c) => c.on); ai.insert(noteId, keep.map((c) => `${c.q} :: ${c.a}`)); toast(`Added ${keep.length} card${keep.length === 1 ? '' : 's'} to the end of the note`, 'success'); closeDialog(); }}>Add {cards.filter((c) => c.on).length} to the note</button>
               </div>
             )}
+            {tags && noteId && propSugs.length > 0 && (
+              <div><h3 className="h-sub">Choose the property values to fill in</h3>
+                <div className="row-gap" role="group" aria-label="Suggested property values">{propSugs.map((p, i) => <label key={p.id}><input type="checkbox" checked={p.on} onChange={() => setPropSugs(propSugs.map((x, j) => (j === i ? { ...x, on: !x.on } : x)))} /> {p.name}: {showValue(p.value as never)}</label>)}</div>
+              </div>
+            )}
             {tags && noteId && (
               <div><h3 className="h-sub">Choose the tags to add</h3>
                 <div className="row-gap" role="group" aria-label="Suggested tags">{tags.map((t, i) => <label key={t.t}><input type="checkbox" checked={t.on} onChange={() => setTags(tags.map((x, j) => (j === i ? { ...x, on: !x.on } : x)))} /> {t.t}</label>)}</div>
-                <button type="button" className="btn btn-primary" disabled={!tags.some((t) => t.on)} onClick={() => { ai.addTags(noteId, tags.filter((t) => t.on).map((t) => t.t)); toast('Tags added', 'success'); closeDialog(); }}>Add tags</button>
+                <button type="button" className="btn btn-primary" disabled={!tags.some((t) => t.on) && !propSugs.some((p) => p.on)} onClick={() => { ai.addTags(noteId, tags.filter((t) => t.on).map((t) => t.t)); propSugs.filter((p) => p.on).forEach((p) => ai.setField(noteId, p.id, p.value)); toast('Added', 'success'); closeDialog(); }}>Add selected</button>
               </div>
             )}
           </>

@@ -20,7 +20,7 @@ export function PropertiesPanel({ note, readOnly }: { note: Note; readOnly: bool
         {defs.map((d) => (
           <div key={d.id} className="prop-row">
             <dt>{d.name}</dt>
-            <dd>{readOnly ? <span>{Array.isArray(f[d.id]) ? (f[d.id] as string[]).join(', ') : f[d.id] === undefined ? '—' : String(f[d.id])}</span> : <PropInput def={d} value={f[d.id]} label={d.name} onChange={(v) => setNoteField(note.id, d.id, v)} />}</dd>
+            <dd>{readOnly ? <span>{Array.isArray(f[d.id]) ? (f[d.id] as string[]).join(', ') : f[d.id] === undefined ? '—' : String(f[d.id])}</span> : <PropInput def={d} noteId={note.id} value={f[d.id]} label={d.name} onChange={(v) => setNoteField(note.id, d.id, v)} />}</dd>
           </div>))}
       </dl>
       {!readOnly && <button type="button" className="link-btn" onClick={() => openDialog({ kind: 'props' })}>Manage properties</button>}

@@ -1,3 +1,4 @@
+import { isEmbedUrl } from './webEmbed';
 import type { PMNode } from './types';
 import { NOTE_ID_RE } from './links';
 import { isFileId } from './files';
@@ -7,7 +8,7 @@ import { cleanEmbedAttrs, MAX_QUERY } from './embeds';
 const NODES = new Set([
   'doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem',
   'blockquote', 'codeBlock', 'horizontalRule', 'hardBreak', 'text',
-  'table', 'tableRow', 'tableHeader', 'tableCell', 'details', 'detailsSummary', 'detailsContent', 'mathInline', 'mathBlock', 'wikiLink', 'footnote', 'image', 'attachment', 'blockEmbed', 'queryBlock',
+  'table', 'tableRow', 'tableHeader', 'tableCell', 'details', 'detailsSummary', 'detailsContent', 'mathInline', 'mathBlock', 'wikiLink', 'footnote', 'image', 'attachment', 'blockEmbed', 'webEmbed', 'queryBlock',
 ]);
 export const MAX_LATEX = 2000;
 export const MAX_FOOTNOTE = 2000;
@@ -59,8 +60,9 @@ function sanitizeNode(node: PMNode): PMNode | PMNode[] {
   if (node.type === 'wikiLink') {
     const id = node.attrs?.noteId;
     if (typeof id !== 'string' || !NOTE_ID_RE.test(id)) return [];
-    return { type: 'wikiLink', attrs: { noteId: id, title: typeof node.attrs?.title === 'string' ? node.attrs.title.slice(0, 300) : '' } };
+    return { type: 'wikiLink', attrs: { noteId: id, title: typeof node.attrs?.title === 'string' ? node.attrs.title.slice(0, 300) : '', ...(isBlockId(node.attrs?.blockId) ? { blockId: node.attrs.blockId } : {}) } };
   }
+  if (node.type === 'webEmbed') { const a = node.attrs ?? {}; if (!isEmbedUrl(a.url)) return []; const link = typeof a.link === 'string' && /^https:\/\/[^\s"'<>]{1,1500}$/.test(a.link) ? a.link : a.url; return { type: 'webEmbed', attrs: { url: a.url, provider: typeof a.provider === 'string' ? a.provider.slice(0, 30) : 'Web page', link } }; }
   if (node.type === 'blockEmbed') { const a = cleanEmbedAttrs(node.attrs); return a ? { type: 'blockEmbed', attrs: { ...a } } : []; }
   if (node.type === 'queryBlock') { const q = typeof node.attrs?.q === 'string' ? node.attrs.q.trim().slice(0, MAX_QUERY) : ''; return { type: 'queryBlock', attrs: { q } }; }
   if (node.type === 'tableCell' || node.type === 'tableHeader') clean.attrs = { colspan: intAttr(node.attrs?.colspan), rowspan: intAttr(node.attrs?.rowspan), colwidth: null };

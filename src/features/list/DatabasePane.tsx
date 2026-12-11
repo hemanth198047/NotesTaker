@@ -81,7 +81,7 @@ export function DatabasePane() {
                 return (
                   <tr key={n.id} className={n.id === openId ? 'on' : ''}>
                     <th scope="row"><button type="button" className="link-btn" onClick={() => openNote(n.id)}>{displayTitle(n)}</button></th>
-                    {defs.map((d) => <td key={d.id}><PropInput def={d} value={f[d.id]} label={`${d.name} for ${displayTitle(n)}`} onChange={(v) => setNoteField(n.id, d.id, v)} /></td>)}
+                    {defs.map((d) => <td key={d.id}><PropInput def={d} noteId={n.id} value={f[d.id]} label={`${d.name} for ${displayTitle(n)}`} onChange={(v) => setNoteField(n.id, d.id, v)} /></td>)}
                     <td className="muted">{new Date(n.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</td>
                   </tr>);
               })}</tbody>

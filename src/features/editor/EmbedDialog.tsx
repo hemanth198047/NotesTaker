@@ -12,10 +12,15 @@ export function EmbedDialog({ noteId }: { noteId: string }) {
   const list = useMemo(() => Object.values(notes).filter((n) => n.state === 'active' && n.id !== noteId && (!q.trim() || displayTitle(n).toLowerCase().includes(q.trim().toLowerCase()))).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 40), [notes, q, noteId]);
   const src = pick ? notes[pick] : null;
   const blocks = useMemo(() => (src ? listBlocks(ensureBlockIds(src.doc as never)) : []), [src]);
+  const [asLink, setAsLink] = useState(false);
   const choose = (id: string, text: string) => {
     if (!src) return;
     const withIds = ensureBlockIds(src.doc as never);
     if (withIds !== (src.doc as unknown)) editNote(src.id, { doc: withIds as never }); // the source needs stable ids before anything can point at it
+    if (asLink) {
+      window.dispatchEvent(new CustomEvent('marginalia:insert-blocklink', { detail: { noteId, attrs: { noteId: src.id, blockId: id, title: displayTitle(src) } } }));
+      toast('Link to that paragraph added', 'success'); closeDialog(); return;
+    }
     window.dispatchEvent(new CustomEvent('marginalia:insert-embed', { detail: { noteId, attrs: { noteId: src.id, blockId: id, title: displayTitle(src), text: text.slice(0, 1000) } } }));
     toast('Block embedded. It follows the original.', 'success'); closeDialog();
   };
@@ -30,6 +35,7 @@ export function EmbedDialog({ noteId }: { noteId: string }) {
         <div className="embed-pick">
           <p><button type="button" className="link-btn" onClick={() => setPick(null)}>← Other notes</button></p>
           <h3 className="h-sm">{displayTitle(src)}</h3>
+          <label className="check-row"><input type="checkbox" checked={asLink} onChange={(e) => setAsLink(e.target.checked)} /> Add a link that jumps to the paragraph, not a copy of it</label>
           {blocks.length === 0 ? <p className="muted">This note has no text blocks to embed.</p> : <ul className="pick-list">{blocks.map((b) => <li key={b.id}><button type="button" className="pick-item" onClick={() => choose(b.id, b.text)}>{b.text}</button></li>)}</ul>}
         </div>
       )}

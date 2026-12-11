@@ -45,6 +45,7 @@ function block(n: PMNode, o: HtmlOptions): string {
       return src && /^(data:image\/(png|jpeg|webp|gif);base64,|blob:)/.test(src) ? `<figure class="pic"><img src="${esc(src)}" alt="${esc(alt)}"></figure>` : `<p class="pic-missing">[Picture${alt ? `: ${esc(alt)}` : ''}]</p>`;
     }
     case 'attachment': return `<p class="attachment">Attached file: ${esc(String(n.attrs?.name ?? o.fileName?.(String(n.attrs?.fileId)) ?? 'file'))}</p>`;
+    case 'webEmbed': return `<p>${esc(String(n.attrs?.provider || 'Web page'))}: <a href="${esc(String(n.attrs?.link ?? ''))}">${esc(String(n.attrs?.link ?? ''))}</a></p>`;
     case 'blockEmbed': return `<blockquote class="embed"><p>${esc(String(n.attrs?.text ?? ''))}</p><footer>Embedded from ${esc(String(n.attrs?.title || 'another note'))}</footer></blockquote>`;
     case 'queryBlock': return `<p class="query">Query: <code>${esc(String(n.attrs?.q ?? ''))}</code></p>`;
     case 'mathBlock': return `<pre class="math"><code>${esc(String(n.attrs?.latex ?? ''))}</code></pre>`;

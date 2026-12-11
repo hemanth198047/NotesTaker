@@ -8,7 +8,7 @@ import { NoteList, listIds } from '../features/list/NoteList';
 import { ShareNotebookDialog } from '../features/sidebar/ShareNotebookDialog';
 import { RemindDialog } from '../features/connect/RemindDialog';
 import { ImportDialog } from '../features/connect/ImportDialog';
-import { CiteDialog, PlaceDialog } from '../features/connect/ToolsDialogs';
+import { CiteDialog, ManageTagsDialog, PlaceDialog, WebEmbedDialog } from '../features/connect/ToolsDialogs';
 import { AiDialog } from '../features/connect/AiDialog';
 import { ConnectionsDialog } from '../features/connect/ConnectionsDialog';
 import { JoinDialog } from '../features/sidebar/JoinDialog';
@@ -122,6 +122,8 @@ function DialogHost() {
     case 'join': return <JoinDialog />;
     case 'remind': return <RemindDialog id={d.id} />;
     case 'import': return <ImportDialog />;
+    case 'webEmbed': return <WebEmbedDialog noteId={d.noteId} />;
+    case 'tags': return <ManageTagsDialog />;
     case 'cite': return <CiteDialog noteId={d.noteId} />;
     case 'place': return <PlaceDialog noteId={d.noteId} />;
     case 'ai': return <AiDialog noteId={d.noteId} selection={d.selection} />;

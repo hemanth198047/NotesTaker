@@ -47,7 +47,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | B04 | Tables | Apple Notes S6; Bear S14; Notion S1 | D/T: edit controls; M: horizontal scroll | wide tables need scroll container | S2 | Done |
 | B05 | Code blocks with syntax highlighting | Notion S1; RemNote S11; Standard Notes code editor S13 | same | highlighter adds bundle weight, lazy-load | S1 (blocks) / S2 (highlighting) | Done |
 | B06 | Math: inline and block LaTeX | RemNote S11; Joplin S8; Notion S1 | same | KaTeX (MIT) lazy-loaded; also needed for flashcards | S2 | Done |
-| B07 | Links and web embeds | Notion S1; Logseq S9; RemNote S11 | link editing popover; embeds sandboxed iframes | embeds contact third parties: off by default, user opt-in | S1 (links) / S5 (embeds) | In progress |
+| B07 | Links and web embeds | Notion S1; Logseq S9; RemNote S11 | link editing popover; embeds sandboxed iframes | embeds contact third parties: off by default, user opt-in. Batch A: embeds of YouTube, Vimeo, Loom and Google Maps links: off until allowed in the dialog, nothing is requested until Load is pressed, sandboxed frame, host list checked again on load and sync. Other sites are links only | S1 (links) / S5 (embeds) | Done |
 | B08 | Collapsible sections | Bear fold sections S14; Logseq S9 | same | none | S2 | Done |
 | B09 | Horizontal dividers | Apple Notes S6 | same | none | S1 | Done |
 | B10 | Outliner mode (nested bullets as first-class blocks) | Logseq S9; Roam S10; RemNote S11 | same; Tab/Shift-Tab on D, buttons on M | accidental indent on mobile scroll reported in RemNote reviews S11, so indent is button-only on touch | S3 | Done |
@@ -66,15 +66,15 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 |---|---|---|---|---|---|---|
 | C01 | Notebooks (one per course or subject) | Evernote S4; Joplin S8; OneNote S5; Notability subjects S12 | sidebar; M: Notebooks tab | none | S1 | Done |
 | C02 | Nested notebooks and sections | OneNote section groups S5; Joplin sub-notebooks S8; Apple subfolders S6 | tree with expand/collapse | depth limit 4 for usability | S2 | Done |
-| C03 | Tags, including nested tags (`course/topic`) | Bear S14; Standard Notes S13; Evernote S4 | sidebar tag tree; tag picker in editor | none | S1 (flat + `/` paths) | In progress |
+| C03 | Tags, including nested tags (`course/topic`) | Bear S14; Standard Notes S13; Evernote S4 | sidebar tag tree; tag picker in editor | none. Batch A: "Manage tags" in Settings renames, merges, nests and removes tags across all notes (children move with the parent; tag colours follow a rename) | S1 (flat + `/` paths) | Done |
 | C04 | Inline `#tags` in text | Bear S14; Keep hashtag labels S7 | autocomplete popover | parsing must ignore code blocks and URLs | S2 | Done |
 | C05 | Wiki links `[[Note]]` and backlinks panel | Obsidian S2; Bear S14; Roam S10; Logseq S9; RemNote S11 | autocomplete; backlinks panel D/T, sheet on M | rename updates links (needs stable note IDs, see DATA_MODEL) | S2 | Done |
 | C06 | Unlinked mentions | Obsidian Backlinks S2; Roam S10 | panel under backlinks | index cost, run on idle | S2 | Done |
 | C07 | Graph view | Obsidian S2; Roam S10; Logseq S9 | D/T interactive; M list-first fallback | unusable at scale per reviews S10, so ship local graph first | S3 | Done |
-| C08 | Block references and transclusion | Roam S10; Logseq S9; Notion synced blocks S1 | same | needs per-block IDs in schema (reserved from S1) | S4 | In progress |
+| C08 | Block references and transclusion | Roam S10; Logseq S9; Notion synced blocks S1 | same | needs per-block IDs in schema (reserved from S1). Batch A: a block can also be linked, not only embedded: the link shows the note title with a paragraph mark, opens the note and scrolls to and flashes the paragraph. Backlinks stay note-level (not per paragraph) | S4 | Done |
 | C09 | Smart folders (saved filters that stay current) | Apple Notes S6; Logseq/Roam queries S9 S10 | same | built on the search query model | S2 | Done |
 | C10 | Properties (typed metadata) and table/board views | Obsidian Properties and Bases S2; Notion databases S1 | table view D/T; M card list | schema stability, see DATA_MODEL `properties` | S4 | Done |
-| C11 | Relations and rollups | Notion S1 | D/T only | depends on C10 | S8 | Backlog |
+| C11 | Relations and rollups | Notion S1 | D/T only | depends on C10. Batch A: "Related notes" and "Rollup" property types (count, sum, average, smallest, largest of a number property across related notes), shown in notes and the table view. Not built: rollups of text or dates, two-way relations (the other note does not show the link back) | S8 | Done |
 | C12 | Canvas / whiteboard of notes | Obsidian Canvas S2; Logseq whiteboards S9 | D/T pan-zoom; M view-only first | pointer-event based, touch tested | S4 | Done |
 | C13 | Tag icons and colours | Bear TagCons S14 | tag editor | never colour-only | S2 | Done |
 | C14 | Course dashboard: notes per course, next exam, due cards | own (study focus; informed by RemNote exam scheduler S11) | home screen | depends on G08/G09 | S3 | Done |
@@ -142,7 +142,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | G11 | Image occlusion cards | Anki S16; RemNote S11 | mask rectangles on image | needs E01; "hide one, guess one" cards, one per box | S3 | Done |
 | G12 | Review statistics and streaks | Anki add-ons S16 | stats page | local only | S3 | Done |
 | G13 | Lecture mode (audio + notes + slides side by side) | Notability S12; OneNote S5 | D/T split; M tabs | depends on E03, E04, E12 | S3 | Done |
-| G14 | Citation and reference manager link | Logseq Zotero S9 | import `.bib` / DOI lookup | DOI lookup contacts a third party: opt-in. Stage 8: "Insert citation (DOI)…": Crossref lookup through the sync server (only the DOI leaves, on button press), formatted author-year reference added to the note. Not built: a reference library, other styles (APA-like only), import from Zotero or BibTeX | S6 | In progress |
+| G14 | Citation and reference manager link | Logseq Zotero S9 | import `.bib` / DOI lookup | DOI lookup contacts a third party: opt-in. Stage 8: "Insert citation (DOI)…": Crossref lookup through the sync server (only the DOI leaves, on button press), formatted author-year reference added to the note. Not built: a reference library, other styles (APA-like only), import from Zotero or BibTeX. Batch A: APA, MLA, IEEE and Harvard styles; a .bib file import makes one note per reference tagged "reference". Not built: live Zotero sync, a separate reference library view | S6 | Done |
 | G15 | Kanban board of tasks | Roam component S10 | D/T; M list | depends on C10. Stage 8: cards can be dragged between columns (mouse); the "Move to" menu stays as the keyboard and touch route. Not built: ordering within a column, a board of tasks across notes, touch-drag | S4 | Done |
 | G16 | Study session timer | own | header | none | S3 | Done |
 
@@ -222,7 +222,7 @@ All AI features are off by default. When enabled, the UI shows which text leaves
 | M02 | Ask questions across your notes | Notability S12; Notion S1 | chat panel | retrieval over local index first, send only matching passages. Stage 7: matching on this device, up to 6 note passages sent, answer cites them and links back. Tested against a fake provider only | S7 | Done |
 | M03 | Meeting/lecture summary from transcript | Notion S1; Notability S12; Apple S6 | after E05 | audio never uploaded without a second confirmation. Stage 7: meeting or lecture notes (summary, key points, action items) from text. Audio is never uploaded; transcription stays the browser dictation. Fake provider only | S7 | Done |
 | M04 | Generate flashcards and quizzes from a note | RemNote AI Tutor S11; Notability S12 | review gate: user accepts each card | accuracy warning in UI. Stage 7: up to 10 suggested cards, each accepted by the person, added in the existing "question :: answer" format; accuracy warning shown. Fake provider only | S7 | Done |
-| M05 | Auto-fill properties and tags | Notion S1 | suggestion chips | depends on C10. Stage 7: tags only (properties are not filled); suggestions preferring existing tags, each accepted by the person. Fake provider only | S7 | In progress |
+| M05 | Auto-fill properties and tags | Notion S1 | suggestion chips | depends on C10. Stage 7: tags only (properties are not filled); suggestions preferring existing tags, each accepted by the person. Fake provider only. Batch A: the Tags tab also suggests values for the note's empty properties (choice, several choices, number, date, checkbox, text, link); each is shown and accepted by the person. Still tested against a fake provider only | S7 | Done |
 
 ---
 

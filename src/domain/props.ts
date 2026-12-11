@@ -1,14 +1,18 @@
 import type { Note } from './types';
 
 /** Typed note metadata (C10). Definitions are vault-wide; each note stores values under `properties.fields`, separate from system keys. */
-export type PropType = 'text' | 'number' | 'date' | 'checkbox' | 'select' | 'multi' | 'url';
+export type PropType = 'text' | 'number' | 'date' | 'checkbox' | 'select' | 'multi' | 'url' | 'relation' | 'rollup';
 export const PROP_TYPES: { type: PropType; label: string }[] = [
   { type: 'text', label: 'Text' }, { type: 'number', label: 'Number' }, { type: 'date', label: 'Date' }, { type: 'checkbox', label: 'Checkbox' },
   { type: 'select', label: 'Choice' }, { type: 'multi', label: 'Several choices' }, { type: 'url', label: 'Web link' },
+  { type: 'relation', label: 'Related notes' }, { type: 'rollup', label: 'Rollup of related notes' },
 ];
 export type PropValue = string | number | boolean | string[];
 export interface PropDef { id: string; name: string; type: PropType; options: string[]; updatedAt: number }
 export const MAX_PROPS = 60;
+export const MAX_RELATED = 50;
+export type RollupFn = 'count' | 'sum' | 'avg' | 'min' | 'max';
+export const ROLLUP_FNS: { id: RollupFn; label: string }[] = [{ id: 'count', label: 'Count' }, { id: 'sum', label: 'Sum' }, { id: 'avg', label: 'Average' }, { id: 'min', label: 'Smallest' }, { id: 'max', label: 'Largest' }];
 export const MAX_OPTIONS = 40;
 const ID_RE = /^[0-9A-Za-z_-]{3,40}$/;
 
@@ -23,7 +27,9 @@ export function cleanDefs(raw: unknown): PropDef[] {
     const type = PROP_TYPES.some((t) => t.type === r.type) ? (r.type as PropType) : 'text';
     const options = type === 'select' || type === 'multi' ? [...new Set((Array.isArray(r.options) ? r.options : []).map((o) => trim(o, 60)).filter(Boolean))].slice(0, MAX_OPTIONS) : [];
     ids.add(r.id); names.add(name.toLowerCase());
-    out.push({ id: r.id, name, type, options, updatedAt: Number(r.updatedAt) || 0 });
+    const rollOpts = type === 'rollup' ? (Array.isArray(r.options) ? r.options.map((o) => trim(o, 40)) : []) : null;
+    if (rollOpts && !(rollOpts.length === 3 && ROLLUP_FNS.some((f) => f.id === rollOpts[2]))) continue;
+    out.push({ id: r.id, name, type, options: rollOpts ?? options, updatedAt: Number(r.updatedAt) || 0 });
   }
   return out;
 }
@@ -37,6 +43,8 @@ export function cleanValue(def: PropDef, v: unknown): PropValue | undefined {
     case 'checkbox': return typeof v === 'boolean' ? v : undefined;
     case 'select': return typeof v === 'string' && v && def.options.includes(v) ? v : undefined;
     case 'multi': { const a = Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && def.options.includes(x)))] : []; return a.length ? a : undefined; }
+    case 'relation': { const a = Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && ID_RE.test(x)))].slice(0, MAX_RELATED) : []; return a.length ? a : undefined; }
+    case 'rollup': return undefined;
     case 'url': { const s = typeof v === 'string' ? v.trim().slice(0, 500) : ''; return /^https?:\/\/\S+$/i.test(s) ? s : undefined; }
   }
 }
@@ -58,6 +66,20 @@ export function withField(n: Pick<Note, 'properties'>, def: PropDef, value: unkn
   if (v === undefined) delete fields[def.id]; else fields[def.id] = v;
   const next = { ...n.properties }; if (Object.keys(fields).length) next.fields = fields; else delete next.fields;
   return next;
+}
+
+/** C11: the value of a rollup column for one note: count, sum, average, smallest or largest of a number property across the notes it is related to. */
+export function rollupValue(def: PropDef, note: Pick<Note, 'properties'>, notes: Record<string, Note>, defs: PropDef[]): number | undefined {
+  if (def.type !== 'rollup') return undefined;
+  const [relId, targetId, fn] = def.options;
+  const rel = defs.find((d) => d.id === relId && d.type === 'relation'); if (!rel) return undefined;
+  const ids = fieldsOf(note)[rel.id]; if (!Array.isArray(ids)) return fn === 'count' ? 0 : undefined;
+  const related = ids.map((i) => notes[i]).filter((n): n is Note => !!n && n.state !== 'trashed');
+  if (fn === 'count') return related.length;
+  const nums = related.map((n) => fieldsOf(n)[targetId]).filter((v): v is number => typeof v === 'number');
+  if (!nums.length) return undefined;
+  const sum = nums.reduce((a, b) => a + b, 0);
+  return fn === 'sum' ? sum : fn === 'avg' ? Math.round((sum / nums.length) * 100) / 100 : fn === 'min' ? Math.min(...nums) : Math.max(...nums);
 }
 
 export const showValue = (v: PropValue | undefined): string => (v === undefined ? '' : Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v));

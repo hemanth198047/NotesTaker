@@ -22,7 +22,8 @@ import { tokenList as tokenListSync, tokenCreate as tokenCreateSync, tokenDelete
 import { buildSample } from '../domain/sample';
 import { TEMPLATES } from '../domain/templates';
 import { makeBackup, parseBackup, planRestore } from '../domain/backup';
-import { normalizeTags } from '../domain/tags';
+import { normalizeTag, normalizeTags, renameTagIn, removeTagIn } from '../domain/tags';
+import { formatCitation, parseBibtex, type CiteStyle } from '../domain/citation';
 import { newId } from '../domain/ids';
 import { canMoveNotebook, depthOf, MAX_NOTEBOOK_DEPTH } from '../domain/notebooks';
 import { isSwatchId, cleanTagStyles, type TagStyle } from '../domain/colors';
@@ -235,6 +236,7 @@ async function savePrefs(p: Partial<Prefs>) {
   try { await repo?.setSetting('prefs', next); } catch { toast("Couldn't save that setting.", 'error'); }
 }
 
+export const setWebEmbeds = (on: boolean) => void savePrefs({ webEmbeds: on });
 export function setTheme(t: Theme) { applyTheme(t); void savePrefs({ theme: t }); }
 export function setRetention(days: number) { void savePrefs({ retentionDays: days }); }
 export function setListView(v: ListView) { void savePrefs({ listView: v }); }
@@ -303,6 +305,27 @@ export const bulkArchive = (ids: string[]) => undoable(ids, { state: 'archived',
 export const bulkTrash = (ids: string[]) => undoable(ids, { state: 'trashed', trashedAt: Date.now(), pinned: false }, `${plural(ids.length)} moved to Trash`);
 export const bulkMove = (ids: string[], notebookId: string | null) => undoable(ids, { notebookId }, `${plural(ids.length)} moved`);
 export function bulkPin(ids: string[], pinned: boolean) { ids.forEach((id) => patchMeta(id, { pinned })); clearSelection(); }
+/** C03: rename or merge a tag (and the tags under it) in every note; deleting removes it from every note. */
+export function renameTag(from: string, to: string): number {
+  let n = 0;
+  for (const note of Object.values(store.get().notes)) {
+    const next = renameTagIn(note.tags, from, to);
+    if (next.join('\n') !== note.tags.join('\n')) { patchMeta(note.id, { tags: next }); n++; }
+  }
+  const dest = normalizeTag(to);
+  if (dest && store.get().prefs.tagStyles[from] && !store.get().prefs.tagStyles[dest]) { const ts = { ...store.get().prefs.tagStyles, [dest]: store.get().prefs.tagStyles[from] }; delete ts[from]; void savePrefs({ tagStyles: ts }); }
+  toast(n ? `Tag changed on ${plural(n)}` : 'No notes use that tag', n ? 'success' : 'info');
+  return n;
+}
+export function deleteTag(path: string): number {
+  let n = 0;
+  for (const note of Object.values(store.get().notes)) {
+    const next = removeTagIn(note.tags, path);
+    if (next.length !== note.tags.length) { patchMeta(note.id, { tags: next }); n++; }
+  }
+  toast(`Tag removed from ${plural(n)}`, 'success');
+  return n;
+}
 export function bulkAddTags(ids: string[], tags: string[]) {
   const add = normalizeTags(tags);
   ids.forEach((id) => { const n = store.get().notes[id]; if (n) patchMeta(id, { tags: normalizeTags([...n.tags, ...add]) }); });
@@ -318,6 +341,17 @@ export function go(hash: string) {
 }
 export function goView(view: View, noteId: string | null = null) { go(routeHref(view, noteId)); }
 export function openNote(id: string) { goView(store.get().route.view, id); }
+/** C08: open a note and bring one paragraph into view, flashing it so the eye finds it. */
+export function gotoBlock(noteId: string, blockId: string) {
+  if (store.get().route.noteId !== noteId) openNote(noteId);
+  let tries = 0;
+  const seek = () => {
+    const el = document.querySelector<HTMLElement>(`.prose [data-bid="${CSS.escape(blockId)}"]`);
+    if (el) { el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); el.classList.add('block-flash'); setTimeout(() => el.classList.remove('block-flash'), 1800); return; }
+    if (++tries < 20) setTimeout(seek, 100); else toast('That paragraph is no longer in the note', 'info');
+  };
+  setTimeout(seek, 80);
+}
 export function closeNote() {
   const r = store.get().route;
   goView(r.view, null);
@@ -587,6 +621,19 @@ export async function exportBackup() {
 
 const MAX_IMPORT_BYTES = 2_000_000;
 
+/** G14: a .bib file becomes one note per entry, tagged "reference", with the citation written out in the chosen style. */
+export async function importBibtexFile(file: File, style: CiteStyle): Promise<number> {
+  if (file.size > MAX_IMPORT_BYTES) { toast('That file is larger than 2 MB', 'error'); return 0; }
+  const entries = parseBibtex(await file.text());
+  if (!entries.length) { toast('No references were found in that file', 'error'); return 0; }
+  for (const e of entries) {
+    const line = formatCitation(e, style);
+    const { title, doc } = markdownToDoc(`${line}\n\nKey: ${e.key} (${e.kind})`, (e.title || e.key).slice(0, 120));
+    commit(createNote({ title, doc, deviceId, notebookId: null, tags: ['reference'], properties: {} }));
+  }
+  toast(`Imported ${entries.length} reference${entries.length === 1 ? '' : 's'} into your Inbox, tagged reference`, 'success');
+  return entries.length;
+}
 export async function importMarkdownFiles(files: File[]) {
   let ok = 0;
   const problems: string[] = [];
@@ -1222,6 +1269,7 @@ export async function addProp(name: string, type: PropType, options: string[] = 
   const same = defs.find((d) => d.name.toLowerCase() === nm.toLowerCase()); if (same) return same;
   if (defs.length >= MAX_PROPS) { toast(`You can have up to ${MAX_PROPS} properties.`, 'error'); return null; }
   const [def] = cleanDefs([{ id: newPropId(), name: nm, type, options, updatedAt: Date.now() }]);
+  if (!def) return null;
   await persistDefs([...defs, def]); return def;
 }
 export async function updateProp(id: string, patch: { name?: string; options?: string[] }) {
@@ -1751,6 +1799,9 @@ export const ai = {
   vocab: (): string[] => [...new Set(Object.values(store.get().notes).flatMap((n) => n.tags))].slice(0, 60),
   insert(noteId: string, paragraphs: string[]) { window.dispatchEvent(new CustomEvent('marginalia:insert-text', { detail: { noteId, paragraphs } })); },
   addTags(noteId: string, tags: string[]) { bulkAddTags([noteId], tags); },
+  /** M05: the note's empty properties of a kind the model can fill, in the form the server asks for. */
+  emptyFields(noteId: string) { const n = store.get().notes[noteId]; const f = n ? fieldsOf(n) : {}; return store.get().propDefs.filter((d) => d.type !== 'relation' && d.type !== 'rollup' && f[d.id] === undefined).map((d) => ({ id: d.id, name: d.name, type: d.type, options: d.options })); },
+  setField(noteId: string, propId: string, value: unknown) { setNoteField(noteId, propId, value); },
 };
 
 

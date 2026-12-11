@@ -13,6 +13,7 @@ const CSP = [
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "connect-src 'self'",
+  "frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com https://www.google.com/maps/embed",
   "manifest-src 'self'",
   "worker-src 'self'",
   "base-uri 'self'",
