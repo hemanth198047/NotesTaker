@@ -1,0 +1,21 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "App.tsx",
+    "index.ts",
+    "src",
+    "../src/domain",
+    "../src/sync",
+    "../src/data/repo.ts",
+    "../src/data/db.ts"
+  ]
+}

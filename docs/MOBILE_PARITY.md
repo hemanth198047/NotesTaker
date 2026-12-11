@@ -1,0 +1,146 @@
+# Notecary phone app: feature parity with the web app
+
+Rule: every web feature gets a row here. A row is only "Verified" after a test or a run proved it, and "Written" means the code exists but nobody has run it on a phone yet.
+
+**138 features.** Verified: 2. Written: 8. Not started: 128.
+
+| ID | Feature | Web app | Phone app | Note |
+|---|---|---|---|---|
+| A01 | Create, edit and view notes | Done | Written | Create, view and edit. Paragraphs and headings are editable; lists, quotes, code are shown; other blocks are kept unchanged and shown as a placeholder. |
+| A02 | Autosave with visible save state ("Saving… / Saved / Offline, will sync") | Done | Written | Saves 0.9 s after typing stops and says "Saved". |
+| A03 | Duplicate a note | Done | Not started |  |
+| A04 | Pin notes to top of list | Done | Written | Pin and unpin. |
+| A05 | Favorites / shortcuts list | Done | Not started |  |
+| A06 | Archive and unarchive | Done | Not started |  |
+| A07 | Trash, restore, delete forever, retention window (30 days) | Done | Written | Trash and restore. Delete-forever and the 30-day purge are not on the phone yet. |
+| A08 | Note colour | Done | Not started |  |
+| A09 | Quick capture (one-key new note, share target, quick note) | Done | Not started |  |
+| A10 | Multi-select and bulk actions | Done | Not started |  |
+| A11 | List density and card view | Done | Not started |  |
+| A12 | Two notes side by side | Done | Not started |  |
+| A13 | Word count and reading time | Done | Not started |  |
+| B01 | Rich text: headings, bold, italic, underline, strike, highlight, quote, lists | Done | Not started |  |
+| B02 | Markdown shortcuts while typing, and Markdown source mode | Done | Not started |  |
+| B03 | Checklists with tap-to-complete | Done | Not started |  |
+| B04 | Tables | Done | Not started |  |
+| B05 | Code blocks with syntax highlighting | Done | Not started |  |
+| B06 | Math: inline and block LaTeX | Done | Not started |  |
+| B07 | Links and web embeds | Done | Not started |  |
+| B08 | Collapsible sections | Done | Not started |  |
+| B09 | Horizontal dividers | Done | Not started |  |
+| B10 | Outliner mode (nested bullets as first-class blocks) | Done | Not started |  |
+| B11 | Slash menu to insert blocks | Done | Not started |  |
+| B12 | Reading typography settings (font, size, line width, theme) | Done | Not started |  |
+| B13 | Focus mode (hides chrome) | Done | Not started |  |
+| B14 | Presentation mode | Done | Not started |  |
+| B15 | Spellcheck and RTL text | Done | Not started |  |
+| B16 | Outline (table of contents) panel | Done | Not started |  |
+| B17 | Inline calculations ("math notes") | Done | Not started |  |
+| B18 | Footnotes | Done | Not started |  |
+| C01 | Notebooks (one per course or subject) | Done | Written | Filter the list by notebook. Creating and editing notebooks is not done yet. |
+| C02 | Nested notebooks and sections | Done | Not started |  |
+| C03 | Tags, including nested tags (`course/topic`) | Done | Not started |  |
+| C04 | Inline `#tags` in text | Done | Not started |  |
+| C05 | Wiki links `[[Note]]` and backlinks panel | Done | Not started |  |
+| C06 | Unlinked mentions | Done | Not started |  |
+| C07 | Graph view | Done | Not started |  |
+| C08 | Block references and transclusion | Done | Not started |  |
+| C09 | Smart folders (saved filters that stay current) | Done | Not started |  |
+| C10 | Properties (typed metadata) and table/board views | Done | Not started |  |
+| C11 | Relations and rollups | Done | Not started |  |
+| C12 | Canvas / whiteboard of notes | Done | Not started |  |
+| C13 | Tag icons and colours | Done | Not started |  |
+| C14 | Course dashboard: notes per course, next exam, due cards | Done | Not started |  |
+| D01 | Full-text search with highlighted snippets and typo tolerance | Done | Written | Simple text match on title and body. No typo tolerance, highlights or filters yet. |
+| D02 | Filters by notebook, tag, type, colour, date | Done | Not started |  |
+| D03 | Saved searches | Done | Not started |  |
+| D04 | Quick switcher and command palette | Done | Not started |  |
+| D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Done | Not started |  |
+| D06 | Handwriting search | Done | Not started |  |
+| D07 | Queries embedded in notes | Done | Not started |  |
+| D08 | Find within a note | Done | Not started |  |
+| E01 | Images in notes (paste, drop, camera) | Done | Not started |  |
+| E02 | File attachments and PDF viewing | Done | Not started |  |
+| E03 | Audio recording inside a note | Done | Not started |  |
+| E04 | Recording synced to what you typed (tap text to jump to audio) | Done | Not started |  |
+| E05 | Transcription | Done | Not started |  |
+| E06 | Dictation into the editor | Done | Not started |  |
+| E07 | Video or webcam recording | Done | Not started |  |
+| E08 | Handwriting and sketches (stylus and finger) | Done | Not started |  |
+| E09 | Ink to text, shapes and math | Done | Not started |  |
+| E10 | Document scanning (camera → cropped PDF) | Done | Not started |  |
+| E11 | OCR: grab text from an image | Done | Not started |  |
+| E12 | PDF annotation: highlight and note on slides/textbooks | Done | Not started |  |
+| E13 | Image annotation | Done | Not started |  |
+| E14 | Math solver / graphing | Done | Not started |  |
+| E15 | Location tagging | Done | Not started |  |
+| F01 | Version history with restore | Done | Not started |  |
+| F02 | Long retention of history | Done | Not started |  |
+| F03 | Offline-first operation | Done | Written | All notes live in the phone database; the list and editor work with no connection. |
+| F04 | Offline and connection states in UI | Done | Not started |  |
+| F05 | Cross-device sync | Done | Verified | The web app's own sync engine runs on the phone storage; tests sign in on a "web" and a "phone" device against the real server: notes, notebooks and pictures cross both ways. |
+| F06 | Conflict handling (no silent data loss) | Done | Verified | Same merge code as the web: tests edit two different paragraphs on web and phone and both edits survive. No conflict screen on the phone yet. |
+| F07 | Choose or self-host storage | In progress | Not started |  |
+| F08 | Idempotent writes and failed-save retry queue | Done | Not started |  |
+| G01 | Templates (lecture, Cornell, reading, problem set) | Done | Not started |  |
+| G02 | Daily notes / journal | Done | Not started |  |
+| G03 | Tasks with due date and recurrence | Done | Not started |  |
+| G04 | Reminders (time-based) | Done | Not started |  |
+| G05 | Location reminders | Blocked-web | Not started |  |
+| G06 | Calendar view of notes, tasks and exams | Done | Not started |  |
+| G07 | Flashcards written inside notes | Done | Not started |  |
+| G08 | Cloze deletions | Done | Not started |  |
+| G09 | Spaced repetition scheduler (FSRS default, SM-2 option) | Done | Not started |  |
+| G10 | Exam scheduler: set date, get daily study plan | Done | Not started |  |
+| G11 | Image occlusion cards | Done | Not started |  |
+| G12 | Review statistics and streaks | Done | Not started |  |
+| G13 | Lecture mode (audio + notes + slides side by side) | Done | Not started |  |
+| G14 | Citation and reference manager link | Done | Not started |  |
+| G15 | Kanban board of tasks | Done | Not started |  |
+| G16 | Study session timer | Done | Not started |  |
+| H01 | Share by link (read-only) and publish as web page | Done | Not started |  |
+| H02 | Real-time co-editing | Done | Not started |  |
+| H03 | Comments and @mentions | Done | Not started |  |
+| H04 | Per-person permissions (view / edit) | Done | Not started |  |
+| H05 | Shared notebooks / team workspaces | Done | Not started |  |
+| H06 | Password-protected links and view analytics | Done | Not started |  |
+| H07 | Teacher distributes pages to students | Done | Not started |  |
+| H08 | Custom domain for published notes | Done | Not started |  |
+| I01 | Export a note as Markdown | Done | Not started |  |
+| I02 | Export to HTML and PDF; print | Done | Not started |  |
+| I03 | Full backup and restore (JSON) | Done | Not started |  |
+| I04 | Import Markdown files | Done | Not started |  |
+| I05 | Import Evernote ENEX, Notion, Obsidian vaults | Done | Not started |  |
+| I06 | Open file formats, optional local folder storage | Done | Not started |  |
+| I07 | Scheduled encrypted email backup | Done | Not started |  |
+| I08 | Anki deck export (cloze-compatible) | Done | Not started |  |
+| J01 | Web clipper (article, simplified, full page, screenshot) | Done | Not started |  |
+| J02 | Email-to-note | Done | Not started |  |
+| J03 | Share into the app from other apps | Blocked-web | Not started |  |
+| J04 | Home-screen widgets | Blocked-web | Not started |  |
+| J05 | Siri / Shortcuts / system automation | Blocked-web | Not started |  |
+| J06 | Public API and webhooks, Zapier/IFTTT | Done | Not started |  |
+| J07 | Plugins and themes | Done | Not started |  |
+| J08 | Browser new-tab quick entry | Done | Not started |  |
+| J09 | Calendar, Slack and email integrations | Done | Not started |  |
+| K01 | End-to-end encryption of synced content | Done | Not started |  |
+| K02 | Locked notes (passcode / biometric) | Done | Not started |  |
+| K03 | 2FA and passkeys | Done | Not started |  |
+| K04 | Encrypted attachments | Done | Not started |  |
+| K05 | No third-party trackers; data-use disclosure screen | Done | Not started |  |
+| K06 | Account export and deletion | Done | Not started |  |
+| K07 | Local-only mode with no account | Done | Not started |  |
+| L01 | Light, dark and system themes | Done | Written | Follows the phone's light or dark setting. |
+| L02 | Keyboard shortcuts with in-app cheat sheet | Done | Not started |  |
+| L03 | Accessibility: screen reader, focus, reduced motion, touch targets | In progress | Not started |  |
+| L04 | Localisation | In progress | Not started |  |
+| L05 | Installable PWA with offline shell | Done | Not started |  |
+| L06 | Stylus-first input | Done | Not started |  |
+| L07 | Multi-window | Done | Not started |  |
+| L08 | Onboarding with realistic sample content | Done | Not started |  |
+| L09 | Empty, loading, offline and error states for every screen | Done | Not started |  |
+| M01 | Summarise, rewrite, translate selection | Done | Not started |  |
+| M02 | Ask questions across your notes | Done | Not started |  |
+| M03 | Meeting/lecture summary from transcript | Done | Not started |  |
+| M04 | Generate flashcards and quizzes from a note | Done | Not started |  |
+| M05 | Auto-fill properties and tags | Done | Not started |  |
