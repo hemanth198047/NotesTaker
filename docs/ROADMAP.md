@@ -526,3 +526,15 @@ Limits (also in SHARING.md):
 - The invitation link needs the person to have an account on the same server; there is no email. The Join dialog asks the signed-out person to sign in, then to open the link again.
 - Read-only is enforced by the server; the app also locks the editor and tags of a reader's notes, but bulk actions in the list (move, trash) are not hidden for readers: the server refuses them and the app parks the change with a note in Activity.
 - Real browser testing was Chrome only; Safari and Firefox are untested.
+
+### Stage 5 follow-up (review fixes, 2026-12-11)
+
+An independent review of the first Stage 5 push found these; all are fixed and checked.
+
+- End-to-end encryption could be turned on while in a shared notebook, leaving shared notes readable on the server and locking the person out of leaving. The server now refuses it until the person has left or stopped sharing (unit test as owner and as member).
+- A shared note was editable when the app opened offline or before the first sync, because the roles were only loaded after a sync. They are now saved and loaded at start (browser check: offline reload, the reader still cannot type).
+- Moving a note into a shared notebook, out and in again raised a false "deleted on another device" notice (the earlier move had left a removal marker in the place it came back to). Fixed in the sync engine, with a test of the three moves and of the notice list.
+- Turning on a lock, moving to Trash, or deleting a note forever now turns off its public link (a failure is reported, not hidden). Deleting a notebook that is shared is refused until it is unshared or left.
+- SHARING.md now says password guessing can also be done offline by someone who copies the server database.
+
+Full regression on the final build: 330 unit tests; every browser flow passes (basic 17, editor 23, features 25, offline 7, stage1_polish 21, 2_1 28, 2_2 46, 2_3 43, 2_4 36, 2_5 24, 3_1 71, 3_2 54, 3_3 50, 3_4 44, 4_1 53, 4_2 30, 4_3 29, 4_3b 21, 4_4 22, 4_5 28, stage5 38); every axe suite has 0 violations.

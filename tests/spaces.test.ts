@@ -123,6 +123,19 @@ describe('shared notebooks on the server', () => {
     expect(r.status).toBe(409); expect(r.json.error).toMatch(/end-to-end/);
   });
 
+  it('end-to-end encryption cannot be turned on while in a shared notebook, as owner or as member', async () => {
+    const { owner, id } = await space(); const m = await user();
+    await post('/api/spaces/join', { token: await invite(owner, id, 'view') }, m);
+    for (const t of [owner, m]) {
+      const r = await post('/api/encryption/enable', { kid: 'b'.repeat(16), bundle: { x: 1 } }, t);
+      expect(r.status).toBe(409); expect(r.json.error).toMatch(/shared notebooks/);
+    }
+    expect((await post('/api/encryption/get', {}, m)).json.enc).toBeFalsy();
+    // after leaving, it is allowed
+    await post('/api/spaces/leave', { id }, m);
+    expect((await post('/api/encryption/enable', { kid: 'b'.repeat(16), bundle: { x: 1 } }, m)).status).toBe(200);
+  });
+
   it('removing an account removes its memberships and the spaces it owned', async () => {
     const { owner, id } = await space(); const m = await user();
     await post('/api/spaces/join', { token: await invite(owner, id, 'view') }, m);

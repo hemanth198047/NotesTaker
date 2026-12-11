@@ -94,6 +94,20 @@ describe('shared notebooks, end to end', () => {
     expect(await titles(friend)).toEqual([]); expect(await titles(owner)).toEqual(['Cells']);
   });
 
+  it('moving a note into the shared notebook, out, and in again works without a false conflict', async () => {
+    const { owner, nb, space } = await shared(); const friend = await join(space, owner, 'edit');
+    const priv = mkNote('Roamer', null, 'one'); await owner.repo.putNote(priv); await owner.sync();
+    let cur = priv;
+    for (const dest of [nb.id, null, nb.id]) {
+      cur = { ...cur, notebookId: dest, rev: cur.rev + 1, updatedAt: cur.updatedAt + 10 };
+      await owner.repo.putNote(cur); await owner.sync(); await friend.sync();
+    }
+    expect(await titles(friend)).toEqual(['Cells', 'Roamer']);
+    expect(await titles(owner)).toEqual(['Cells', 'Roamer']);
+    const log = (await readActivity(owner.repo)).map((a: { text?: string; message?: string }) => a.text ?? a.message ?? '').join('\n');
+    expect(log).not.toMatch(/deleted on another device|conflict/i);
+  });
+
   it('a note moved into the shared notebook reaches the others', async () => {
     const { owner, nb, space } = await shared(); const friend = await join(space, owner, 'view');
     const priv = mkNote('Private', null, 'mine'); await owner.repo.putNote(priv); await owner.sync();

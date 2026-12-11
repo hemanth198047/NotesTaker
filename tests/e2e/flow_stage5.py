@@ -198,6 +198,12 @@ async def main():
         ok('a reader sees the text', 'FROM-THE-EDITOR' in await C.locator('.prose').inner_text())
         ok('a reader is told the note is read-only', await C.get_by_text('You can read this note but not change it').count() == 1)
         ok('a reader cannot type in it', await C.locator('.prose').get_attribute('contenteditable') == 'false')
+        # the role is remembered: offline, straight after a reload, a shared note is still read-only
+        await C.context.set_offline(True); await C.reload(); await C.wait_for_timeout(300)
+        await C.goto(URL + '#/all'); await C.wait_for_timeout(500); await open_note(C, 'Cells'); await C.wait_for_timeout(300)
+        ok('a reader opening the app offline still cannot type', await C.locator('.prose').get_attribute('contenteditable') == 'false')
+        await C.context.set_offline(False); await C.reload(); await C.wait_for_timeout(800)
+        await open_note(C, 'Cells')
         # force a write past the interface: the server must still refuse
         await C.evaluate("""() => new Promise((res) => { const r = indexedDB.open('marginalia'); r.onsuccess = () => { const db = r.result; const tx = db.transaction(['notes', 'sync'], 'readwrite'); const st = tx.objectStore('notes'); const g = st.getAll(); g.onsuccess = () => { const n = g.result.find(x => x.title === 'Cells'); n.title = 'DEFACED'; n.rev += 1; n.updatedAt += 99999; st.put(n); tx.objectStore('sync').put({ key: 'dirty/notes/' + n.id, value: { n: 999 } }); }; tx.oncomplete = () => { db.close(); res(true); }; }; })""")
         await sync(C)

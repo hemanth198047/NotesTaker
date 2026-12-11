@@ -291,6 +291,10 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
         report.pushed++;
         await repo.sync.setBase(s.coll, s.id, { rev: r.rev, deleted: s.rec === null, data: s.rec, ...(s.scope ? { scope: s.scope } : {}) }); // exactly what the server now holds
         await repo.sync.clearDirty(s.coll, s.id, s.n); await repo.sync.del(`parked/${s.coll}/${s.id}`);
+      } else if (r.current?.deleted && s.rec && changes[i].baseRev === 0 && !(await repo.sync.base(s.coll, s.id))) {
+        // We never knew this record in this place, and the server holds only the tombstone left by an earlier move out of it.
+        // That is not a conflict: remember the tombstone's revision and send the record again, which the next round does.
+        await repo.sync.setBase(s.coll, s.id, { rev: r.current.rev, deleted: true, data: null, ...(s.scope ? { scope: s.scope } : {}) });
       } else if (r.current) {
         remote.push(await openRemote({ coll: s.coll, id: s.id, rev: r.current.rev, deleted: r.current.deleted, data: r.current.data, ...(s.scope ? { space: s.scope } : {}) }));
       } else {
@@ -338,7 +342,7 @@ const nameOf = (coll: SyncColl, r: AnyRec): string => String(r.title ?? r.name ?
 async function processRemote(deps: SyncDeps, c: RemoteChange, touch: (c: SyncColl, id: string) => void, report: SyncReport, token: string, key: DeviceKey | null): Promise<boolean> {
   const { repo } = deps;
   const base0 = await repo.sync.base(c.coll, c.id);
-  if (c.deleted && base0 && !base0.deleted && (base0.scope ?? '') !== (c.space ?? '')) return true; // the echo of our own move out of that place: the record lives where we last put it
+  if (c.deleted && base0 && (base0.scope ?? '') !== (c.space ?? '')) return true; // the echo of our own move out of that place: the record lives where we last put it
   const base = base0 && (base0.scope ?? '') === (c.space ?? '') ? base0 : undefined; // a record from another place starts from nothing, whatever revision it had before
   if (base && base.rev >= c.rev) return true; // already known (our own push, or seen before)
   const n = await repo.sync.dirtyN(c.coll, c.id);

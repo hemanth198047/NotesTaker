@@ -110,6 +110,9 @@ export async function init() {
     repo = watched(await openRepo());
     repo.setSyncOn(!!(await repo.sync.get('account'))); // before any write below, so nothing goes untracked
     startSync();
+    // the roles we last saw, so a shared note stays read-only when the app opens offline or before the first sync
+    const savedSpaces = await repo.sync.get<import('../sync/engine').SpaceRow[]>('spaces');
+    if (Array.isArray(savedSpaces) && repo && (await repo.sync.get('account'))) store.set((st) => ({ sync: { ...st.sync, spaces: savedSpaces } }));
     const [notes, notebooks, prefs, dev] = await Promise.all([
       repo.allNotes(),
       repo.allNotebooks(),
@@ -358,9 +361,17 @@ export function unarchiveNote(id: string) {
   patchMeta(id, { state: 'active' });
   toast('Moved back to your notes', 'success');
 }
+/** Turns off the public link of a note, if this device made one. Quiet when offline: the link is listed in Settings to turn off later. */
+function dropLinkQuietly(noteId: string) {
+  void (async () => {
+    try { if (await shareOf(noteId)) await sharing.stop(noteId); }
+    catch { toast('This note has a public link that could not be turned off right now. Turn it off from the Share dialog of any note.', 'error'); }
+  })();
+}
 export function trashNote(id: string) {
   const prev = store.get().notes[id]?.state;
   if (!prev) return;
+  dropLinkQuietly(id);
   patchMeta(id, { state: 'trashed', trashedAt: Date.now(), pinned: false });
   leaveIfCurrent(id);
   const days = store.get().prefs.retentionDays;
@@ -375,7 +386,7 @@ export function restoreNote(id: string) {
 export async function deleteForever(ids: string[]) {
   if (!repo) return;
   try {
-    for (const id of ids) pending.delete(id);
+    for (const id of ids) { pending.delete(id); dropLinkQuietly(id); }
     await repo.deleteNotes(ids);
     await repo.deleteVersionsForNotes(ids);
     await repo.deleteCardStatesForNotes(ids);
@@ -447,6 +458,7 @@ export function saveNotebook(id: string | null, name: string, hue: number, paren
 export function deleteNotebook(id: string) {
   const nb = store.get().notebooks[id];
   if (!nb || !repo) return;
+  if (nb.spaceId) { toast('This notebook is shared. Stop sharing it (or leave it) first, from its menu.', 'error'); return; }
   const affected = Object.values(store.get().notes).filter((n) => n.notebookId === id);
   affected.forEach((n) => commit(touch(n, { notebookId: nb.parentId })));
   // Sub-notebooks move up one level; nothing inside is lost.
@@ -1478,6 +1490,7 @@ async function keyFor(pass: string, env: { salt: string; m: number; t: number; p
 /** Locks a note with a passcode. The first locked note chooses the passcode; later ones must use the same one. */
 export async function lockNote(id: string, pass: string, confirm: string): Promise<string | null> {
   const n = store.get().notes[id]; if (!n || n.lock) return 'This note is already locked.';
+  if (await shareOf(id)) { try { await sharing.stop(id); } catch { return 'This note has a public link and it could not be turned off right now. Try again when you are online.'; } }
   if (pass.length < MIN_PASSCODE) return `Use at least ${MIN_PASSCODE} characters.`;
   const existing = Object.values(store.get().notes).find((x) => x.lock);
   if (!existing && pass !== confirm) return 'The two passcodes do not match.';
@@ -1539,11 +1552,12 @@ export async function removeLock(id: string): Promise<void> {
 
 /** Asks the server which shared notebooks this person is in, and turns notebooks they are no longer in back into their own copies. */
 export async function refreshSpaces(): Promise<void> {
-  if (!repo || !store.get().sync.account) { store.set((s) => ({ sync: { ...s.sync, spaces: [] } })); return; }
+  if (!repo || !store.get().sync.account) { store.set((s) => ({ sync: { ...s.sync, spaces: [] } })); await repo?.sync.del('spaces'); return; }
   let list: SpaceRow[];
   try { list = await spacesList(syncDeps()); } catch { return; } // keep what we knew; a failed look must not unshare anything
   const changed = await reconcileSpaces(syncDeps(), list);
   store.set((s) => ({ sync: { ...s.sync, spaces: list } }));
+  await repo.sync.set('spaces', list);
   if (changed.length) { await reloadFromStorage(); scheduleSync(200); toast('A shared notebook is no longer shared with you. You kept your own copy.', 'info'); }
 }
 /** The person's role in the shared notebook a note lives in, or null when it is not shared. */

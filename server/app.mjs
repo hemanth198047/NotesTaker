@@ -254,6 +254,7 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
       const b = await readBody(req);
       const bd = b.bundle;
       if (typeof b.kid !== 'string' || !/^[0-9a-f]{16}$/.test(b.kid) || !bd || typeof bd !== 'object' || JSON.stringify(bd).length > 4000) return json(res, 400, { error: 'Bad encryption setup.' });
+      if (store.spacesOf(userId).length) return json(res, 409, { error: 'Leave or stop sharing your shared notebooks first. Their notes are readable by the server, so they cannot be end-to-end encrypted.' });
       return store.enableEnc(userId, b.kid, bd) ? json(res, 200, { ok: true }) : json(res, 409, { error: 'Encryption is already on for this account.' });
     }
     if (url.pathname === '/api/encryption/scrub') {
