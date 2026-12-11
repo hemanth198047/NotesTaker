@@ -2,7 +2,7 @@
 
 Rule: every web feature gets a row here. A row is only "Verified" after a test or a run proved it, and "Written" means the code exists but nobody has run it on a phone yet.
 
-**138 features.** Verified: 11. Written: 32. Not started: 95.
+**138 features.** Verified: 11. Written: 50. Not started: 77.
 
 | ID | Feature | Web app | Phone app | Note |
 |---|---|---|---|---|
@@ -14,47 +14,47 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | A06 | Archive and unarchive | Done | Written | Archived switch in Note details; an Archive list in the Library. |
 | A07 | Trash, restore, delete forever, retention window (30 days) | Done | Written | Trash and restore. Delete-forever and the 30-day purge are not on the phone yet. |
 | A08 | Note colour | Done | Written | Pick a note colour in Note details. The list does not show note colours yet. |
-| A09 | Quick capture (one-key new note, share target, quick note) | Done | Not started |  |
-| A10 | Multi-select and bulk actions | Done | Not started |  |
-| A11 | List density and card view | Done | Not started |  |
+| A09 | Quick capture (one-key new note, share target, quick note) | Done | Written | New note button on the list. Share-in and quick actions come in the native batch. |
+| A10 | Multi-select and bulk actions | Done | Written | Select (or long-press): favorite, archive, tag, move, trash for many notes. Logic tested in Node. |
+| A11 | List density and card view | Done | Written | View button cycles comfortable, compact and cards; kept on the phone. |
 | A12 | Two notes side by side | Done | Not started |  |
 | A13 | Word count and reading time | Done | Written | Word count in the top bar. |
 | B01 | Rich text: headings, bold, italic, underline, strike, highlight, quote, lists | Done | Verified | Headings, bold, italic, strikethrough, highlight, inline code, lists: the editor page ran in Chrome (typing, commands, undo). The native formatting bar itself has not run on a phone. Underline is missing from the bar. |
-| B02 | Markdown shortcuts while typing, and Markdown source mode | Done | Not started |  |
+| B02 | Markdown shortcuts while typing, and Markdown source mode | Done | Written | Markdown shortcuts work while typing (same editor); More > Markdown source edits the note as Markdown and warns about what Markdown cannot hold. |
 | B03 | Checklists with tap-to-complete | Done | Verified | Checklists: toggle from the bar, tap to complete (editor page in Chrome). |
 | B04 | Tables | Done | Written | Insert a 3x3 table from the bar; existing tables display and edit. Row and column tools are not on the bar yet. |
 | B05 | Code blocks with syntax highlighting | Done | Written | Code blocks (web extension); the language picker is not on the phone yet. |
 | B06 | Math: inline and block LaTeX | Done | Written | Maths displays (verified in Chrome). Typing or editing a formula has no dialog on the phone yet. |
 | B07 | Links and web embeds | Done | Written | Links keep working and are refused when unsafe (verified); a link entry box is not on the bar yet. Web embeds are not shown. |
-| B08 | Collapsible sections | Done | Not started |  |
+| B08 | Collapsible sections | Done | Written | Insert > Collapsible section; existing ones open and close. |
 | B09 | Horizontal dividers | Done | Written | Divider button. |
 | B10 | Outliner mode (nested bullets as first-class blocks) | Done | Written | Indent and outdent buttons for list items. |
-| B11 | Slash menu to insert blocks | Done | Not started |  |
-| B12 | Reading typography settings (font, size, line width, theme) | Done | Not started |  |
-| B13 | Focus mode (hides chrome) | Done | Not started |  |
-| B14 | Presentation mode | Done | Not started |  |
+| B11 | Slash menu to insert blocks | Done | Written | Insert button: headings, lists, checklist, quote, code, table, divider, collapsible, formula, footnote, note link, calculation, date. |
+| B12 | Reading typography settings (font, size, line width, theme) | Done | Written | More > Reading settings: font, size and line width; kept on the phone. |
+| B13 | Focus mode (hides chrome) | Done | Written | More > Focus mode hides the bars. |
+| B14 | Presentation mode | Done | Written | More > Present as slides: new slide at each heading 1 or 2 and divider; tap Next. |
 | B15 | Spellcheck and RTL text | Done | Written | The system spellchecker and automatic text direction are on in the editor. |
-| B16 | Outline (table of contents) panel | Done | Not started |  |
-| B17 | Inline calculations ("math notes") | Done | Not started |  |
-| B18 | Footnotes | Done | Not started |  |
+| B16 | Outline (table of contents) panel | Done | Written | More > Outline; tap a heading to jump to it. |
+| B17 | Inline calculations ("math notes") | Done | Written | Insert > Calculation shows the answer as you type and inserts it; the web editor's inline calculation also runs in the page. |
+| B18 | Footnotes | Done | Written | Insert > Footnote; More > Footnotes to edit, jump to or remove them. |
 | C01 | Notebooks (one per course or subject) | Done | Verified | Create, rename, recolour, move notes in, delete (notes move up, nothing is lost): rules tested in Node against the web app's own domain code; the screens have not run on a phone. Emoji and exam date are not editable on the phone yet. |
 | C02 | Nested notebooks and sections | Done | Verified | Nested notebooks to the web app's depth limit, with cycle and depth checks (tested); the list of a notebook includes its sub-notebooks. Moving a notebook to another parent has no screen yet. |
 | C03 | Tags, including nested tags (`course/topic`) | Done | Verified | Tags on a note, a nested tag tree with counts, filter by tag, rename or move a tag and everything under it, remove a tag (all tested). Tag colours and icons are not on the phone. |
 | C04 | Inline `#tags` in text | Done | Verified | Typing #tag in the text adds the tag, same code as the web (tested). |
 | C05 | Wiki links `[[Note]]` and backlinks panel | Done | Verified | Linked-from and links-to lists in Note details (tested); tapping a note link opens it. Making a link needs the web editor's typing shortcut, no picker yet. |
 | C06 | Unlinked mentions | Done | Written | Mentioned-in list (the finding is tested); turning a mention into a link is not on the phone yet. |
-| C07 | Graph view | Done | Not started |  |
+| C07 | Graph view | Done | Written | Tools > Note graph (and More > Links and graph): links to, linked from, notes with no links, and an optional map. List-first, as planned. |
 | C08 | Block references and transclusion | Done | Not started |  |
 | C09 | Smart folders (saved filters that stay current) | Done | Verified | Smart folders made on the web appear in the Library and stay current (tested). Making and editing them is not on the phone yet. |
 | C10 | Properties (typed metadata) and table/board views | Done | Written | Property values can be edited in Note details (text, number, date, checkbox, choice). Table and board views and defining properties are not on the phone yet. |
 | C11 | Relations and rollups | Done | Not started |  |
-| C12 | Canvas / whiteboard of notes | Done | Not started |  |
+| C12 | Canvas / whiteboard of notes | Done | Written | Tools > Canvases: view a canvas made on the web and open its notes. Moving cards is not on the phone. |
 | C13 | Tag icons and colours | Done | Not started |  |
 | C14 | Course dashboard: notes per course, next exam, due cards | Done | Written | Tools > Courses and exams: notes, cards, due now, days to exam per course. |
 | D01 | Full-text search with highlighted snippets and typo tolerance | Done | Verified | The web app's own search index: ranked results, word starts and typos (tested). Highlighted snippets and attachment text are not on the phone yet. |
-| D02 | Filters by notebook, tag, type, colour, date | Done | Not started |  |
+| D02 | Filters by notebook, tag, type, colour, date | Done | Written | Filter button: colour, age, and contains checklists, pictures, files, links or code. |
 | D03 | Saved searches | Done | Not started |  |
-| D04 | Quick switcher and command palette | Done | Not started |  |
+| D04 | Quick switcher and command palette | Done | Written | Tools > Go to note: prefix, word-start and tag matching. Logic tested in Node. |
 | D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Done | Not started |  |
 | D06 | Handwriting search | Done | Not started |  |
 | D07 | Queries embedded in notes | Done | Not started |  |
@@ -74,8 +74,8 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | E13 | Image annotation | Done | Not started |  |
 | E14 | Math solver / graphing | Done | Not started |  |
 | E15 | Location tagging | Done | Not started |  |
-| F01 | Version history with restore | Done | Not started |  |
-| F02 | Long retention of history | Done | Not started |  |
+| F01 | Version history with restore | Done | Written | More > Version history: list, line diff against now, restore (restore itself is kept in history). Snapshots every 5 minutes of editing. |
+| F02 | Long retention of history | Done | Written | Choose 30 days, one year or forever in Version history. |
 | F03 | Offline-first operation | Done | Written | All notes live in the phone database; the list and editor work with no connection. |
 | F04 | Offline and connection states in UI | Done | Not started |  |
 | F05 | Cross-device sync | Done | Verified | The web app's own sync engine runs on the phone storage; tests sign in on a "web" and a "phone" device against the real server: notes, notebooks and pictures cross both ways. |

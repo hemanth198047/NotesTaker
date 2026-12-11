@@ -4,6 +4,7 @@ import type { Ctx } from '../ctx';
 import { THEME } from '../theme';
 import { Row, Sheet, s } from '../ui';
 import { DashboardSheet, ReviewSheet, StatsSheet, TimerSheet } from './Study';
+import { CanvasSheet, GraphSheet, SwitcherSheet } from './Organise';
 import { CalendarSheet, TasksSheet, TemplatesSheet } from './Plan';
 
 /** The tool list. Later batches add their screens here, so every feature has one obvious door. */
@@ -16,6 +17,9 @@ export const TOOLS: Tool[] = [
   { id: 'calendar', name: 'Calendar', hint: 'Notes, tasks due, exams and daily notes by day', render: (c, close) => <CalendarSheet c={c} onClose={close} /> },
   { id: 'timer', name: 'Focus timer', hint: 'Work and break blocks with a daily total', render: (c, close) => <TimerSheet c={c} onClose={close} /> },
   { id: 'templates', name: 'New from template', hint: 'Lecture, meeting, Cornell and more; daily note', render: (c, close) => <TemplatesSheet c={c} notebookId={null} onClose={close} /> },
+  { id: 'switch', name: 'Go to note', hint: 'Jump to any note by title', render: (c, close) => <SwitcherSheet c={c} onClose={close} /> },
+  { id: 'graph', name: 'Note graph', hint: 'Links between notes, list first, with an optional map', render: (c, close) => <GraphSheet c={c} start={c.notes.find((n) => n.state === 'active')?.id ?? null} onClose={close} /> },
+  { id: 'canvas', name: 'Canvases', hint: 'Boards of notes made on the web', render: (c, close) => <CanvasSheet c={c} onClose={close} /> },
 ];
 
 export function MoreSheet({ c, onClose }: { c: Ctx; onClose: () => void }) {

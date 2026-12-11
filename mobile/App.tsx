@@ -13,6 +13,13 @@ import { cleanDefs, withField, type PropDef } from '../src/domain/props';
 import { LibrarySheet, type LibraryActions } from './src/LibrarySheet';
 import { MoreSheet } from './src/screens/More';
 import type { Ctx } from './src/ctx';
+import { Row, Sheet, Ask, Confirm } from './src/ui';
+import { FindBar, FootnotesSheet, HistorySheet, InsertSheet, OutlineSheet, PresentSheet, ReadingSheet, SourceSheet } from './src/screens/NoteTools';
+import { GraphSheet, FilterSheet } from './src/screens/Organise';
+import { applyBulk, cleanDensity, type Density, type Bulk } from './src/organise';
+import { applyFilter, NO_FILTER, isFiltering, type ListFilter } from '../src/domain/listFilter';
+import { snapshotOf, pruneList, cleanReading, DEFAULT_READING, type Reading } from './src/organise';
+import type { Version } from '../src/domain/versions';
 import { DetailsSheet } from './src/DetailsSheet';
 import { listFor, planSaveNotebook, planDeleteNotebook, planRenameTag, planRemoveTag, touch, withDoc, copyOf, type Filter } from './src/library';
 import { newId } from '../src/domain/ids';
@@ -30,7 +37,7 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>({ name: 'loading' });
   const repoRef = useRef<Repo | null>(null); const depsRef = useRef<SyncDeps | null>(null); const deviceRef = useRef('');
   const [notes, setNotes] = useState<Note[]>([]); const [notebooks, setNotebooks] = useState<Notebook[]>([]);
-  const [status, setStatus] = useState<string>(''); const [busy, setBusy] = useState(false);
+  const [rev, setRev] = useState(0); const [status, setStatus] = useState<string>(''); const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<SavedQuery[]>([]); const [defs, setDefs] = useState<PropDef[]>([]); const [filter, setFilter] = useState<Filter>({ kind: 'all' });
   const index = useMemo(() => { const i = new SearchIndex(); i.rebuild(notes); return i; }, [notes]);
 
@@ -64,7 +71,7 @@ export default function App() {
     open: (id) => setScreen({ name: 'note', id }), say: setStatus, save: async (n) => { await repoRef.current!.putNote(n); await reload(); } });
   if (screen.name === 'loading') return <SafeAreaView style={st.root}><ActivityIndicator color={THEME.accent} style={{ marginTop: 80 }} accessibilityLabel="Loading" /></SafeAreaView>;
   if (screen.name === 'setup') return <Setup onDone={async (server) => { const repo = repoRef.current!; await repo.setSetting('serverUrl', server); depsRef.current = makeDeps(repo, server); repo.setSyncOn(true); await repo.markAllDirty(); await reload(); setScreen({ name: 'list' }); void sync(); }} repo={() => repoRef.current!} />;
-  if (screen.name === 'note') return <NoteScreen key={screen.id} id={screen.id} repo={repoRef.current!} device={deviceRef.current} notes={notes} notebooks={notebooks} defs={defs} reload={reload} onOpen={async (nid) => { await reload(); setScreen({ name: 'note', id: nid }); }} onBack={async () => { await reload(); setScreen({ name: 'list' }); void sync(); }} />;
+  if (screen.name === 'note') return <NoteScreen key={`${screen.id}:${rev}`} remount={() => setRev((r) => r + 1)} id={screen.id} repo={repoRef.current!} device={deviceRef.current} notes={notes} notebooks={notebooks} defs={defs} reload={reload} ctx={ctx} onOpen={async (nid) => { await reload(); setScreen({ name: 'note', id: nid }); }} onBack={async () => { await reload(); setScreen({ name: 'list' }); void sync(); }} />;
   return <ListScreen notes={notes} notebooks={notebooks} saved={saved} index={index} filter={filter} setFilter={setFilter} actions={libraryActions} status={status} busy={busy} onSync={sync} ctx={ctx}
     onOpen={(id) => setScreen({ name: 'note', id })}
     onNew={async (nb) => { const n = createNote({ deviceId: deviceRef.current, notebookId: nb }); await repoRef.current!.putNote(n); await reload(); setScreen({ name: 'note', id: n.id }); }}
@@ -96,41 +103,61 @@ function Setup({ onDone, repo }: { onDone: (server: string) => Promise<void>; re
 const filterName = (f: Filter, notebooks: Notebook[], saved: SavedQuery[]) => f.kind === 'notebook' ? (notebooks.find((b) => b.id === f.id)?.name ?? 'Notebook') : f.kind === 'tag' ? `#${f.path}` : f.kind === 'smart' ? (saved.find((q) => q.id === f.id)?.name ?? 'Smart folder') : ({ all: 'All notes', favorites: 'Favorites', archive: 'Archive', trash: 'Trash', search: 'Search' } as const)[f.kind];
 
 function ListScreen({ notes, notebooks, saved, index, filter, setFilter, actions, status, busy, onSync, ctx, onOpen, onNew, onSignOut }: { ctx: () => Ctx; notes: Note[]; notebooks: Notebook[]; saved: SavedQuery[]; index: SearchIndex; filter: Filter; setFilter: (f: Filter) => void; actions: LibraryActions; status: string; busy: boolean; onSync: () => void; onOpen: (id: string) => void; onNew: (nb: string | null) => void; onSignOut: () => void }) {
-  const [q, setQ] = useState(''); const [lib, setLib] = useState(false); const [more, setMore] = useState(false);
+  const [q, setQ] = useState(''); const [lib, setLib] = useState(false); const [more, setMore] = useState(false); const [lf, setLf] = useState<ListFilter>(NO_FILTER); const [filt, setFilt] = useState(false);
+  const [density, setDensity] = useState<Density>('comfortable'); const [sel, setSel] = useState<Set<string> | null>(null); const [bulkAsk, setBulkAsk] = useState<null | 'tag' | 'move' | 'trash'>(null);
+  useEffect(() => { void ctx().repo.getSetting<unknown>('listView', 'comfortable').then((v) => setDensity(cleanDensity(v))); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const doBulk = async (b: Bulk) => { const c = ctx(); if (!sel) return; const changed = applyBulk(notes, sel, b, c.device); if (changed.length) await c.repo.putNotes(changed); await c.reload(); setSel(null); setBulkAsk(null); c.say(`${changed.length} note${changed.length === 1 ? '' : 's'} updated`); };
   const shown = useMemo(() => {
-    const base = listFor(filter, notes, notebooks, saved, index);
+    const base = applyFilter(listFor(filter, notes, notebooks, saved, index), lf);
     if (!q.trim()) return base;
     const hits = new Map(index.search(q).map((h, i) => [h.id, i])); // best match first; typos and word starts still match
     return base.filter((n) => hits.has(n.id)).sort((a, b) => hits.get(a.id)! - hits.get(b.id)!);
-  }, [notes, notebooks, saved, index, filter, q]);
+  }, [notes, notebooks, saved, index, filter, q, lf]);
   const newIn = filter.kind === 'notebook' ? filter.id : null;
   return <SafeAreaView style={st.root}>
     <View style={st.bar}><Text style={st.brandSmall} accessibilityRole="header">Notecary</Text><View style={{ flexDirection: 'row', gap: 8 }}><Button kind="quiet" label={busy ? 'Syncing…' : 'Sync'} onPress={onSync} disabled={busy} /><Button kind="quiet" label="Tools" onPress={() => setMore(true)} /><Button kind="quiet" label="Sign out" onPress={onSignOut} /></View></View>
     <View style={{ flexDirection: 'row', gap: 8, marginHorizontal: 16, alignItems: 'center' }}>
       <Button kind="quiet" label={`Library: ${filterName(filter, notebooks, saved)}`} onPress={() => setLib(true)} />
       <TextInput style={[st.input, { flex: 1 }]} placeholder="Search notes" placeholderTextColor={THEME.muted} value={q} onChangeText={setQ} accessibilityLabel="Search notes" clearButtonMode="while-editing" /></View>
+    <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 6, flexWrap: 'wrap' }}>
+      <Button kind={isFiltering(lf) ? 'primary' : 'quiet'} label={isFiltering(lf) ? 'Filtered' : 'Filter'} onPress={() => setFilt(true)} />
+      <Button kind="quiet" label={`View: ${density}`} onPress={() => { const n: Density = density === 'comfortable' ? 'compact' : density === 'compact' ? 'cards' : 'comfortable'; setDensity(n); void ctx().repo.setSetting('listView', n); }} />
+      <Button kind={sel ? 'primary' : 'quiet'} label={sel ? 'Cancel select' : 'Select'} onPress={() => setSel(sel ? null : new Set())} /></View>
+    {sel && <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingTop: 6, flexWrap: 'wrap', alignItems: 'center' }} accessibilityRole="toolbar"><Text style={st.muted} accessibilityLiveRegion="polite">{sel.size} selected</Text>
+      <Button kind="quiet" label="All shown" onPress={() => setSel(new Set(shown.map((n) => n.id)))} /><Button kind="quiet" label="Favorite" onPress={() => doBulk({ kind: 'favorite', on: true })} disabled={!sel.size} /><Button kind="quiet" label="Archive" onPress={() => doBulk({ kind: 'archive' })} disabled={!sel.size} /><Button kind="quiet" label="Tag" onPress={() => setBulkAsk('tag')} disabled={!sel.size} /><Button kind="quiet" label="Move" onPress={() => setBulkAsk('move')} disabled={!sel.size} /><Button kind="danger" label="Trash" onPress={() => setBulkAsk('trash')} disabled={!sel.size} /></View>}
     {status ? <Text style={st.status} accessibilityLiveRegion="polite">{status}</Text> : null}
     <FlatList data={shown} keyExtractor={(n) => n.id} contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 90 }}
       ListEmptyComponent={<Text style={st.muted}>{q ? 'No notes match that search.' : filter.kind === 'trash' ? 'Trash is empty.' : filter.kind === 'all' ? 'No notes here yet. Tap New note, or sync to bring in your web notes.' : 'Nothing here yet.'}</Text>}
-      renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`${item.title || 'Untitled note'}${item.pinned ? ', pinned' : ''}${item.favorite ? ', favorite' : ''}`} onPress={() => onOpen(item.id)} style={st.card}>
-        <Text style={st.cardTitle} numberOfLines={1}>{item.pinned ? '📌 ' : ''}{item.favorite ? '★ ' : ''}{item.title || 'Untitled note'}</Text><Text style={st.cardBody} numberOfLines={2}>{item.text || 'Empty note'}</Text>
+      renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityState={{ selected: !!sel?.has(item.id) }} accessibilityLabel={`${sel?.has(item.id) ? 'Selected, ' : ''}${item.title || 'Untitled note'}${item.pinned ? ', pinned' : ''}${item.favorite ? ', favorite' : ''}`} onPress={() => (sel ? setSel(new Set(sel.has(item.id) ? [...sel].filter((x) => x !== item.id) : [...sel, item.id])) : onOpen(item.id))} onLongPress={() => !sel && setSel(new Set([item.id]))} style={[st.card, density === 'compact' && { minHeight: 44, paddingVertical: 8 }, sel?.has(item.id) && { borderColor: THEME.accent, borderWidth: 2 }]}>
+        <Text style={st.cardTitle} numberOfLines={1}>{item.pinned ? '📌 ' : ''}{item.favorite ? '★ ' : ''}{item.title || 'Untitled note'}</Text>{density !== 'compact' && <Text style={st.cardBody} numberOfLines={density === 'cards' ? 5 : 2}>{item.text || 'Empty note'}</Text>}
         {item.tags.length > 0 && <Text style={st.tags} numberOfLines={1}>{item.tags.map((t) => `#${t}`).join('  ')}</Text>}</Pressable>} />
     <View style={st.fab}><Button label="New note" onPress={() => onNew(newIn)} /></View>
     {lib && <LibrarySheet notes={notes} notebooks={notebooks} saved={saved} filter={filter} onPick={setFilter} onClose={() => setLib(false)} actions={actions} />}
+    {filt && <FilterSheet c={ctx()} value={lf} onChange={setLf} onClose={() => setFilt(false)} />}
+    {bulkAsk === 'tag' && <Ask title="Add which tag to the selected notes?" action="Add tag" placeholder="e.g. exam/biology" onDone={(v) => doBulk({ kind: 'tag', tag: v.trim().replace(/^#/, '') })} onCancel={() => setBulkAsk(null)} />}
+    {bulkAsk === 'trash' && sel && <Confirm title={`Move ${sel.size} notes to trash?`} body="They stay in Trash for 30 days and can be restored." action="Move to trash" onDone={() => doBulk({ kind: 'trash' })} onCancel={() => setBulkAsk(null)} />}
+    {bulkAsk === 'move' && <Sheet title="Move to notebook" onClose={() => setBulkAsk(null)}><Row label="No notebook" onPress={() => doBulk({ kind: 'move', notebookId: null })}><Text style={{ color: THEME.ink }}>No notebook</Text></Row>{notebooks.filter((b) => b.state === 'active').map((b) => <Row key={b.id} label={b.name} onPress={() => doBulk({ kind: 'move', notebookId: b.id })}><Text style={{ color: THEME.ink, fontSize: 16 }}>{b.name}</Text></Row>)}</Sheet>}
     {more && <MoreSheet c={ctx()} onClose={() => setMore(false)} />}
     <StatusBar style="auto" />
   </SafeAreaView>;
 }
 
-function NoteScreen({ id, repo, device, notes, notebooks, defs, reload, onBack, onOpen }: { id: string; repo: Repo; device: string; notes: Note[]; notebooks: Notebook[]; defs: PropDef[]; reload: () => Promise<void>; onBack: () => void; onOpen: (id: string) => void }) {
+function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload, onBack, onOpen, ctx }: { remount: () => void; ctx: () => Ctx; id: string; repo: Repo; device: string; notes: Note[]; notebooks: Notebook[]; defs: PropDef[]; reload: () => Promise<void>; onBack: () => void; onOpen: (id: string) => void }) {
   const note = notes.find((n) => n.id === id);
   const [title, setTitle] = useState(note?.title ?? ''); const docRef = useRef<PMNode | null>(note?.doc ?? null); const [dirty, setDirty] = useState(false); const [saved, setSaved] = useState(''); const [words, setWords] = useState(0);
   const noteRef = useRef(note); noteRef.current = note ?? noteRef.current; const titleRef = useRef(title); titleRef.current = title;
   const editor = useRef<EditorHandle>(null); const [details, setDetails] = useState(false);
+  const [panel, setPanel] = useState<null | 'insert' | 'menu' | 'outline' | 'footnotes' | 'source' | 'reading' | 'present' | 'history' | 'graph'>(null); const [find, setFind] = useState<{ on: boolean; count: number; index: number }>({ on: false, count: 0, index: -1 });
+  const [fns, setFns] = useState<{ pos: number; text: string }[]>([]); const [focus, setFocus] = useState(false); const [reading, setReading] = useState<Reading>(DEFAULT_READING); const [retention, setRetention] = useState(30); const lastSnap = useRef<number | null | undefined>(undefined);
+  useEffect(() => { (async () => { setReading(cleanReading(await repo.getSetting<unknown>('reading', null))); const d = await repo.getSetting<number>('versionRetentionDays', 30); setRetention(typeof d === 'number' ? d : 30); })(); }, [repo]);
   const known = useMemo(() => Object.fromEntries(notes.map((n) => [n.id, { id: n.id, title: n.title, state: n.state }])), [notes]);
   const save = useCallback(async (patch?: Partial<Note>) => {
     const n = noteRef.current; const doc = docRef.current; if (!n || !doc) return;
     let next: Note; try { next = touch(withDoc(n, doc, device, titleRef.current), patch ?? {}, device); } catch (e) { setSaved(e instanceof Error ? e.message : 'Could not save'); return; }
+    try { // history keeps the text from before this burst of editing, at most once per five minutes
+      if (lastSnap.current === undefined) lastSnap.current = await repo.latestVersionAt(n.id).catch(() => null);
+      const v = snapshotOf(n, lastSnap.current ?? null); if (v) { lastSnap.current = v.savedAt; await repo.putVersion(v); const days = await repo.getSetting<number>('versionRetentionDays', 30); await repo.deleteVersions(pruneList(await repo.versionSummary(), Date.now(), typeof days === 'number' ? days : 30)); }
+    } catch { /* history is a convenience: never block saving */ }
     await repo.putNote(next); noteRef.current = next; setDirty(false); setSaved('Saved');
   }, [repo, device]);
   useEffect(() => { if (!dirty) return; const t = setTimeout(() => { void save(); }, 900); return () => clearTimeout(t); }, [dirty, save]);
@@ -138,14 +165,27 @@ function NoteScreen({ id, repo, device, notes, notebooks, defs, reload, onBack, 
   const locked = !!note.lock; const trashed = note.state === 'trashed';
   const leave = async (then: () => void) => { if (dirty) await save(); then(); };
   return <SafeAreaView style={st.root}><KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-    <View style={st.bar}><Button kind="quiet" label="Back" onPress={() => leave(onBack)} /><Text style={st.muted} accessibilityLiveRegion="polite">{dirty ? 'Editing…' : saved ? `${saved} · ${words || wordCountOf(note.text)} words` : `${wordCountOf(note.text)} words`}</Text>
-      <View style={{ flexDirection: 'row', gap: 8 }}><Button kind="quiet" label="Details" onPress={async () => { if (dirty) await save(); await reload(); setDetails(true); }} /><Button kind="quiet" label={note.pinned ? 'Unpin' : 'Pin'} onPress={async () => { await save({ pinned: !note.pinned }); onBack(); }} />
-        <Button kind="danger" label={trashed ? 'Restore' : 'Trash'} onPress={async () => { await save(trashed ? { state: 'active', trashedAt: null } : { state: 'trashed', trashedAt: Date.now() }); onBack(); }} /></View></View>
+    {!focus && <View style={st.bar}><Button kind="quiet" label="Back" onPress={() => leave(onBack)} /><Text style={st.muted} accessibilityLiveRegion="polite">{dirty ? 'Editing…' : saved ? `${saved} · ${words || wordCountOf(note.text)} words` : `${wordCountOf(note.text)} words`}</Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>{!locked && !trashed && <Button kind="quiet" label="Insert" onPress={() => setPanel('insert')} />}{!locked && <Button kind="quiet" label="More" onPress={() => setPanel('menu')} />}<Button kind="quiet" label="Details" onPress={async () => { if (dirty) await save(); await reload(); setDetails(true); }} /><Button kind="quiet" label={note.pinned ? 'Unpin' : 'Pin'} onPress={async () => { await save({ pinned: !note.pinned }); onBack(); }} />
+        <Button kind="danger" label={trashed ? 'Restore' : 'Trash'} onPress={async () => { await save(trashed ? { state: 'active', trashedAt: null } : { state: 'trashed', trashedAt: Date.now() }); onBack(); }} /></View></View>}
+    {focus && <View style={{ alignItems: 'flex-end', paddingHorizontal: 12 }}><Button kind="quiet" label="Exit focus mode" onPress={() => setFocus(false)} /></View>}
+    {find.on && <FindBar ed={editor} count={find.count} index={find.index} onClose={() => setFind({ on: false, count: 0, index: -1 })} />}
     {locked ? <Text style={[st.muted, { padding: 16 }]}>This note is locked with a passcode. Unlocking is not on the phone yet.</Text> : <>
       <TextInput style={[st.titleInput, { paddingHorizontal: 16 }]} value={title} editable={!trashed} onChangeText={(t) => { setTitle(t); setDirty(true); }} placeholder="Title" placeholderTextColor={THEME.muted} accessibilityLabel="Note title" />
-      <View style={{ flex: 1, paddingHorizontal: 12 }}><EditorView ref={editor} doc={docRef.current} editable={!trashed} notes={known}
+      <View style={{ flex: 1, paddingHorizontal: 12 }}><EditorView ref={editor} doc={docRef.current} editable={!trashed} notes={known} reading={reading} hideBar={focus} onFind={(count, index) => setFind((f) => ({ ...f, count, index }))} onFootnotes={setFns}
         onDoc={(d, _t, w) => { docRef.current = d; setWords(w); setDirty(true); }} onOpenNote={(nid) => leave(() => onOpen(nid))} /></View></>}
   </KeyboardAvoidingView>
+
+    {panel === 'insert' && <InsertSheet ed={editor} notes={notes} onClose={() => setPanel(null)} />}
+    {panel === 'menu' && <Sheet title="Note tools" onClose={() => setPanel(null)}>{([['find', 'Find in note'], ['outline', 'Outline'], ['footnotes', 'Footnotes'], ['source', 'Markdown source'], ['reading', 'Reading settings'], ['present', 'Present as slides'], ['focus', 'Focus mode'], ['history', 'Version history'], ['graph', 'Links and graph']] as const).map(([k, l]) => <Row key={k} label={l} onPress={() => { if (k === 'find') { setFind({ on: true, count: 0, index: -1 }); setPanel(null); } else if (k === 'focus') { setFocus(true); setPanel(null); } else setPanel(k); }}><Text style={{ color: THEME.ink, fontSize: 17 }}>{l}</Text></Row>)}</Sheet>}
+    {panel === 'outline' && <OutlineSheet note={note} ed={editor} onClose={() => setPanel(null)} />}
+    {panel === 'footnotes' && <FootnotesSheet list={fns} ed={editor} onClose={() => setPanel(null)} />}
+    {panel === 'source' && <SourceSheet note={{ ...note, doc: docRef.current! }} ed={editor} onClose={() => setPanel(null)} />}
+    {panel === 'reading' && <ReadingSheet value={reading} onChange={(r) => { setReading(r); editor.current?.reading(r); void repo.setSetting('reading', r); }} onClose={() => setPanel(null)} />}
+    {panel === 'present' && <PresentSheet note={{ ...note, doc: docRef.current!, title }} onClose={() => setPanel(null)} />}
+    {panel === 'graph' && <GraphSheet c={ctx()} start={note.id} onClose={() => setPanel(null)} />}
+    {panel === 'history' && <HistorySheet note={{ ...note, text: note.text }} repo={repo} retention={retention} onRetention={(d) => { setRetention(d); void repo.setSetting('versionRetentionDays', d); }} onClose={() => setPanel(null)}
+      restore={async (v: Version) => { const n = noteRef.current!; const snap = snapshotOf(n, null, Date.now(), true); if (snap) await repo.putVersion(snap); const next = touch(n, { title: v.title, doc: v.doc as PMNode, text: v.text }, device); await repo.putNote(next); noteRef.current = next; docRef.current = next.doc; setTitle(v.title); await reload(); remount(); }} />}
     {details && <DetailsSheet note={note} notes={notes} notebooks={notebooks} defs={defs} onClose={() => setDetails(false)}
       act={{ patch: async (p) => { const n = noteRef.current!; const next = touch(n, p, device); await repo.putNote(next); noteRef.current = next; await reload(); },
         setField: async (d, v) => { const n = noteRef.current!; const next = touch(n, { properties: withField(n, d, v) }, device); await repo.putNote(next); noteRef.current = next; await reload(); },

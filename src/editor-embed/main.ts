@@ -8,6 +8,10 @@ import { wordCount } from '../domain/notes';
 import type { PMNode } from '../domain/types';
 import { post } from './bridge';
 import { setFileUrl } from './actionsStub';
+import { findKey } from '../editor/find';
+import { footnotesIn } from '../editor/footnote';
+import { MAX_FOOTNOTE } from '../domain/sanitize';
+import { stepIndex } from '../domain/find';
 
 /** The phone app's rich editor: the web app's own editor (same extensions, so every block type and the saved format match
  *  exactly) in a bare page. The phone owns navigation, toolbar, notes and files, and talks to this page with small messages. */
@@ -66,11 +70,40 @@ function run(c: Cmd) {
     case 'outdent': ch.liftListItem('listItem').run() || ch.liftListItem('taskItem').run(); break;
     case 'link': { const url = String(c.arg ?? ''); if (!url) ch.unsetLink().run(); else ch.extendMarkRange('link').setLink({ href: url }).run(); break; }
     case 'insertText': ch.insertContent(String(c.arg ?? '')).run(); break;
+    case 'insertDetails': ch.setDetails().run(); break;
+    case 'insertFootnote': ch.insertContent({ type: 'footnote', attrs: { text: String(c.arg ?? '') } }).run(); sendFootnotes(); break;
+    case 'insertMathInline': ch.insertContent({ type: 'mathInline', attrs: { latex: String(c.arg ?? 'x^2') } }).run(); break;
+    case 'insertMathBlock': ch.insertContent({ type: 'mathBlock', attrs: { latex: String(c.arg ?? 'x^2') } }).run(); break;
+    case 'insertLink': { const a = c.arg as { id: string; title: string }; ch.insertContent({ type: 'wikiLink', attrs: { noteId: a.id, title: a.title } }).run(); break; }
+    case 'insertTaskDue': ch.insertContent(`${String(c.arg ?? '')} `).run(); break;
+    case 'find': { const a = (c.arg ?? {}) as { query?: string; cs?: boolean; step?: 1 | -1 }; findNow(a.query ?? '', !!a.cs, a.step); break; }
+    case 'goHeading': goHeading(Number(c.arg)); break;
+    case 'goFootnote': { editor.chain().focus().setTextSelection(Number(c.arg) + 1).scrollIntoView().run(); break; }
+    case 'setFootnote': { const a = c.arg as { pos: number; text: string }; const n = editor.state.doc.nodeAt(a.pos); if (n?.type.name === 'footnote') editor.view.dispatch(editor.state.tr.setNodeMarkup(a.pos, undefined, { text: a.text.slice(0, MAX_FOOTNOTE) })); sendFootnotes(); break; }
+    case 'removeFootnote': { const p = Number(c.arg); editor.chain().focus().deleteRange({ from: p, to: p + 1 }).run(); sendFootnotes(); break; }
+    case 'footnotes': sendFootnotes(); break;
+    case 'setDoc': editor.commands.setContent(c.arg as PMNode, { emitUpdate: true }); break;
+    case 'selection': post({ t: 'selection', text: editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, ' ') }); break;
     case 'blur': editor.commands.blur(); break;
     case 'focus': editor.commands.focus('end'); break;
   }
 }
 
+function sendFootnotes() { if (editor) post({ t: 'footnotes', list: footnotesIn(editor.state.doc) }); }
+function findNow(query: string, cs: boolean, step?: 1 | -1) {
+  if (!editor) return;
+  editor.view.dispatch(editor.state.tr.setMeta(findKey, step ? { query, caseSensitive: cs } : { query, caseSensitive: cs, index: 0 }));
+  let st = findKey.getState(editor.state)!;
+  if (step && st.matches.length) { const index = stepIndex(st.index, st.matches.length, step); editor.view.dispatch(editor.state.tr.setMeta(findKey, { index })); st = findKey.getState(editor.state)!; }
+  const m = st.matches[st.index];
+  if (m) { const $p = editor.state.doc.resolve(m.from); const tr = editor.state.tr; let open = false; for (let d = $p.depth; d > 0; d--) { const n = $p.node(d); if (n.type.name === 'details' && !n.attrs.open) { tr.setNodeMarkup($p.before(d), undefined, { ...n.attrs, open: true }); open = true; } } if (open) editor.view.dispatch(tr); editor.chain().setTextSelection({ from: m.from, to: m.to }).scrollIntoView().run(); document.querySelector('.find-current')?.scrollIntoView({ block: 'center' }); }
+  post({ t: 'find', count: st.matches.length, index: st.index });
+}
+function goHeading(index: number) {
+  if (!editor) return; let i = 0; let target = -1;
+  editor.state.doc.descendants((n, pos) => { if (n.type.name === 'heading') { if (i === index) target = pos; i++; } return target < 0; });
+  if (target >= 0) { editor.chain().setTextSelection(target + 1).scrollIntoView().run(); (editor.view.nodeDOM(target) as HTMLElement | null)?.scrollIntoView({ block: 'start' }); }
+}
 function receive(raw: string) {
   const m = JSON.parse(raw) as { t: string; [k: string]: unknown };
   if (m.t === 'init') {
@@ -78,6 +111,7 @@ function receive(raw: string) {
     store.set((s) => ({ ...s, notes: (m.notes ?? {}) as never }));
     create(m.doc as PMNode, m.editable !== false);
   } else if (m.t === 'cmd') run(m.cmd as Cmd);
+  else if (m.t === 'reading') { const r = m.reading as { font: string; size: number; width: number }; const st = document.documentElement.style; st.setProperty('--reading-font', r.font); st.setProperty('--reading-size', `${r.size}px`); st.setProperty('--reading-width', `${r.width}px`); root.style.fontFamily = r.font; root.style.fontSize = `${r.size}px`; root.style.maxWidth = r.width ? `${r.width}px` : 'none'; root.style.margin = '0 auto'; }
   else if (m.t === 'theme') document.documentElement.dataset.theme = m.theme === 'dark' ? 'dark' : 'light';
   else if (m.t === 'file') setFileUrl(String(m.id), String(m.url));
   else if (m.t === 'notes') store.set((s) => ({ ...s, notes: (m.notes ?? {}) as never }));
