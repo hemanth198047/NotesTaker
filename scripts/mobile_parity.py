@@ -4,6 +4,18 @@ Phone status words:  Not started | Written (code exists, not yet run on a phone)
 Edit PHONE below when a row changes, then run: python3 scripts/mobile_parity.py"""
 import re, collections
 PHONE = {
+ 'G01': ('Written', 'Tools > New from template: the same templates as the web.'),
+ 'G02': ('Written', 'Today\'s daily note from Tools > New from template, or any day from the Calendar.'),
+ 'G03': ('Written', 'Tools > Tasks: all checklist items, set or clear a date, tick (repeating tasks move to their next date). Logic tested in Node.'),
+ 'G06': ('Written', 'Tools > Calendar: month grid with notes, tasks due and exams per day. Logic tested in Node.'),
+ 'G07': ('Written', 'Cards written in notes are found and reviewed (logic tested in Node).'),
+ 'G08': ('Written', 'Cloze cards are found and reviewed; writing one is by typing {{c1::text}} (no select-to-cloze button yet).'),
+ 'G09': ('Written', 'Review screen with FSRS or SM-2, new-card limit and answer preview. Scheduling logic tested in Node.'),
+ 'G10': ('Written', 'Tools > Courses and exams: set an exam date and see the daily plan.'),
+ 'G12': ('Written', 'Tools > Study statistics: streak, retention, 14-day charts, card breakdown.'),
+ 'G15': ('Written', 'Tasks has a Board view with one column per group. Cards are moved by changing the date, not by dragging.'),
+ 'G16': ('Written', 'Tools > Focus timer, with a daily total. Runs only while the screen is open.'),
+ 'C14': ('Written', 'Tools > Courses and exams: notes, cards, due now, days to exam per course.'),
  'A01': ('Written', 'Create, view and edit with the full web editor (every block type opens and saves unchanged).'),
  'A02': ('Written', 'Saves 0.9 s after typing stops and says "Saved".'),
  'A13': ('Written', 'Word count in the top bar.'),

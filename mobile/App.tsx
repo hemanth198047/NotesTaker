@@ -11,6 +11,8 @@ import { SearchIndex } from '../src/domain/search';
 import { cleanSavedQueries, type SavedQuery } from '../src/domain/queries';
 import { cleanDefs, withField, type PropDef } from '../src/domain/props';
 import { LibrarySheet, type LibraryActions } from './src/LibrarySheet';
+import { MoreSheet } from './src/screens/More';
+import type { Ctx } from './src/ctx';
 import { DetailsSheet } from './src/DetailsSheet';
 import { listFor, planSaveNotebook, planDeleteNotebook, planRenameTag, planRemoveTag, touch, withDoc, copyOf, type Filter } from './src/library';
 import { newId } from '../src/domain/ids';
@@ -58,10 +60,12 @@ export default function App() {
     async renameTag(from, to) { await repoRef.current!.putNotes(planRenameTag(notes, from, to, deviceRef.current)); await reload(); },
     async removeTag(path) { await repoRef.current!.putNotes(planRemoveTag(notes, path, deviceRef.current)); await reload(); },
   };
+  const ctx = (): Ctx => ({ repo: repoRef.current!, deps: depsRef.current, device: deviceRef.current, server: '', notes, notebooks, saved, defs, reload, sync,
+    open: (id) => setScreen({ name: 'note', id }), say: setStatus, save: async (n) => { await repoRef.current!.putNote(n); await reload(); } });
   if (screen.name === 'loading') return <SafeAreaView style={st.root}><ActivityIndicator color={THEME.accent} style={{ marginTop: 80 }} accessibilityLabel="Loading" /></SafeAreaView>;
   if (screen.name === 'setup') return <Setup onDone={async (server) => { const repo = repoRef.current!; await repo.setSetting('serverUrl', server); depsRef.current = makeDeps(repo, server); repo.setSyncOn(true); await repo.markAllDirty(); await reload(); setScreen({ name: 'list' }); void sync(); }} repo={() => repoRef.current!} />;
   if (screen.name === 'note') return <NoteScreen key={screen.id} id={screen.id} repo={repoRef.current!} device={deviceRef.current} notes={notes} notebooks={notebooks} defs={defs} reload={reload} onOpen={async (nid) => { await reload(); setScreen({ name: 'note', id: nid }); }} onBack={async () => { await reload(); setScreen({ name: 'list' }); void sync(); }} />;
-  return <ListScreen notes={notes} notebooks={notebooks} saved={saved} index={index} filter={filter} setFilter={setFilter} actions={libraryActions} status={status} busy={busy} onSync={sync}
+  return <ListScreen notes={notes} notebooks={notebooks} saved={saved} index={index} filter={filter} setFilter={setFilter} actions={libraryActions} status={status} busy={busy} onSync={sync} ctx={ctx}
     onOpen={(id) => setScreen({ name: 'note', id })}
     onNew={async (nb) => { const n = createNote({ deviceId: deviceRef.current, notebookId: nb }); await repoRef.current!.putNote(n); await reload(); setScreen({ name: 'note', id: n.id }); }}
     onSignOut={async () => { const r = repoRef.current!; r.setSyncOn(false); await r.sync.del('account'); depsRef.current = null; setScreen({ name: 'setup' }); }} />;
@@ -91,8 +95,8 @@ function Setup({ onDone, repo }: { onDone: (server: string) => Promise<void>; re
 
 const filterName = (f: Filter, notebooks: Notebook[], saved: SavedQuery[]) => f.kind === 'notebook' ? (notebooks.find((b) => b.id === f.id)?.name ?? 'Notebook') : f.kind === 'tag' ? `#${f.path}` : f.kind === 'smart' ? (saved.find((q) => q.id === f.id)?.name ?? 'Smart folder') : ({ all: 'All notes', favorites: 'Favorites', archive: 'Archive', trash: 'Trash', search: 'Search' } as const)[f.kind];
 
-function ListScreen({ notes, notebooks, saved, index, filter, setFilter, actions, status, busy, onSync, onOpen, onNew, onSignOut }: { notes: Note[]; notebooks: Notebook[]; saved: SavedQuery[]; index: SearchIndex; filter: Filter; setFilter: (f: Filter) => void; actions: LibraryActions; status: string; busy: boolean; onSync: () => void; onOpen: (id: string) => void; onNew: (nb: string | null) => void; onSignOut: () => void }) {
-  const [q, setQ] = useState(''); const [lib, setLib] = useState(false);
+function ListScreen({ notes, notebooks, saved, index, filter, setFilter, actions, status, busy, onSync, ctx, onOpen, onNew, onSignOut }: { ctx: () => Ctx; notes: Note[]; notebooks: Notebook[]; saved: SavedQuery[]; index: SearchIndex; filter: Filter; setFilter: (f: Filter) => void; actions: LibraryActions; status: string; busy: boolean; onSync: () => void; onOpen: (id: string) => void; onNew: (nb: string | null) => void; onSignOut: () => void }) {
+  const [q, setQ] = useState(''); const [lib, setLib] = useState(false); const [more, setMore] = useState(false);
   const shown = useMemo(() => {
     const base = listFor(filter, notes, notebooks, saved, index);
     if (!q.trim()) return base;
@@ -101,7 +105,7 @@ function ListScreen({ notes, notebooks, saved, index, filter, setFilter, actions
   }, [notes, notebooks, saved, index, filter, q]);
   const newIn = filter.kind === 'notebook' ? filter.id : null;
   return <SafeAreaView style={st.root}>
-    <View style={st.bar}><Text style={st.brandSmall} accessibilityRole="header">Notecary</Text><View style={{ flexDirection: 'row', gap: 8 }}><Button kind="quiet" label={busy ? 'Syncing…' : 'Sync'} onPress={onSync} disabled={busy} /><Button kind="quiet" label="Sign out" onPress={onSignOut} /></View></View>
+    <View style={st.bar}><Text style={st.brandSmall} accessibilityRole="header">Notecary</Text><View style={{ flexDirection: 'row', gap: 8 }}><Button kind="quiet" label={busy ? 'Syncing…' : 'Sync'} onPress={onSync} disabled={busy} /><Button kind="quiet" label="Tools" onPress={() => setMore(true)} /><Button kind="quiet" label="Sign out" onPress={onSignOut} /></View></View>
     <View style={{ flexDirection: 'row', gap: 8, marginHorizontal: 16, alignItems: 'center' }}>
       <Button kind="quiet" label={`Library: ${filterName(filter, notebooks, saved)}`} onPress={() => setLib(true)} />
       <TextInput style={[st.input, { flex: 1 }]} placeholder="Search notes" placeholderTextColor={THEME.muted} value={q} onChangeText={setQ} accessibilityLabel="Search notes" clearButtonMode="while-editing" /></View>
@@ -113,6 +117,7 @@ function ListScreen({ notes, notebooks, saved, index, filter, setFilter, actions
         {item.tags.length > 0 && <Text style={st.tags} numberOfLines={1}>{item.tags.map((t) => `#${t}`).join('  ')}</Text>}</Pressable>} />
     <View style={st.fab}><Button label="New note" onPress={() => onNew(newIn)} /></View>
     {lib && <LibrarySheet notes={notes} notebooks={notebooks} saved={saved} filter={filter} onPick={setFilter} onClose={() => setLib(false)} actions={actions} />}
+    {more && <MoreSheet c={ctx()} onClose={() => setMore(false)} />}
     <StatusBar style="auto" />
   </SafeAreaView>;
 }

@@ -2,7 +2,7 @@
 
 Rule: every web feature gets a row here. A row is only "Verified" after a test or a run proved it, and "Written" means the code exists but nobody has run it on a phone yet.
 
-**138 features.** Verified: 11. Written: 20. Not started: 107.
+**138 features.** Verified: 11. Written: 32. Not started: 95.
 
 | ID | Feature | Web app | Phone app | Note |
 |---|---|---|---|---|
@@ -50,7 +50,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | C11 | Relations and rollups | Done | Not started |  |
 | C12 | Canvas / whiteboard of notes | Done | Not started |  |
 | C13 | Tag icons and colours | Done | Not started |  |
-| C14 | Course dashboard: notes per course, next exam, due cards | Done | Not started |  |
+| C14 | Course dashboard: notes per course, next exam, due cards | Done | Written | Tools > Courses and exams: notes, cards, due now, days to exam per course. |
 | D01 | Full-text search with highlighted snippets and typo tolerance | Done | Verified | The web app's own search index: ranked results, word starts and typos (tested). Highlighted snippets and attachment text are not on the phone yet. |
 | D02 | Filters by notebook, tag, type, colour, date | Done | Not started |  |
 | D03 | Saved searches | Done | Not started |  |
@@ -82,22 +82,22 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | F06 | Conflict handling (no silent data loss) | Done | Verified | Same merge code as the web: tests edit two different paragraphs on web and phone and both edits survive. No conflict screen on the phone yet. |
 | F07 | Choose or self-host storage | In progress | Not started |  |
 | F08 | Idempotent writes and failed-save retry queue | Done | Not started |  |
-| G01 | Templates (lecture, Cornell, reading, problem set) | Done | Not started |  |
-| G02 | Daily notes / journal | Done | Not started |  |
-| G03 | Tasks with due date and recurrence | Done | Not started |  |
+| G01 | Templates (lecture, Cornell, reading, problem set) | Done | Written | Tools > New from template: the same templates as the web. |
+| G02 | Daily notes / journal | Done | Written | Today's daily note from Tools > New from template, or any day from the Calendar. |
+| G03 | Tasks with due date and recurrence | Done | Written | Tools > Tasks: all checklist items, set or clear a date, tick (repeating tasks move to their next date). Logic tested in Node. |
 | G04 | Reminders (time-based) | Done | Not started |  |
 | G05 | Location reminders | Blocked-web | Not started |  |
-| G06 | Calendar view of notes, tasks and exams | Done | Not started |  |
-| G07 | Flashcards written inside notes | Done | Not started |  |
-| G08 | Cloze deletions | Done | Not started |  |
-| G09 | Spaced repetition scheduler (FSRS default, SM-2 option) | Done | Not started |  |
-| G10 | Exam scheduler: set date, get daily study plan | Done | Not started |  |
+| G06 | Calendar view of notes, tasks and exams | Done | Written | Tools > Calendar: month grid with notes, tasks due and exams per day. Logic tested in Node. |
+| G07 | Flashcards written inside notes | Done | Written | Cards written in notes are found and reviewed (logic tested in Node). |
+| G08 | Cloze deletions | Done | Written | Cloze cards are found and reviewed; writing one is by typing {{c1::text}} (no select-to-cloze button yet). |
+| G09 | Spaced repetition scheduler (FSRS default, SM-2 option) | Done | Written | Review screen with FSRS or SM-2, new-card limit and answer preview. Scheduling logic tested in Node. |
+| G10 | Exam scheduler: set date, get daily study plan | Done | Written | Tools > Courses and exams: set an exam date and see the daily plan. |
 | G11 | Image occlusion cards | Done | Not started |  |
-| G12 | Review statistics and streaks | Done | Not started |  |
+| G12 | Review statistics and streaks | Done | Written | Tools > Study statistics: streak, retention, 14-day charts, card breakdown. |
 | G13 | Lecture mode (audio + notes + slides side by side) | Done | Not started |  |
 | G14 | Citation and reference manager link | Done | Not started |  |
-| G15 | Kanban board of tasks | Done | Not started |  |
-| G16 | Study session timer | Done | Not started |  |
+| G15 | Kanban board of tasks | Done | Written | Tasks has a Board view with one column per group. Cards are moved by changing the date, not by dragging. |
+| G16 | Study session timer | Done | Written | Tools > Focus timer, with a daily total. Runs only while the screen is open. |
 | H01 | Share by link (read-only) and publish as web page | Done | Not started |  |
 | H02 | Real-time co-editing | Done | Not started |  |
 | H03 | Comments and @mentions | Done | Not started |  |
