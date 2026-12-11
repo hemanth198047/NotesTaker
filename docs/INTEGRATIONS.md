@@ -43,3 +43,6 @@ A theme file is `{"marginaliaTheme":1,"name":"…","light":{…},"dark":{…}}` 
 - Screenshot clipping: `POST /api/v1/notes` accepts `images: [{ name, data }]` (base64 PNG/JPEG/WebP, up to 3, 5 MB each).
 - Plugins: a JSON file with name, permissions and a script, added in Settings; runs sandboxed with no network.
 - WebDAV: Import dialog > WebDAV folder mirrors Markdown to Nextcloud and similar.
+
+## Reminders when the app is closed (Web Push)
+Settings > Reminders when the app is closed. Needs sync sign-in and notification permission (iOS: install to the Home Screen first). The app uploads the list of waiting reminders (`/api/push/schedule`); the server checks every 30 seconds and sends one encrypted push per due reminder (VAPID key pair is created on first use and kept in the server database; set `PUBLIC_ORIGIN` so the push services see a contact address). On end-to-end encrypted accounts the server never gets note titles. A reminder is tried once; the app re-sends its list while open. Push services that are on private addresses are refused. Not available offline-only (no server) or for browsers without PushManager.

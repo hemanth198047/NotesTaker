@@ -20,10 +20,10 @@ export function isPrivateAddress(ip) {
   const [a, b] = p;
   return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0) || a >= 224;
 }
-const allowPrivate = () => process.env.ALLOW_PRIVATE_WEBHOOKS === '1'; // tests only: a receiver on localhost
+export const allowPrivate = () => process.env.ALLOW_PRIVATE_WEBHOOKS === '1'; // tests only: a receiver on localhost
 
 /** A resolver that refuses private addresses, used at send time so a name cannot be pointed inside the network after it was checked. */
-const safeLookup = (host, opts, cb) => lookup(host, { all: true }, (err, addrs) => {
+export const safeLookup = (host, opts, cb) => lookup(host, { all: true }, (err, addrs) => {
   if (err) return cb(err);
   const ok = addrs.filter((a) => allowPrivate() || !isPrivateAddress(a.address));
   if (!ok.length) return cb(Object.assign(new Error('blocked address'), { code: 'EBLOCKED' }));

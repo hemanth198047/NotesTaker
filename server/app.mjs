@@ -5,6 +5,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize, sep } from 'node:path';
 import { COLLECTIONS, SHARE_MAX_PER_USER, SPACE_COLLECTIONS } from './store.mjs';
 import { aiConfig, buildPrompt, callProvider, extractJson } from './ai.mjs';
+import { installPush, cleanSchedule, checkEndpoint } from './webpush.mjs';
 import { installConnect, noteRecord, checkImages, attachImages, fireHooks, checkHookUrl, SCOPES, API_TEXT_MAX } from './connect.mjs';
 import { newAlias } from './inbound.mjs';
 import { checkTotp, newTotpSecret, otpauth, base32, newRecoveryCodes, newChallenge, verifyRegistration, verifyAssertion } from './mfa.mjs';
@@ -78,7 +79,7 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
   const publishOrigin = PUBLISH.size ? `https://${[...PUBLISH][0]}` : null;
   /** who has which note open, in memory only: space -> note -> user -> last seen */
   const presence = new Map();
-  installConnect(store); const apiLimit = new Limiter(60, 60_000); const hookLimit = new Limiter(30, 60_000); const aiLimit = new Limiter(20, 60_000); const aiDay = new Map();
+  installConnect(store); installPush(store); const apiLimit = new Limiter(60, 60_000); const hookLimit = new Limiter(30, 60_000); const aiLimit = new Limiter(20, 60_000); const aiDay = new Map();
   const authLimit = new Limiter(rate.auth, 60_000); const syncLimit = new Limiter(rate.sync, 60_000); const scrubLimit = new Limiter(3, 60_000); const shareMake = new Limiter(30, 3_600_000); const shareRead = new Limiter(120, 60_000); const shareGuess = new Limiter(8, 60_000);
   const bearer = (req) => { const m = /^Bearer\s+([\w-]{20,100})$/.exec(req.headers.authorization ?? ''); return m ? m[1] : null; };
 
@@ -379,6 +380,23 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
       const enc = store.encOf(userId);
       const msp = typeof b.space === 'string' && SPACE_ID.test(b.space) ? b.space : null; if (msp && !store.canEdit(userId, msp)) return json(res, 403, { error: 'You can only read this shared notebook.' });
       return json(res, 200, { missing: store.missingBlobs(msp ?? userId, hashes), enc: enc ? { on: true, kid: enc.kid } : { on: false } });
+    }
+    if (url.pathname.startsWith('/api/push/')) {
+      const sub = url.pathname.slice('/api/push/'.length); const b = sub === 'key' ? {} : await readBody(req);
+      if (sub === 'key') return json(res, 200, { key: store.vapid().pub, count: store.pushSubs(userId).length });
+      if (sub === 'subscribe') {
+        const s = b.subscription ?? {}; const bad = checkEndpoint(s.endpoint);
+        if (bad || typeof s.p256dh !== 'string' || typeof s.auth !== 'string' || s.p256dh.length > 200 || s.auth.length > 60) return json(res, 400, { error: bad ?? 'That is not a push subscription.' });
+        return store.pushAdd(userId, { endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth }) ? json(res, 200, { ok: true }) : json(res, 409, { error: 'Too many devices are subscribed. Turn it off on one of them first.' });
+      }
+      if (sub === 'unsubscribe') { if (typeof b.endpoint === 'string') store.pushDrop(userId, b.endpoint); return json(res, 200, { ok: true }); }
+      if (sub === 'schedule') {
+        const items = cleanSchedule(b.items, !!store.encOf(userId));
+        if (!items) return json(res, 400, { error: 'That schedule is not valid.' });
+        if (!store.pushSubs(userId).length) return json(res, 409, { error: 'No device is subscribed.' });
+        store.pushSchedule(userId, items); return json(res, 200, { count: items.length });
+      }
+      return json(res, 404, { error: 'Not found.' });
     }
     if (url.pathname.startsWith('/api/calendar/') && url.pathname !== '/api/calendar/feed') {
       const sub = url.pathname.slice('/api/calendar/'.length); const f = store.feedOf(userId); const view = (x) => ({ on: !!x, ...(x ? { token: x.token, updatedAt: x.updatedAt } : {}) });

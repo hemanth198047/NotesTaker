@@ -8,7 +8,7 @@ import { ACCENTS } from '../../domain/accent';
 import {
   importThemeFile, resetCustomTheme, downloadThemeTemplate,
   closeDialog, openDialog, setSpeechOk, setSrsAlgo, setNewPerDay, setDesiredRetention, setVersionRetention, versionStats, resetReading, setReading, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme, setAccent, setLocale,
-} from '../../state/actions';
+  closedAppReminders } from '../../state/actions';
 import { NOTEBOOK_HUES, BRAND } from '../../brand';
 import { SWATCHES, TAG_ICONS, type TagIcon } from '../../domain/colors';
 import { buildNotebookTree, canMoveNotebook, type NotebookNode } from '../../domain/notebooks';
@@ -57,6 +57,7 @@ export function SettingsDialog() {
           <input id="accent-hue" type="range" min={0} max={359} value={accentHue ?? 258} onChange={(e) => setAccent(Number(e.target.value))} aria-valuetext={`Hue ${accentHue ?? 258} degrees`} />
           <span className="muted">The shade is picked so text stays easy to read.</span></div>
         <ThemeFileRow />
+        <ClosedAppRow />
         <PluginsRow />
       </section>
 
@@ -400,6 +401,29 @@ function ThemeFileRow() {
         <input ref={input} type="file" accept="application/json,.json" hidden aria-label="Theme file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importThemeFile(f).then(setErr); }} />
       </div>
       {err && <p className="field-error" role="alert">{err}</p>}
+    </div>
+  );
+}
+
+/** Reminders that arrive while Marginalia is closed (Web Push). */
+function ClosedAppRow() {
+  const [st, setSt] = useState<'loading' | 'unsupported' | 'off' | 'on' | 'denied'>('loading'); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const signedIn = useStore((x) => x.sync.account !== null);
+  useEffect(() => { void closedAppReminders.state().then(setSt, () => setSt('off')); }, []);
+  const flip = async () => {
+    setBusy(true); setErr(null);
+    try { if (st === 'on') await closedAppReminders.disable(); else await closedAppReminders.enable(); setSt(await closedAppReminders.state()); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Could not change this.'); } finally { setBusy(false); }
+  };
+  return (
+    <div id="closed-app-row">
+      <div className="row-gap"><strong>Reminders when the app is closed</strong><span className="muted">{st === 'on' ? 'On for this device' : st === 'unsupported' ? 'Not available' : st === 'denied' ? 'Blocked' : 'Off'}</span></div>
+      <p className="muted">Your sync server sends a short, encrypted message at the reminder time, so this device can notify you even when Marginalia is not open. Needs sign-in to sync and permission to show notifications. On iPhone and iPad, install the app to the Home Screen first. On end-to-end encrypted accounts the notification says only "Reminder", never the note title.</p>
+      {st === 'unsupported' && <p className="muted">This browser does not support it. Reminders still appear while the app is open.</p>}
+      {st === 'denied' && <p className="muted">Notifications are blocked for this site. Allow them in the browser's site settings, then come back.</p>}
+      {(st === 'on' || st === 'off') && <button type="button" className="btn btn-quiet btn-sm" disabled={busy || (st === 'off' && !signedIn)} onClick={() => void flip()}>{st === 'on' ? 'Turn off' : 'Turn on'}</button>}
+      {st === 'off' && !signedIn && <p className="muted small">Sign in to sync first.</p>}
+      {err && <p role="alert" className="error-text">{err}</p>}
     </div>
   );
 }

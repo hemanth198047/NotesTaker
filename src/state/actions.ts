@@ -13,14 +13,14 @@ import { markdownToDoc } from '../domain/markdown';
 import { readZip } from '../domain/zip';
 import { parseEnex, planMarkdownFiles, trimCommonFolder, exportMarkdownZip, type ImportPlan, type ImportSource } from '../domain/importers';
 import { geoRemindOf, withGeoRemind, geoStep, armedGeo, type GeoRemind } from '../domain/geoRemind';
-import { withReminder, markReminded, dueReminders, reminderOf } from '../domain/reminders';
+import { withReminder, markReminded, dueReminders, reminderOf, upcomingReminders } from '../domain/reminders';
 import { makePlace, withPlace, type Place } from '../domain/place';
 import { buildIcs } from '../domain/ics';
 import { doiLookup as doiLookupSync } from '../sync/engine';
 import { accentCss } from '../domain/accent';
 import { isLocale, setLocaleId, localeInfo, guessLocale, type LocaleId } from '../i18n';
 import { aiStatus as aiStatusSync, aiRun as aiRunSync, type AiRequest, type AiStatus } from '../sync/engine';
-import { feedCall, aliasCall, tokenList as tokenListSync, tokenCreate as tokenCreateSync, tokenDelete as tokenDeleteSync, hookList as hookListSync, hookCreate as hookCreateSync, hookDelete as hookDeleteSync, type TokenRow } from '../sync/engine';
+import { pushCall, feedCall, aliasCall, tokenList as tokenListSync, tokenCreate as tokenCreateSync, tokenDelete as tokenDeleteSync, hookList as hookListSync, hookCreate as hookCreateSync, hookDelete as hookDeleteSync, type TokenRow } from '../sync/engine';
 import { buildSample } from '../domain/sample';
 import { TEMPLATES } from '../domain/templates';
 import { makeBackup, parseBackup, planRestore } from '../domain/backup';
@@ -129,7 +129,7 @@ export async function init() {
   try {
     repo = watched(await openRepo());
     repo.setSyncOn(!!(await repo.sync.get('account'))); // before any write below, so nothing goes untracked
-    startSync(); startReminders(); syncGeoWatch(); void import('./plugins').then((m) => m.startPlugins());
+    startSync(); startReminders(); listenForNotificationTaps(); void closedAppReminders.state(); syncGeoWatch(); void import('./plugins').then((m) => m.startPlugins());
     // the roles we last saw, so a shared note stays read-only when the app opens offline or before the first sync
     const savedSpaces = await repo.sync.get<import('../sync/engine').SpaceRow[]>('spaces');
     if (Array.isArray(savedSpaces) && repo && (await repo.sync.get('account'))) store.set((st) => ({ sync: { ...st.sync, spaces: savedSpaces } }));
@@ -1953,10 +1953,49 @@ export function checkReminders(now = Date.now()): number {
 let reminderTimer: ReturnType<typeof setInterval> | null = null;
 export function startReminders() {
   if (reminderTimer) return;
-  reminderTimer = setInterval(() => { checkReminders(); syncGeoWatch(); void connections.feed.push(); }, 20_000);
+  reminderTimer = setInterval(() => { checkReminders(); syncGeoWatch(); void connections.feed.push(); void closedAppReminders.push(); }, 20_000);
   void connections.feed.get().then((f) => { feedOn = f.on; }, () => { /* not signed in */ });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
   setTimeout(() => checkReminders(), 1500);
+}
+/* ---- Reminders while the app is closed: the browser's push service wakes the service worker at the due time (Web Push). ----
+ * Needs: sign-in on a sync server, notification permission, and a browser with push (Chrome, Edge, Firefox, Safari 16.4+ as an installed app). */
+export const pushSupported = () => typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined' && 'PushManager' in window && 'Notification' in window;
+let pushOn = false; let pushLast = '';
+export const closedAppReminders = {
+  supported: pushSupported,
+  async state(): Promise<'unsupported' | 'off' | 'on' | 'denied'> {
+    if (!pushSupported()) return 'unsupported';
+    if (Notification.permission === 'denied') return 'denied';
+    const reg = await navigator.serviceWorker.getRegistration(); const sub = await reg?.pushManager.getSubscription();
+    pushOn = !!sub && !!(repo && (await repo.sync.get<boolean>('pushOn'))); return pushOn ? 'on' : 'off';
+  },
+  async enable() {
+    if (!pushSupported()) throw new Error('This browser cannot receive reminders while it is closed.');
+    if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications are blocked for this site. Allow them in the browser settings, then try again.');
+    const reg = await navigator.serviceWorker.ready; const { key } = (await pushCall(syncDeps(), 'key')) as { key: string };
+    const raw = atob(key.replace(/-/g, '+').replace(/_/g, '/')); const appKey = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+    const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey }));
+    const j = sub.toJSON(); await pushCall(syncDeps(), 'subscribe', { subscription: { endpoint: j.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth } });
+    await repo?.sync.set('pushOn', true); pushOn = true; pushLast = ''; await closedAppReminders.push(true);
+  },
+  async disable() {
+    const reg = await navigator.serviceWorker.getRegistration(); const sub = await reg?.pushManager.getSubscription();
+    if (sub) { try { await pushCall(syncDeps(), 'unsubscribe', { endpoint: sub.endpoint }); } catch { /* offline: the server drops it on the next failed delivery */ } await sub.unsubscribe(); }
+    await repo?.sync.set('pushOn', false); pushOn = false;
+  },
+  /** Tells the server which reminders are still waiting. Sent again only when the list changes. */
+  async push(force = false) {
+    if (!pushOn || !repo) return;
+    const items = upcomingReminders(Object.values(store.get().notes)).slice(0, 200).map((n) => ({ id: n.id, at: reminderOf(n)!.at, title: n.title || 'Untitled note', noteId: n.id }));
+    const key = JSON.stringify(items); if (!force && key === pushLast) return;
+    try { await pushCall(syncDeps(), 'schedule', { items }); pushLast = key; } catch { /* offline or signed out: tried again at the next tick */ }
+  },
+};
+/** A tap on a notification (handled in the service worker) asks the open page to show that note. */
+export function listenForNotificationTaps() {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.addEventListener('message', (e) => { const d = e.data as { type?: string; id?: string } | null; if (d?.type === 'open-note' && typeof d.id === 'string' && store.get().notes[d.id]) openNote(d.id); });
 }
 /* ---- G05: reminders near a place. Only while the app is open: browsers cannot watch a place for a closed app. ---- */
 const geoInside = new Set<string>(); let geoWatch: number | null = null;
