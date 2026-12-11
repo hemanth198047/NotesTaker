@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { useStore, store } from '../../state/store';
-import { closeDialog, syncNow, syncSignIn, syncSignOut, syncDeleteAccount } from '../../state/actions';
+import { closeDialog, syncNow, syncSignIn, syncSignOut, syncDeleteAccount, syncEnableEncryption, syncUnlock } from '../../state/actions';
 
 const when = (t: number | null) => (t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 const STATUS: Record<string, string> = { off: 'Not signed in', idle: 'Up to date', syncing: 'Syncing…', error: 'Problem', offline: 'Offline: changes are saved here and will sync when you are back online' };
@@ -12,6 +12,9 @@ export function SyncDialog() {
   const [mode, setMode] = useState<'register' | 'login'>('register');
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const [del, setDel] = useState(false); const [delPass, setDelPass] = useState(''); const [delErr, setDelErr] = useState<string | null>(null);
+  const [pp1, setPp1] = useState(''); const [pp2, setPp2] = useState(''); const [encErr, setEncErr] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState<string | null>(null); const [saved, setSaved] = useState(false);
+  const [unlockKind, setUnlockKind] = useState<'passphrase' | 'recovery'>('passphrase'); const [secret, setSecret] = useState('');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
 
   const submit = async (e: React.FormEvent) => {
@@ -20,6 +23,17 @@ export function SyncDialog() {
     setBusy(false); if (bad) setErr(bad); else setPassword('');
   };
 
+  const turnOn = async (e: React.FormEvent) => {
+    e.preventDefault(); setEncErr(null);
+    if (pp1.length < 10) { setEncErr('Use at least 10 characters. A few random words make a strong passphrase.'); return; }
+    if (pp1 !== pp2) { setEncErr('The two passphrases do not match.'); return; }
+    setBusy(true); const r = await syncEnableEncryption(pp1); setBusy(false);
+    if ('error' in r) setEncErr(r.error); else { setRecovery(r.recovery); setPp1(''); setPp2(''); }
+  };
+  const doUnlock = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setEncErr(null); const bad = await syncUnlock(secret, unlockKind); setBusy(false);
+    if (bad) setEncErr(bad); else setSecret('');
+  };
   const doDelete = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setDelErr(null);
     const ok = await syncDeleteAccount(delPass);
@@ -41,7 +55,7 @@ export function SyncDialog() {
           <input id="sync-pass" className="field" type="password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} aria-describedby="sync-pass-hint" />
           <p id="sync-pass-hint" className="muted small" style={{ marginTop: 6 }}>{mode === 'register' ? 'At least 8 characters. There is no password reset yet, so keep it safe.' : 'The password you used when you created the account.'}</p>
           {err && <p className="field-error" role="alert">{err}</p>}
-          <p className="muted small" style={{ marginTop: 10 }}><Icon name="shield" size={14} /> Your notes are stored on the sync server in readable form. End-to-end encryption is planned (Stage 4, K items) and is not on yet.</p>
+          <p className="muted small" style={{ marginTop: 10 }}><Icon name="shield" size={14} /> Your notes are stored on the sync server in readable form. After you sign in you can turn on end-to-end encryption, so that the server stores only scrambled data.</p>
           <div className="dialog-foot" style={{ margin: '16px -22px -22px' }}>
             <span className="spacer" />
             <button type="button" className="btn btn-quiet" onClick={closeDialog}>Close</button>
@@ -74,6 +88,42 @@ export function SyncDialog() {
                 <button type="button" className="btn btn-quiet" onClick={() => { setDel(false); setDelPass(''); setDelErr(null); }}>Cancel</button>
                 <button type="submit" className="btn btn-danger" disabled={busy || !delPass}>{busy ? 'Deleting…' : 'Delete everything on the server'}</button>
               </div>
+            </form>
+          )}
+          <h3 style={{ marginTop: 18 }} id="sync-encryption">End-to-end encryption</h3>
+          {recovery ? (
+            <div className="danger-box" role="group" aria-labelledby="sync-encryption">
+              <p><strong>Encryption is on. Save your recovery key now.</strong> It is the only way back in if you forget your passphrase, and it is shown only once. Nobody, including this server, can recover your notes without the passphrase or this key.</p>
+              <p><code id="recovery-key" style={{ fontSize: 16, wordBreak: 'break-all', userSelect: 'all' }}>{recovery}</code></p>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => void navigator.clipboard?.writeText(recovery)}>Copy</button>
+                <button type="button" className="btn btn-secondary" onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([`Marginalia recovery key\n${recovery}\n`], { type: 'text/plain' })); a.download = 'Marginalia recovery key.txt'; a.click(); URL.revokeObjectURL(a.href); }}>Download as a file</button>
+              </div>
+              <label className="check" style={{ marginTop: 10, display: 'flex', gap: 8 }}><input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} /> I have saved my recovery key somewhere safe</label>
+              <button type="button" className="btn btn-primary" style={{ marginTop: 10 }} disabled={!saved} onClick={() => { setRecovery(null); setSaved(false); }}>Done</button>
+            </div>
+          ) : sync.encryption === 'on' ? (
+            <p className="muted"><Icon name="shield" size={14} /> On. Your notes, notebooks, canvases, flashcards and attachments are encrypted on this device before they are sent, and the server stores only ciphertext. Still visible to the server: that you have an account, how many records and files you have, their sizes, ids and when they changed. Backups you download are <strong>not</strong> encrypted.</p>
+          ) : sync.encryption === 'locked' ? (
+            <form onSubmit={doUnlock} className="danger-box" aria-label="Unlock encryption">
+              <p><strong>This account is encrypted.</strong> Enter your {unlockKind === 'passphrase' ? 'passphrase' : 'recovery key'} to sync on this device. Until then nothing is sent or received.</p>
+              <label className="field-label" htmlFor="enc-unlock">{unlockKind === 'passphrase' ? 'Passphrase' : 'Recovery key'}</label>
+              <input id="enc-unlock" className="field" type={unlockKind === 'passphrase' ? 'password' : 'text'} autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} aria-invalid={!!encErr || undefined} />
+              {encErr && <p className="field-error" role="alert">{encErr}</p>}
+              <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: 'wrap' }}>
+                <button type="submit" className="btn btn-primary" disabled={busy || !secret}>{busy ? 'Unlocking…' : 'Unlock'}</button>
+                <button type="button" className="btn btn-quiet" onClick={() => { setUnlockKind(unlockKind === 'passphrase' ? 'recovery' : 'passphrase'); setSecret(''); setEncErr(null); }}>{unlockKind === 'passphrase' ? 'Use my recovery key instead' : 'Use my passphrase instead'}</button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={turnOn} aria-label="Turn on encryption">
+              <p className="muted">Right now the server can read your notes. Turning this on encrypts everything on this device before it is sent, so the server stores only scrambled data. It uses a <strong>separate passphrase</strong> that never leaves this device. <strong>If you lose both the passphrase and the recovery key, your synced notes cannot be recovered.</strong> You cannot turn it off later.</p>
+              <label className="field-label" htmlFor="enc-pp1">Encryption passphrase</label>
+              <input id="enc-pp1" className="field" type="password" autoComplete="new-password" value={pp1} onChange={(e) => setPp1(e.target.value)} />
+              <label className="field-label" htmlFor="enc-pp2" style={{ marginTop: 10 }}>Type it again</label>
+              <input id="enc-pp2" className="field" type="password" autoComplete="new-password" value={pp2} onChange={(e) => setPp2(e.target.value)} aria-invalid={!!encErr || undefined} />
+              {encErr && <p className="field-error" role="alert">{encErr}</p>}
+              <button type="submit" className="btn btn-secondary" style={{ marginTop: 10 }} disabled={busy || !pp1 || !pp2}>{busy ? 'Encrypting…' : 'Turn on encryption'}</button>
             </form>
           )}
           <h3 style={{ marginTop: 18 }} id="sync-activity">Activity</h3>

@@ -7,7 +7,7 @@ import { createNote } from '../src/domain/notes';
 import { newId } from '../src/domain/ids';
 import type { Note, Notebook } from '../src/domain/types';
 import { canon, mergeNote, mergeNotebook, pick3 } from '../src/sync/merge';
-import { signIn, signOut, deleteAccount, syncOnce, readActivity, SyncError, type SyncDeps } from '../src/sync/engine';
+import { signIn, signOut, deleteAccount, enableEncryption, unlockEncryption, syncOnce, readActivity, SyncError, type SyncDeps } from '../src/sync/engine';
 import { cleanNote } from '../src/sync/clean';
 
 const mkNote = (o: Omit<Parameters<typeof createNote>[0], 'deviceId'>) => createNote({ deviceId: 'dev-test', ...o });
@@ -322,3 +322,117 @@ describe('blob endpoint and account deletion', () => {
     for (const t of ['records', 'blobs', 'sessions', 'cids']) expect(left(t)).toBe(0);
   });
 });
+
+// ---- Stage 4.4: end-to-end encryption ------------------------------------------------------
+import { createBundle, unlockBundle, encryptRecord, decryptRecord, encryptBlob, decryptBlob, recoveryFromText, recoveryToText, WrongKey } from '../src/sync/crypto';
+const FAST = { m: 1024, t: 1, p: 1 }; // fast parameters for tests only
+
+describe('encryption primitives', () => {
+  it('passphrase and recovery key both unlock; a wrong secret does not', async () => {
+    const { bundle, key, recovery } = await createBundle('correct horse battery', FAST);
+    expect((await unlockBundle(bundle, 'correct horse battery', 'passphrase'))?.kid).toBe(key.kid);
+    expect((await unlockBundle(bundle, recovery, 'recovery'))?.kid).toBe(key.kid);
+    expect(await unlockBundle(bundle, 'wrong passphrase!', 'passphrase')).toBeNull();
+    expect(await unlockBundle(bundle, recoveryToText(new Uint8Array(32)), 'recovery')).toBeNull();
+    expect(await unlockBundle(bundle, 'not a key', 'recovery')).toBeNull();
+  });
+  it('recovery key text round-trips', () => { const raw = crypto.getRandomValues(new Uint8Array(32)); expect([...recoveryFromText(recoveryToText(raw).toLowerCase().replace(/-/g, ' '))!]).toEqual([...raw]); });
+  it('a record round-trips, differs each time, and hides its contents', async () => {
+    const { key } = await createBundle('correct horse battery', FAST); const rec = { id: 'note0001', title: 'SECRETWORD', n: 1 };
+    const a = await encryptRecord(key, 'notes', 'note0001', rec); const b = await encryptRecord(key, 'notes', 'note0001', rec);
+    expect(a.enc.ct).not.toBe(b.enc.ct); expect(JSON.stringify(a)).not.toContain('SECRETWORD');
+    expect(await decryptRecord(key, 'notes', 'note0001', a)).toEqual(rec);
+  });
+  it('one flipped byte, or a ciphertext moved to another record or collection, fails', async () => {
+    const { key } = await createBundle('correct horse battery', FAST); const e = await encryptRecord(key, 'notes', 'note0001', { id: 'note0001' });
+    const ct = e.enc.ct; const flipped = { ...e, enc: { ...e.enc, ct: (ct[0] === 'A' ? 'B' : 'A') + ct.slice(1) } };
+    expect(await decryptRecord(key, 'notes', 'note0001', flipped)).toBeNull();
+    expect(await decryptRecord(key, 'notes', 'note0002', { ...e, id: 'note0002' })).toBeNull();
+    expect(await decryptRecord(key, 'notebooks', 'note0001', e)).toBeNull();
+  });
+  it('a different key id is reported as the wrong key, not as tampering', async () => {
+    const a = await createBundle('correct horse battery', FAST); const b = await createBundle('correct horse battery', FAST);
+    const e = await encryptRecord(a.key, 'notes', 'note0001', { id: 'note0001' });
+    await expect(decryptRecord(b.key, 'notes', 'note0001', e)).rejects.toBeInstanceOf(WrongKey);
+  });
+  it('attachments: same file, same ciphertext address; tampering fails; plaintext is hidden', async () => {
+    const { key } = await createBundle('correct horse battery', FAST); const f = new Blob(['PLAINBYTES-12345'], { type: 'text/plain' });
+    const x = await encryptBlob(key, f); const y = await encryptBlob(key, f);
+    expect(x.hash).toBe(y.hash); expect(new TextDecoder().decode(x.bytes)).not.toContain('PLAINBYTES');
+    expect(await (await decryptBlob(key, x.bytes, 'text/plain'))!.text()).toBe('PLAINBYTES-12345');
+    const bad = x.bytes.slice(); bad[bad.length - 1] ^= 1; expect(await decryptBlob(key, bad, 'text/plain')).toBeNull();
+  });
+});
+
+describe('encrypted sync between devices', () => {
+  const fast = async () => { const m = await import('../src/sync/crypto'); return m; };
+  void fast;
+  async function encryptedPair() {
+    const { a, b } = await pair(); const n = mkNote({ title: 'TITLE-MARKER-ALPHA', doc: doc('BODY-MARKER-BETA'), tags: ['TAG-MARKER-GAMMA'] });
+    await a.repo.putNote(n); await a.repo.setSetting('canvas:cvs9001', cv('cvs9001', [tn('nd91', 0, 0)].map((x) => ({ ...x, text: 'CANVAS-MARKER-DELTA' })))); await a.repo.setSetting('canvasIds', ['cvs9001']);
+    const bytes = new Blob(['ATTACH-MARKER-EPSILON'], { type: 'text/plain' }); await a.repo.putFile({ ...fileMeta('file0091', n.id, bytes.size), blob: bytes } as any);
+    await a.sync(); await b.sync();
+    return { a, b, n };
+  }
+  it('turning encryption on leaves no readable text on the server, in the database file or its log', async () => {
+    const { mkdtempSync, readFileSync, existsSync, rmSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+    const dyn = (p: string) => import(/* @vite-ignore */ p); const { SqliteStore } = await dyn('../server/store.mjs'); const { createApp } = await dyn('../server/app.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'enc-')); const file = join(dir, 's.sqlite'); const st = new SqliteStore(file); const srv = createApp({ store: st, distDir: null, rate: { auth: 1000, sync: 100000 } });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r)); const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    try {
+      const repo = await openRepo(`E-${++counter}`); const deps: SyncDeps = { repo, fetch, base: url, newId: () => newId(Date.now() + Math.floor(Math.random() * 1e6)) };
+      await signIn(deps, 'register', email(), 'correct horse battery');
+      const n = mkNote({ title: 'TITLE-MARKER-ALPHA', doc: doc('BODY-MARKER-BETA'), tags: ['TAG-MARKER-GAMMA'] }); await repo.putNote(n);
+      await repo.setSetting('canvas:cvs9001', cv('cvs9001', [{ ...tn('nd91', 0, 0), text: 'CANVAS-MARKER-DELTA' }])); await repo.setSetting('canvasIds', ['cvs9001']);
+      const bytes = new Blob(['ATTACH-MARKER-EPSILON'], { type: 'text/plain' }); await repo.putFile({ ...fileMeta('file0091', n.id, bytes.size), blob: bytes } as any);
+      await syncOnce(deps);
+      st.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); const before = readFileSync(file).toString('latin1');
+      expect(before).toContain('TITLE-MARKER-ALPHA'); expect(before).toContain('ATTACH-MARKER-EPSILON'); // the search method does find readable text
+      await enableEncryption(deps, 'correct horse battery');
+      const all = [file, `${file}-wal`].filter((f) => existsSync(f)).map((f) => readFileSync(f).toString('latin1')).join('\n');
+      for (const m of ['TITLE-MARKER-ALPHA', 'BODY-MARKER-BETA', 'TAG-MARKER-GAMMA', 'CANVAS-MARKER-DELTA', 'ATTACH-MARKER-EPSILON']) expect(all.includes(m), m).toBe(false);
+      expect(await syncOnce(deps)).toBeTruthy(); // and sync still works
+    } finally { srv.close(); st.close(); rmSync(dir, { recursive: true, force: true }); }
+  }, 60000);
+  it('a second device is locked until it has the passphrase, then receives everything; a third opens with the recovery key', async () => {
+    const { a, b, n } = await encryptedPair(); const rec = (await enableEncryption(a.deps, 'correct horse battery'));
+    const cur0 = await b.repo.sync.get('cursor'); const base0 = await b.repo.sync.base('notes', n.id);
+    await expect(b.sync()).rejects.toMatchObject({ kind: 'locked' });
+    expect(await b.repo.sync.get('cursor')).toBe(cur0); expect(await b.repo.sync.base('notes', n.id)).toEqual(base0); // nothing consumed while locked
+    expect(await unlockEncryption(b.deps, 'wrong passphrase!', 'passphrase')).toBe(false);
+    expect(await unlockEncryption(b.deps, 'correct horse battery', 'passphrase')).toBe(true);
+    await b.sync(); await a.sync(); await b.sync();
+    expect((await b.repo.getNote(n.id))?.title).toBe('TITLE-MARKER-ALPHA');
+    expect(await (await b.repo.getFile('file0091'))!.blob.text()).toBe('ATTACH-MARKER-EPSILON');
+    expect((await setting(b, 'canvas:cvs9001')).nodes[0].text).toBe('CANVAS-MARKER-DELTA');
+    await converged(a, b);
+    // an edit on B reaches A, sealed
+    await b.repo.putNote({ ...(await b.repo.getNote(n.id))!, title: 'Edited on B', rev: 99, updatedAt: Date.now() }); await b.sync(); await a.sync();
+    expect((await a.repo.getNote(n.id))?.title).toBe('Edited on B');
+    const c = await device('C'); await signIn(c.deps, 'login', (store.db.prepare('SELECT email FROM users ORDER BY created_at DESC LIMIT 1').get() as any) ? await emailOf(a) : '', 'correct horse battery');
+    expect(await unlockEncryption(c.deps, rec.recovery, 'recovery')).toBe(true); await c.sync();
+    expect((await c.repo.getNote(n.id))?.title).toBe('Edited on B');
+  });
+  it('the server refuses readable data once the account is encrypted', async () => {
+    const { a, b } = await encryptedPair(); await enableEncryption(a.deps, 'correct horse battery');
+    await b.repo.putNote(mkNote({ title: 'plain from old device', doc: doc('x') }));
+    await expect(b.sync()).rejects.toMatchObject({ kind: 'locked' });
+    const raw = store.db.prepare("SELECT COUNT(*) AS n FROM records WHERE data LIKE '%plain from old device%'").get(); expect((raw as any).n).toBe(0);
+  });
+  it('a device that has a key refuses a server that claims encryption is off', async () => {
+    const { a } = await encryptedPair(); await enableEncryption(a.deps, 'correct horse battery');
+    const lying: SyncDeps = { ...a.deps, fetch: async (i: any, o: any) => { const r = await fetch(i, o); if (String(i).endsWith('/api/sync')) { const j = await r.json(); return new Response(JSON.stringify({ ...j, enc: { on: false } }), { status: 200 }); } return r; } };
+    await a.repo.putNote(mkNote({ title: 'must not leave readable', doc: doc('x') }));
+    await expect(syncOnce(lying)).rejects.toMatchObject({ kind: 'server' });
+  });
+  it('a ciphertext the server swapped between records is ignored, not shown', async () => {
+    const { a, b, n } = await encryptedPair(); await enableEncryption(a.deps, 'correct horse battery'); await unlockEncryption(b.deps, 'correct horse battery', 'passphrase'); await b.sync();
+    const n2 = mkNote({ title: 'Second note', doc: doc('two') }); await a.repo.putNote(n2); await a.sync();
+    // the server copies the first note's ciphertext over the second note's record
+    const row = store.db.prepare("SELECT data FROM records WHERE coll='notes' AND id = ?").get(n.id) as any; const swapped = JSON.parse(row.data); swapped.id = n2.id;
+    store.db.prepare("UPDATE records SET data = ?, rev = rev + 1, seq = (SELECT seq + 1 FROM counter) WHERE coll='notes' AND id = ?").run(JSON.stringify(swapped), n2.id); store.db.prepare('UPDATE counter SET seq = seq + 1').run();
+    await b.sync();
+    expect(await b.repo.getNote(n2.id)).toBeUndefined(); // the swapped record is not shown as the other note
+  });
+});
+async function emailOf(d: Dev) { return (await d.repo.sync.get<{ email: string }>('account'))!.email; }

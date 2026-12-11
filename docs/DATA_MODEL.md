@@ -156,3 +156,10 @@ Later versions add `revisions`, `attachments`, `links`, `cards`, `reviews`, `tas
 - **Server schema** (SQLite): `users(id, email, salt, hash, created_at)`, `sessions(token_hash, user_id, created_at)`, `counter(seq)`, `records(user_id, coll, id, rev, deleted, data, seq)` primary key `(user_id, coll, id)`, `cids(user_id, cid, coll, id, rev)` primary key `(user_id, cid)`.
 - Synced collections: `notes`, `notebooks`. A hard delete (empty Trash) is a tombstone on the server.
 
+
+## Additions in Stage 4.4 (encryption)
+
+- **Wire format:** with encryption on, a synced record's `data` is `{ id, enc: { v: 1, kid, iv, ct } }` (base64). Attachment bytes on the server are `iv (12 bytes) + AES-GCM ciphertext`, addressed by the SHA-256 of those bytes.
+- **Server table** `enc(user_id, kid, bundle, created_at)`; `bundle` = `{ v, kdf: { name: 'argon2id', salt, m, t, p }, pass: { iv, ct }, recovery: { iv, ct } }`.
+- **Local `sync` store keys:** `key` (the device's non-extractable CryptoKeys and `kid`), `encOn`, `reseal`, `bm/<kid>/<plain sha256>` (cached ciphertext address), `parked/<coll>/<id>`.
+- File records carry `blobHash`: the plaintext hash when not encrypted, the ciphertext hash when encrypted.

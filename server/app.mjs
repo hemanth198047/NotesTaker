@@ -8,7 +8,7 @@ import { COLLECTIONS } from './store.mjs';
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm', '.txt': 'text/plain', '.map': 'application/json', '.gz': 'application/gzip' };
 const ID_RE = /^[0-9A-Za-z_.:-]{3,128}$/;
 const HASH_RE = /^[0-9a-f]{64}$/;
-export const LIMITS = { body: 12 * 1024 * 1024, blob: 52 * 1024 * 1024, record: 4 * 1024 * 1024, batch: 200, page: 200 };
+export const LIMITS = { body: 16 * 1024 * 1024, blob: 52 * 1024 * 1024, record: 6 * 1024 * 1024, batch: 200, page: 200 };
 
 class Limiter {
   constructor(max, windowMs) { this.max = max; this.windowMs = windowMs; this.hits = new Map(); }
@@ -41,7 +41,7 @@ function readBody(req) {
 }
 
 /** Checks one pushed change. Returns an error string or null. */
-export function checkChange(ch) {
+export function checkChange(ch, enc = null) {
   if (!ch || typeof ch !== 'object') return 'not an object';
   if (typeof ch.cid !== 'string' || !ID_RE.test(ch.cid)) return 'bad cid';
   if (!COLLECTIONS.includes(ch.coll)) return 'bad collection';
@@ -50,6 +50,8 @@ export function checkChange(ch) {
   if (!ch.deleted) {
     if (!ch.data || typeof ch.data !== 'object' || Array.isArray(ch.data)) return 'bad data';
     if (ch.data.id !== ch.id) return 'data id mismatch';
+    // once an account is encrypted the server takes only ciphertext made with that account's key
+    if (enc) { const e = ch.data.enc; if (!e || typeof e !== 'object' || e.kid !== enc.kid || typeof e.iv !== 'string' || typeof e.ct !== 'string') return 'readable data is not accepted: this account is end-to-end encrypted'; }
     if (JSON.stringify(ch.data).length > LIMITS.record) return 'record too large';
   }
   return null;
@@ -102,6 +104,18 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
       const hashes = Array.isArray(b.hashes) ? b.hashes.filter((h) => typeof h === 'string' && HASH_RE.test(h)).slice(0, 200) : [];
       return json(res, 200, { missing: store.missingBlobs(userId, hashes) });
     }
+    if (url.pathname === '/api/encryption/get') return json(res, 200, { enc: store.encOf(userId) });
+    if (url.pathname === '/api/encryption/enable') {
+      const b = await readBody(req);
+      const bd = b.bundle;
+      if (typeof b.kid !== 'string' || !/^[0-9a-f]{16}$/.test(b.kid) || !bd || typeof bd !== 'object' || JSON.stringify(bd).length > 4000) return json(res, 400, { error: 'Bad encryption setup.' });
+      return store.enableEnc(userId, b.kid, bd) ? json(res, 200, { ok: true }) : json(res, 409, { error: 'Encryption is already on for this account.' });
+    }
+    if (url.pathname === '/api/encryption/scrub') { store.scrub(); return json(res, 200, { ok: true }); }
+    if (url.pathname === '/api/blobs/keep') {
+      const b = await readBody(req); store.keepBlobs(userId, Array.isArray(b.keep) ? b.keep.filter((h) => typeof h === 'string' && HASH_RE.test(h)) : []);
+      return json(res, 200, { ok: true });
+    }
     if (url.pathname === '/api/account/delete') {
       if (!authLimit.take(ip)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' });
       const b = await readBody(req);
@@ -113,9 +127,10 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
       const cursor = Number.isInteger(b.cursor) && b.cursor >= 0 ? b.cursor : 0;
       const list = Array.isArray(b.changes) ? b.changes : [];
       if (list.length > LIMITS.batch) return json(res, 400, { error: 'Too many changes in one request.' });
-      for (const ch of list) { const bad = checkChange(ch); if (bad) return json(res, 400, { error: `Rejected a change: ${bad}.` }); }
+      const enc = store.encOf(userId);
+      for (const ch of list) { const bad = checkChange(ch, enc); if (bad) return json(res, bad.startsWith('readable') ? 409 : 400, { error: `Rejected a change: ${bad}.`, code: bad.startsWith('readable') ? 'encrypted' : undefined }); }
       const results = store.applyChanges(userId, list);
-      return json(res, 200, { results, ...store.changesSince(userId, cursor, LIMITS.page) });
+      return json(res, 200, { results, ...store.changesSince(userId, cursor, LIMITS.page), enc: enc ? { on: true, kid: enc.kid } : { on: false } });
     }
     return json(res, 404, { error: 'No such endpoint.' });
   }

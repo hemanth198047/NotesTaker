@@ -4,6 +4,7 @@ import type { Repo, SyncColl } from '../data/repo';
 import type { Note, Notebook } from '../domain/types';
 import type { Canvas } from '../domain/canvas';
 import { cleanNote, cleanNotebook, cleanFileRec, cleanCanvasRec, cleanPropDefRec, cleanQueryRec, cleanCardRec, cleanReviewRec, type FileRec } from './clean';
+import { createBundle, unlockBundle, type Bundle, encryptRecord, decryptRecord, encryptBlob, decryptBlob, sha256Hex, WrongKey, isEnvelope, type DeviceKey } from './crypto';
 import { canon, mergeNote, mergeNotebook, mergeFlat, mergeCard, mergeCanvas, type ActivityItem } from './merge';
 
 /** What this run changed locally. `kinds` lists every collection touched, so the app knows what to reload. */
@@ -18,7 +19,7 @@ export interface SyncDeps {
 }
 export interface SyncReport { pushed: number; pulled: number; conflicts: number; rounds: number }
 export class SyncError extends Error {
-  constructor(message: string, public kind: 'auth' | 'network' | 'server' | 'rate') { super(message); }
+  constructor(message: string, public kind: 'auth' | 'network' | 'server' | 'rate' | 'locked') { super(message); }
 }
 
 interface RemoteChange { coll: SyncColl; id: string; rev: number; deleted: boolean; data: unknown }
@@ -40,6 +41,7 @@ async function call(deps: SyncDeps, path: string, token: string | null, body: un
   let json: Record<string, unknown> = {};
   try { json = await res.json(); } catch { /* not json */ }
   if (res.status === 401 && path === '/api/sync') throw new SyncError('Signed out: please sign in again.', 'auth');
+  if (res.status === 409 && json.code === 'encrypted') throw new SyncError('This account is end-to-end encrypted. Enter your passphrase on this device to continue syncing.', 'locked');
   if (res.status === 429) throw new SyncError(String(json.error ?? 'Too many requests.'), 'rate');
   if (res.status === 404 && !json.error) throw new SyncError('There is no sync server at this address. Start it with “npm run server” and open the app from there.', 'server');
   if (!res.ok) throw new SyncError(String(json.error ?? `Server error (${res.status}).`), res.status >= 500 ? 'server' : 'auth');
@@ -63,6 +65,31 @@ export async function deleteAccount(deps: SyncDeps, password: string) {
   deps.repo.setSyncOn(false);
   await deps.repo.sync.clearAll();
 }
+/** Turns on end-to-end encryption for the signed-in account. Returns the recovery key, to be shown once. */
+export async function enableEncryption(deps: SyncDeps, passphrase: string): Promise<{ recovery: string }> {
+  const acc = await deps.repo.sync.get<{ token: string }>('account');
+  if (!acc) throw new SyncError('Not signed in to sync.', 'auth');
+  await syncOnce(deps); // bring this device fully up to date first, so nothing is left behind unencrypted
+  const { bundle, key, recovery } = await createBundle(passphrase);
+  await call(deps, '/api/encryption/enable', acc.token, { kid: key.kid, bundle });
+  await deps.repo.sync.set('key', key); await deps.repo.sync.set('encOn', true);
+  await deps.repo.sync.set('reseal', true);
+  await deps.repo.markAllDirty(); // every record goes up again, sealed, replacing the readable copies
+  await syncOnce(deps);
+  await call(deps, '/api/encryption/scrub', acc.token, {}); // wipe the readable leftovers from the server's database file
+  return { recovery };
+}
+/** Unlocks this device with the passphrase or the recovery key. Returns false when it is wrong. */
+export async function unlockEncryption(deps: SyncDeps, secret: string, kind: 'passphrase' | 'recovery'): Promise<boolean> {
+  const acc = await deps.repo.sync.get<{ token: string }>('account');
+  if (!acc) throw new SyncError('Not signed in to sync.', 'auth');
+  const j = await call(deps, '/api/encryption/get', acc.token, {}); const e = j.enc as { kid: string; bundle: Bundle } | null;
+  if (!e) throw new SyncError('Encryption is not turned on for this account.', 'server');
+  const key = await unlockBundle(e.bundle, secret, kind);
+  if (!key || key.kid !== e.kid) return false;
+  await deps.repo.sync.set('key', key); await deps.repo.sync.set('encOn', true);
+  return true;
+}
 export async function signOut(deps: SyncDeps) {
   const acc = await deps.repo.sync.get<{ token: string }>('account');
   if (acc) { try { await call(deps, '/api/logout', acc.token, {}); } catch { /* offline: the token simply expires from our side */ } }
@@ -72,18 +99,20 @@ export async function signOut(deps: SyncDeps) {
 
 /** The record without fields that change on every merge and carry no user content. */
 const stable = (r: unknown) => { if (!r || typeof r !== 'object') return r; const { rev: _r, deviceId: _d, ...rest } = r as Record<string, unknown>; return rest; };
-const getLocal = async (repo: Repo, coll: SyncColl, id: string): Promise<Rec | undefined> => {
+const getLocal = async (repo: Repo, coll: SyncColl, id: string, key: DeviceKey | null): Promise<Rec | undefined> => {
   const r = (await repo.sync.getRec(coll, id)) as Rec | undefined;
   if (!r || coll !== 'files') return r;
   const blob = await repo.sync.blobOf(id);
-  return blob ? { ...r, blobHash: await sha256Hex(blob) } : undefined; // no bytes, nothing to offer
+  if (!blob) return undefined; // no bytes, nothing to offer
+  const plain = await sha256Hex(blob);
+  if (!key) return { ...r, blobHash: plain };
+  // Encrypted: the address is the hash of the ciphertext. The ciphertext is a pure function of the file and the key, so cache it.
+  const k = `bm/${key.kid}/${plain}`; let ch = await repo.sync.get<string>(k);
+  if (!ch) { ch = (await encryptBlob(key, blob)).hash; await repo.sync.set(k, ch); }
+  return { ...r, blobHash: ch };
 };
 type Rec = Record<string, unknown>;
 
-async function sha256Hex(blob: Blob): Promise<string> {
-  const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
-  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 async function blobCall(deps: SyncDeps, token: string, method: 'GET' | 'PUT', hash: string, body?: Blob): Promise<Response> {
   let res: Response;
@@ -95,14 +124,14 @@ async function blobCall(deps: SyncDeps, token: string, method: 'GET' | 'PUT', ha
 
 /** Makes sure the server has the bytes of every file we are about to describe to it. Returns the ids it could not upload
  *  for a reason that retrying will not fix (too large, storage full), so those files can be left out of this batch. */
-async function uploadBlobs(deps: SyncDeps, token: string, files: { id: string; hash: string }[]): Promise<Map<string, string>> {
+async function uploadBlobs(deps: SyncDeps, token: string, key: DeviceKey | null, files: { id: string; hash: string }[]): Promise<Map<string, string>> {
   const failed = new Map<string, string>();
   if (!files.length) return failed;
   const miss = new Set((await call(deps, '/api/blobs/missing', token, { hashes: [...new Set(files.map((f) => f.hash))] })).missing as string[]);
   for (const f of files) {
     if (!miss.has(f.hash)) continue;
     const blob = await deps.repo.sync.blobOf(f.id); if (!blob) continue;
-    const res = await blobCall(deps, token, 'PUT', f.hash, blob);
+    const res = await blobCall(deps, token, 'PUT', f.hash, key ? new Blob([(await encryptBlob(key, blob)).bytes as BlobPart]) : blob);
     if (res.ok) { miss.delete(f.hash); continue; }
     failed.set(f.id, res.status === 413 ? 'is too large for this sync server, or the server storage is full' : `was refused by the server (${res.status})`);
   }
@@ -139,6 +168,8 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
   const applied: Applied = { notes: [], notebooks: [], kinds: [] };
   const touch = (coll: SyncColl, id: string) => { if (coll === 'notes') applied.notes.push(id); else if (coll === 'notebooks') applied.notebooks.push(id); if (!applied.kinds.includes(coll)) applied.kinds.push(coll); };
   let cursor = (await repo.sync.get<number>('cursor')) ?? 0;
+  const key = (await repo.sync.get<DeviceKey>('key')) ?? null;
+  const reseal = (await repo.sync.get<boolean>('reseal')) === true; // after turning encryption on, send every record again even if unchanged
 
   for (let round = 0; round < 12; round++) {
     report.rounds++;
@@ -149,7 +180,7 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
     for (const d of await dirtyToSend(repo)) {
       if (sent.length >= 150 || (sent.length > 0 && bytes > MAX_BATCH_BYTES)) break;
       const base = await repo.sync.base(d.coll, d.id);
-      const rec = await getLocal(repo, d.coll, d.id);
+      const rec = await getLocal(repo, d.coll, d.id, key);
       // One record the server would refuse must not stop everything else: set it aside, say so, carry on.
       if (!SERVER_ID.test(d.id)) { await park(deps, d, rec, 'has an id the sync server does not accept'); continue; }
       if (rec && JSON.stringify(rec).length > MAX_RECORD_CHARS) { await park(deps, d, rec, 'is too large to sync'); continue; }
@@ -159,19 +190,30 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
         changes.push({ cid: deps.newId(), coll: d.coll, id: d.id, baseRev: base.rev, deleted: true });
         sent.push({ ...d, json: 'deleted', rec: null });
       } else {
-        if (base && !base.deleted && canon(stable(base.data)) === canon(stable(rec))) { await repo.sync.clearDirty(d.coll, d.id, d.n); continue; } // nothing really changed
-        changes.push({ cid: deps.newId(), coll: d.coll, id: d.id, baseRev: base?.rev ?? 0, deleted: false, data: rec });
+        if (!reseal && base && !base.deleted && canon(stable(base.data)) === canon(stable(rec))) { await repo.sync.clearDirty(d.coll, d.id, d.n); continue; } // nothing really changed
+        changes.push({ cid: deps.newId(), coll: d.coll, id: d.id, baseRev: base?.rev ?? 0, deleted: false, data: key ? await encryptRecord(key, d.coll, d.id, rec) : rec });
         sent.push({ ...d, json: canon(rec), rec });
       }
     }
-    const failed = await uploadBlobs(deps, acc.token, sent.filter((x) => x.coll === 'files' && x.rec).map((x) => ({ id: x.id, hash: (x.rec as unknown as { blobHash: string }).blobHash })));
+    const failed = await uploadBlobs(deps, acc.token, key, sent.filter((x) => x.coll === 'files' && x.rec).map((x) => ({ id: x.id, hash: (x.rec as unknown as { blobHash: string }).blobHash })));
     for (let i = sent.length - 1; i >= 0; i--) {
       const why = failed.get(sent[i].id);
       if (sent[i].coll === 'files' && why) { await park(deps, sent[i], sent[i].rec, why); sent.splice(i, 1); changes.splice(i, 1); }
     }
     const res = await call(deps, '/api/sync', acc.token, { cursor, changes });
     const results = (res.results as { cid: string; status: string; rev: number; current?: { rev: number; deleted: boolean; data: unknown } | null }[]) ?? [];
-    const remote: RemoteChange[] = ((res.changes as RemoteChange[]) ?? []);
+    // The server says whether this account is encrypted. A device without the matching key must stop here, before touching anything.
+    const encState = res.enc as { on: boolean; kid?: string } | undefined;
+    await repo.sync.set('encOn', !!encState?.on);
+    if (encState?.on && (!key || key.kid !== encState.kid)) throw new SyncError(key ? 'The encryption key for this account changed. Enter your passphrase again to continue.' : 'This account is end-to-end encrypted. Enter your passphrase on this device to continue syncing.', 'locked');
+    if (!encState?.on && key) throw new SyncError('The server reports that this account is not encrypted, but this device holds an encryption key. Sync is paused so nothing is sent readable.', 'server');
+    const openRemote = async (c: RemoteChange): Promise<RemoteChange> => {
+      if (c.deleted || !key) return c;
+      if (!isEnvelope(c.data)) return { ...c, data: null }; // readable data in an encrypted account is not trusted
+      try { return { ...c, data: await decryptRecord(key, c.coll, c.id, c.data) }; }
+      catch (e) { if (e instanceof WrongKey) throw new SyncError('The encryption key for this account changed. Enter your passphrase again to continue.', 'locked'); throw e; }
+    };
+    const remote: RemoteChange[] = await Promise.all(((res.changes as RemoteChange[]) ?? []).map(openRemote));
 
     // ---- results of our pushes
     let skipped = false;
@@ -182,7 +224,7 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
         await repo.sync.setBase(s.coll, s.id, { rev: r.rev, deleted: s.rec === null, data: s.rec }); // exactly what the server now holds
         await repo.sync.clearDirty(s.coll, s.id, s.n); await repo.sync.del(`parked/${s.coll}/${s.id}`);
       } else if (r.current) {
-        remote.push({ coll: s.coll, id: s.id, rev: r.current.rev, deleted: r.current.deleted, data: r.current.data });
+        remote.push(await openRemote({ coll: s.coll, id: s.id, rev: r.current.rev, deleted: r.current.deleted, data: r.current.data }));
       } else {
         await repo.sync.del(`base/${s.coll}/${s.id}`); // the server has no such record: push it as new next round
       }
@@ -191,7 +233,7 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
     // ---- merge what the server has
     remote.sort((a, b) => a.rev - b.rev);
     for (const c of remote) {
-      const done = await processRemote(deps, c, touch, report, acc.token);
+      const done = await processRemote(deps, c, touch, report, acc.token, key);
       if (!done) skipped = true;
     }
     if (!skipped) { cursor = Math.max(cursor, Number(res.cursor ?? cursor)); await repo.sync.set('cursor', cursor); }
@@ -199,6 +241,7 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
     const more = res.more === true; const stillDirty = (await dirtyToSend(repo)).length > 0;
     if (!more && !stillDirty) break;
   }
+  if (reseal && (await dirtyToSend(repo)).length === 0) await repo.sync.del('reseal');
   if (applied.kinds.length) deps.onApplied?.(applied);
   await repo.sync.set('lastSync', (deps.now ?? Date.now)());
   return report;
@@ -221,12 +264,12 @@ const cleanFor = (coll: SyncColl, d: unknown): AnyRec | null => {
 };
 const nameOf = (coll: SyncColl, r: AnyRec): string => String(r.title ?? r.name ?? r.label ?? r.query ?? LABEL[coll]) || LABEL[coll];
 
-async function processRemote(deps: SyncDeps, c: RemoteChange, touch: (c: SyncColl, id: string) => void, report: SyncReport, token: string): Promise<boolean> {
+async function processRemote(deps: SyncDeps, c: RemoteChange, touch: (c: SyncColl, id: string) => void, report: SyncReport, token: string, key: DeviceKey | null): Promise<boolean> {
   const { repo } = deps;
   const base = await repo.sync.base(c.coll, c.id);
   if (base && base.rev >= c.rev) return true; // already known (our own push, or seen before)
   const n = await repo.sync.dirtyN(c.coll, c.id);
-  const local = (await getLocal(repo, c.coll, c.id)) as AnyRec | undefined;
+  const local = (await getLocal(repo, c.coll, c.id, key)) as AnyRec | undefined;
   const clean = c.deleted ? null : cleanFor(c.coll, c.data);
   let blob: Blob | undefined; let gone = false;
   /** Attachments: fetch the bytes before the record is written, so a record never exists without its file. */
@@ -237,9 +280,12 @@ async function processRemote(deps: SyncDeps, c: RemoteChange, touch: (c: SyncCol
     const res = await blobCall(deps, token, 'GET', hash);
     if (res.status === 404) { gone = true; return true; } // the server no longer has the bytes: give up on this record
     if (!res.ok) return false;
-    const b = await res.blob();
-    if ((await sha256Hex(b)) !== hash) return false;
-    blob = new Blob([b], { type: (clean as unknown as FileRec).mime }); return true;
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if ((await sha256Hex(bytes)) !== hash) return false;
+    const mime = (clean as unknown as FileRec).mime;
+    if (key) { const plain = await decryptBlob(key, bytes, mime); if (!plain) { gone = true; return true; } blob = plain; }
+    else blob = new Blob([bytes as BlobPart], { type: mime });
+    return true;
   };
   const stripped = (r: AnyRec | null): AnyRec | null => { if (!r || c.coll !== 'files') return r; const { blobHash: _h, ...m } = r; return m; };
   const write = async (rec: AnyRec | null) => repo.sync.applyRec(c.coll, c.id, stripped(rec), n, blob);

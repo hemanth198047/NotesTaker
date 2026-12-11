@@ -33,6 +33,14 @@ async def main():
                     if 'Up to date' in (await pg.locator('#sync-status').inner_text() if await pg.locator('#sync-status').count() else ''): break
                     await pg.wait_for_timeout(150)
                 await check('sync-signed-in')
+                await check('encryption-offer')
+                await pg.get_by_label('Encryption passphrase').fill('violet lantern harbor 42'); await pg.get_by_label('Type it again').fill('different'); await pg.get_by_role('button', name='Turn on encryption').click(); await pg.wait_for_timeout(300); await check('encryption-mismatch')
+                await pg.get_by_label('Type it again').fill('violet lantern harbor 42'); await pg.get_by_role('button', name='Turn on encryption').click()
+                for _ in range(200):
+                    if await pg.locator('#recovery-key').count(): break
+                    await pg.wait_for_timeout(200)
+                await check('encryption-recovery-key')
+                await pg.get_by_label('I have saved my recovery key somewhere safe').check(); await pg.get_by_role('button', name='Done').click(); await pg.wait_for_timeout(300); await check('encryption-on')
                 await pg.get_by_role('button', name='Delete account…').click(); await pg.wait_for_timeout(250); await check('delete-account-confirm')
                 await pg.get_by_label('Type your password to confirm').fill('not the password'); await pg.get_by_role('button', name='Delete everything on the server').click(); await pg.wait_for_timeout(700); await check('delete-account-wrong-password')
                 await ctx.close()

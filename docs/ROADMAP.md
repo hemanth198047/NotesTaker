@@ -430,3 +430,28 @@ Honest limits (F05 to F07 stay "In progress"):
 - Account deletion removes the server rows and bytes. Copies in a backup of the SQLite file are the server operator's to purge. There is still no server-side export (use the backup download), password reset or email verification.
 - **Not end-to-end encrypted yet** (K01 to K04 are next). Stage 4 is not complete until two-device convergence and an encryption round trip are both verified.
 - Same environment limits as 4.3a: SQLite only, localhost testing, in-memory rate limits, no WebSocket push.
+
+## Stage 4.4 verification record (2026-12-11)
+
+End-to-end encryption of synced data (K01) and attachments (K04, whole-file). The advisor reviewed the design first; its scope advice was followed: **K02 (locked notes) and K03 (2FA and passkeys) are not in this stage and stay "Planned" for 4.5.** Design: `docs/ARCHITECTURE.md` section 5a.
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit`, `npm run build` | clean |
+| `npx vitest run` | 274 / 274 (11 new: unlock by passphrase and by recovery key, wrong secrets, recovery text round trip, ciphertext differs each time and hides content, flipped byte and moved ciphertext fail, wrong key is distinguished from tampering, attachment determinism and tamper, raw database file and log searched for five marker words (note title, body, tag, canvas text, attachment) with no hits, locked device consumes nothing then receives everything after unlocking, third device by recovery key, server refuses readable data, device refuses a server claiming encryption is off, swapped ciphertext not shown) |
+| `tests/e2e/flow_stage4_4.py` | 22 / 22: three Chrome profiles; A turns encryption on (mismatch refused, recovery key shown once and must be confirmed); the raw server database and log contain none of the marker words; B is locked, wrong passphrase refused, right one unlocks; an edit on B reaches A; full note dumps identical; C unlocks with the recovery key and downloads the attachment with identical bytes |
+| Earlier flows | all pass (basic 17, features 25, editor 23, 2_1 28, 2_2 46, 2_3 43, 2_4 36, 2_5 24, 3_1 71, 3_2 54, 3_3 50, 3_4 44, 4_1 53, 4_2 30, 4_3 29, 4_3b 21) |
+| axe-core WCAG 2.1 A/AA | `axe_stage4_3` 40 screens (adds the encryption offer, mismatch error, recovery key and on states), new `axe_stage4_4` 12 screens (unlock form, error, recovery-key entry; light and dark, phone and desktop); all 0 violations; every earlier suite 0 |
+| Contrast and licences | all pairs pass; 80 production packages, none need review (adds `hash-wasm`, MIT, lazy-loaded) |
+
+Bug found by my own raw-file test: after turning encryption on, records whose content had not changed were skipped as "nothing changed", so readable copies stayed on the server. Fixed with a `reseal` flag that forces every record to be sent again, sealed; the test now covers it.
+
+Honest limits (K01 and K04 stay "In progress"):
+- No passphrase change, no key rotation, and encryption cannot be turned off. A lost passphrase together with a lost recovery key means the synced data is gone.
+- The server still sees the account email, record ids (note ids are time-ordered; card ids contain note ids), collection names, sizes, counts and timing, and can see that two attachments are identical. It could replay an older version of a record. A brand-new device trusts the first key bundle it is given.
+- Data on the device itself is not encrypted at rest, and **downloaded backups are not encrypted**.
+- Attachments are sealed whole in memory (up to 50 MB), not in chunks.
+- The 64 MiB Argon2id setting takes about a second on a desktop; I have not measured low-end phones.
+- Two simultaneous unlocks, offline enabling and server-side deletion of old plaintext in backups of the SQLite file are not covered.
+
+**Stage 4 is not complete:** K02 locked notes and K03 two-factor and passkeys remain, plus the older items (side-by-side merge screen, Postgres adapter, preferences sync by design excluded). Two-device convergence (4.3a/4.3b) and the encryption round trip (4.4) are both verified.

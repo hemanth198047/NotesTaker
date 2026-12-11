@@ -58,6 +58,8 @@ export interface Prefs { reading: Reading; theme: Theme; retentionDays: number; 
 
 export interface SyncState {
   account: string | null;
+  /** off: readable on the server; on: this device holds the key; locked: the account is encrypted and this device needs the passphrase. */
+  encryption: 'off' | 'on' | 'locked';
   status: 'off' | 'idle' | 'syncing' | 'error' | 'offline';
   last: number | null;
   error: string | null;
@@ -142,7 +144,7 @@ const initial: AppState = {
   dbView: { mode: 'table', groupBy: null, sortBy: 'updated', sortDir: 'desc', filter: '', notebookId: null },
   splitId: null,
   editorEpoch: 0,
-  sync: { account: null, status: 'off', last: null, error: null, pending: 0, activity: [] },
+  sync: { account: null, encryption: 'off', status: 'off', last: null, error: null, pending: 0, activity: [] },
   cardStates: {},
   newToday: { date: '', count: 0 },
   files: {},

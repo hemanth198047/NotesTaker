@@ -12,6 +12,7 @@ export class SqliteStore {
     this.db = new DatabaseSync(path);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
+      PRAGMA secure_delete = ON;
       CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS counter (k INTEGER PRIMARY KEY CHECK (k = 1), seq INTEGER NOT NULL);
@@ -21,6 +22,7 @@ export class SqliteStore {
         PRIMARY KEY (user_id, coll, id));
       CREATE INDEX IF NOT EXISTS records_seq ON records (user_id, seq);
       CREATE TABLE IF NOT EXISTS blobs (user_id TEXT NOT NULL, hash TEXT NOT NULL, size INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (user_id, hash));
+      CREATE TABLE IF NOT EXISTS enc (user_id TEXT PRIMARY KEY, kid TEXT NOT NULL, bundle TEXT NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS cids (user_id TEXT NOT NULL, cid TEXT NOT NULL, coll TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY (user_id, cid));
     `);
   }
@@ -53,9 +55,27 @@ export class SqliteStore {
     const u = this.db.prepare('SELECT email, salt, hash FROM users WHERE id = ?').get(userId);
     if (!u || !timingSafeEqual(scryptSync(password, u.salt, 64), Buffer.from(u.hash, 'hex'))) return false;
     this.db.exec('BEGIN IMMEDIATE');
-    try { for (const t of ['blobs', 'cids', 'records', 'sessions']) this.db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(userId); this.db.prepare('DELETE FROM users WHERE id = ?').run(userId); this.db.exec('COMMIT'); }
+    try { for (const t of ['blobs', 'cids', 'records', 'sessions', 'enc']) this.db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(userId); this.db.prepare('DELETE FROM users WHERE id = ?').run(userId); this.db.exec('COMMIT'); }
     catch (e) { this.db.exec('ROLLBACK'); throw e; }
     return true;
+  }
+
+  // ---- end-to-end encryption. The server only keeps the wrapped key bundle (opaque to it) and a fingerprint.
+  encOf(userId) { const r = this.db.prepare('SELECT kid, bundle FROM enc WHERE user_id = ?').get(userId); return r ? { kid: r.kid, bundle: JSON.parse(r.bundle) } : null; }
+  /** Turns encryption on. Plaintext attachment bytes are deleted, and free pages are wiped so old readable text does not linger in the file. */
+  enableEnc(userId, kid, bundle) {
+    if (this.encOf(userId)) return false;
+    this.db.exec('BEGIN IMMEDIATE');
+    try { this.db.prepare('INSERT INTO enc (user_id, kid, bundle, created_at) VALUES (?, ?, ?, ?)').run(userId, kid, JSON.stringify(bundle), Date.now()); this.db.prepare('DELETE FROM blobs WHERE user_id = ?').run(userId); this.db.exec('COMMIT'); }
+    catch (e) { this.db.exec('ROLLBACK'); throw e; }
+    return true;
+  }
+  /** Run after the client has re-sent everything encrypted: removes the readable leftovers from the database file and its log. */
+  scrub() { this.db.exec('PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);'); }
+  /** Deletes attachment bytes that no record refers to any more. The client says which addresses it still uses. */
+  keepBlobs(userId, keep) {
+    const have = this.db.prepare('SELECT hash FROM blobs WHERE user_id = ?').all(userId).map((r) => r.hash); const k = new Set(keep);
+    for (const h of have) if (!k.has(h)) this.db.prepare('DELETE FROM blobs WHERE user_id = ? AND hash = ?').run(userId, h);
   }
 
   // ---- attachment bytes, stored by SHA-256 so identical files are kept once

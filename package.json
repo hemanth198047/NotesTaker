@@ -27,6 +27,7 @@
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
+    "hash-wasm": "^4.13.0",
     "idb": "^8.0.4",
     "katex": "^0.19.1",
     "minisearch": "^7.2.0",

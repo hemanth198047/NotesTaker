@@ -32,6 +32,8 @@ python3 tests/e2e/flow_stage4_2.py   # canvas: cards, drag, keyboard, arrows, pa
 python3 tests/e2e/axe_stage4_2.py    # axe on the canvas screens
 python3 tests/e2e/flow_stage4_3.py   # sync: two browser profiles and a real server (it starts and stops the server itself on port 4180; needs a fresh `npm run build`)
 python3 tests/e2e/flow_stage4_3b.py  # sync of canvases, attachments (bytes) and account deletion, two browser profiles (starts its own server on 4180)
+python3 tests/e2e/flow_stage4_4.py  # end-to-end encryption: three browser profiles, passphrase and recovery-key unlock, raw server file searched for readable text
+python3 tests/e2e/axe_stage4_4.py   # axe on the unlock form states
 python3 tests/e2e/axe_stage4_3.py    # axe on the sync dialog (also starts its own server)
 python3 tests/e2e/screenshots.py     # writes screenshots/ (git-ignored)
 ```

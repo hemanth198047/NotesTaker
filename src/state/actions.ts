@@ -1,4 +1,4 @@
-import { syncOnce, signIn as signInSync, signOut as signOutSync, deleteAccount as deleteAccountSync, readActivity, SyncError, type SyncDeps } from '../sync/engine';
+import { syncOnce, signIn as signInSync, signOut as signOutSync, enableEncryption as enableEncryptionSync, unlockEncryption as unlockEncryptionSync, deleteAccount as deleteAccountSync, readActivity, SyncError, type SyncDeps } from '../sync/engine';
 import type { SyncState } from './store';
 import { store, DEFAULT_READING, type DbView, type Prefs, type Theme, type ListView, type Reading } from './store';
 import { openRepo, type Repo } from '../data/repo';
@@ -1261,7 +1261,8 @@ async function refreshSyncState(patch: Partial<SyncState> = {}) {
   const pending = acc ? (await repo.sync.dirty()).length : 0;
   const last = (await repo.sync.get<number>('lastSync')) ?? null;
   const activity = acc ? await readActivity(repo) : [];
-  store.set((s) => ({ sync: { ...s.sync, account: acc?.email ?? null, pending, last, activity, status: acc ? (s.sync.status === 'off' ? 'idle' : s.sync.status) : 'off', ...patch } }));
+  const encryption: SyncState['encryption'] = !acc ? 'off' : (await repo.sync.get('key')) ? 'on' : (await repo.sync.get<boolean>('encOn')) ? 'locked' : 'off';
+  store.set((s) => ({ sync: { ...s.sync, encryption, account: acc?.email ?? null, pending, last, activity, status: acc ? (s.sync.status === 'off' ? 'idle' : s.sync.status) : 'off', ...patch } }));
 }
 
 /** Called once the database is open: turns on change tracking if this device is signed in, and starts syncing. */
@@ -1301,6 +1302,7 @@ export async function syncNow(): Promise<boolean> {
     if (r.conflicts) toast('Some changes from another device were merged. See Activity in Sync settings.', 'info');
   } catch (e) {
     const err = e instanceof SyncError ? e : new SyncError('Sync failed.', 'server');
+    if (err.kind === 'locked') await repo.sync.set('encOn', true);
     if (err.kind === 'auth') { await repo.sync.del('account'); repo.setSyncOn(false); }
     await refreshSyncState({ status: err.kind === 'network' ? 'offline' : 'error', error: err.message });
   } finally {
@@ -1333,14 +1335,32 @@ export async function syncDeleteAccount(password: string): Promise<boolean> {
   if (!repo) return false;
   try { await deleteAccountSync(syncDeps(), password); }
   catch (e) { store.set((s) => ({ sync: { ...s.sync, error: e instanceof Error ? e.message : 'Could not delete the account.' } })); return false; }
-  store.set((s) => ({ sync: { ...s.sync, account: null, status: 'off', last: null, error: null, pending: 0, activity: [] } }));
+  store.set((s) => ({ sync: { ...s.sync, account: null, encryption: 'off', status: 'off', last: null, error: null, pending: 0, activity: [] } }));
   toast('Your sync account and everything stored on the server are deleted. Your notes stay on this device.', 'success');
   return true;
+}
+
+/** Turns on end-to-end encryption. Returns the recovery key to show once, or an error message. */
+export async function syncEnableEncryption(passphrase: string): Promise<{ recovery: string } | { error: string }> {
+  if (!repo) return { error: 'Not ready.' };
+  if (syncing) return { error: 'A sync is running. Try again in a moment.' };
+  syncing = true; store.set((s) => ({ sync: { ...s.sync, status: 'syncing', error: null } }));
+  try { const r = await enableEncryptionSync(syncDeps(), passphrase); await refreshSyncState({ status: 'idle', error: null }); return r; }
+  catch (e) { const m = e instanceof Error ? e.message : 'Could not turn on encryption.'; await refreshSyncState({ status: 'error', error: m }); return { error: m }; }
+  finally { syncing = false; }
+}
+/** Unlocks this device. Returns an error message, or null on success. */
+export async function syncUnlock(secret: string, kind: 'passphrase' | 'recovery'): Promise<string | null> {
+  if (!repo) return 'Not ready.';
+  try {
+    if (!(await unlockEncryptionSync(syncDeps(), secret, kind))) return kind === 'passphrase' ? 'That passphrase is not right.' : 'That recovery key is not right.';
+  } catch (e) { return e instanceof Error ? e.message : 'Could not unlock.'; }
+  await refreshSyncState({ status: 'idle', error: null }); void syncNow(); return null;
 }
 
 export async function syncSignOut() {
   if (!repo) return;
   await signOutSync(syncDeps());
-  store.set((s) => ({ sync: { ...s.sync, account: null, status: 'off', last: null, error: null, pending: 0, activity: [] } }));
+  store.set((s) => ({ sync: { ...s.sync, account: null, encryption: 'off', status: 'off', last: null, error: null, pending: 0, activity: [] } }));
   toast('Signed out. Your notes stay on this device.', 'success');
 }

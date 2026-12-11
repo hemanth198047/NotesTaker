@@ -190,10 +190,10 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 
 | ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
 |---|---|---|---|---|---|---|
-| K01 | End-to-end encryption of synced content | Standard Notes S13; Joplin S8; Bear private S14 | passphrase setup, recovery key | WebCrypto AES-GCM; Argon2id via WASM for KDF; lost passphrase = lost data (stated plainly) | S4 | Planned |
+| K01 | End-to-end encryption of synced content | Standard Notes S13; Joplin S8; Bear private S14 | passphrase setup, recovery key | 4.4: AES-256-GCM in the browser (WebCrypto); passphrase to key with Argon2id (64 MiB, 3 passes, `hash-wasm`, MIT); random data key wrapped by the passphrase and by a printable recovery key; every record sealed with its collection and id bound in; lost passphrase and recovery key = lost data (stated in the dialog). Server sees ids, collection names, sizes, counts and timing; downloaded backups are not encrypted; no passphrase change or turning it off yet | S4 | In progress |
 | K02 | Locked notes (passcode / biometric) | Apple S6; Standard Notes S13 | passcode; M: WebAuthn platform authenticator where present | locks are UI-level until K01 encrypts at rest; UI must not claim otherwise | S4 | Planned |
 | K03 | 2FA and passkeys | Standard Notes S13; Notion S1 | account settings | WebAuthn | S4 | Planned |
-| K04 | Encrypted attachments | Standard Notes S13 | transparent | chunked AES-GCM for large blobs | S4 | Planned |
+| K04 | Encrypted attachments | Standard Notes S13 | transparent | 4.4: each attachment is sealed whole with AES-256-GCM (up to the 50 MB limit); the server address is the hash of the ciphertext. Not chunked, so a 50 MB file is encrypted in memory; chunking and streaming are not built | S4 | In progress |
 | K05 | No third-party trackers; data-use disclosure screen | Bear S14; own | settings → Privacy | CSP forbids external scripts | S1 | Done |
 | K06 | Account export and deletion | baseline | settings | 4.3b: "Delete my sync account" erases the account, sessions, records and attachment bytes on the server after a password check; local notes are kept. Account export is the existing backup download; no server-side export, backups of the SQLite file are the operator's to purge | S4 | In progress |
 | K07 | Local-only mode with no account | Joplin S8; Standard Notes S13 | default in S1 | the app is fully usable with no sign-in | S1 | Done |
