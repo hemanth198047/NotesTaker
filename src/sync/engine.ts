@@ -515,3 +515,7 @@ export const aiRun = async (deps: SyncDeps, req: AiRequest) => (await authed(dep
 /* ---------------------------------------------------------------- citations by DOI (G14) */
 export interface DoiInfo { doi: string; title: string; authors: { family: string; given: string }[]; year: number | null; journal: string; url: string }
 export const doiLookup = async (deps: SyncDeps, doi: string) => (await authed(deps, '/api/doi', { doi })) as unknown as DoiInfo;
+
+
+export interface AliasState { on: boolean; domain: string | null; alias: string | null; address: string | null; allow: string[]; encrypted: boolean }
+export const aliasCall = async (deps: SyncDeps, sub: 'get' | 'new' | 'off' | 'allow', body: object = {}) => (await authed(deps, `/api/alias/${sub}`, body)) as unknown as AliasState;

@@ -46,6 +46,7 @@ export function installConnect(store) {
     CREATE INDEX IF NOT EXISTS api_tokens_user ON api_tokens (user_id);
     CREATE TABLE IF NOT EXISTS hooks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, url TEXT NOT NULL, secret TEXT NOT NULL, created_at INTEGER NOT NULL, last_status INTEGER, failures INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS hooks_user ON hooks (user_id);
+    CREATE TABLE IF NOT EXISTS mail_alias (user_id TEXT PRIMARY KEY, alias TEXT UNIQUE NOT NULL, allow TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
   `);
   const db = store.db;
   Object.assign(store, {
@@ -68,6 +69,11 @@ export function installConnect(store) {
     deleteHook: (u, id) => db.prepare('DELETE FROM hooks WHERE user_id = ? AND id = ?').run(u, id).changes > 0,
     liveHooks: (u) => db.prepare('SELECT id, url, secret FROM hooks WHERE user_id = ? AND failures < 10').all(u),
     hookResult(id, status) { db.prepare('UPDATE hooks SET last_status = ?, failures = CASE WHEN ? BETWEEN 200 AND 299 THEN 0 ELSE failures + 1 END WHERE id = ?').run(status, status, id); },
+    aliasOf: (u) => { const r = db.prepare('SELECT alias, allow FROM mail_alias WHERE user_id = ?').get(u); return r ? { alias: r.alias, allow: r.allow ? r.allow.split(',') : [] } : null; },
+    setAlias(u, alias) { db.prepare('INSERT INTO mail_alias (user_id, alias, created_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET alias = excluded.alias, created_at = excluded.created_at').run(u, alias, Date.now()); },
+    setAllow: (u, list) => db.prepare('UPDATE mail_alias SET allow = ? WHERE user_id = ?').run(list.join(','), u),
+    dropAlias: (u) => db.prepare('DELETE FROM mail_alias WHERE user_id = ?').run(u),
+    userForAlias: (alias) => db.prepare('SELECT user_id, allow FROM mail_alias WHERE alias = ?').get(alias) ?? null,
     listNotes(u, { since = 0, limit = 50 } = {}) {
       return db.prepare("SELECT id, data FROM records WHERE user_id = ? AND coll = 'notes' AND deleted = 0 AND seq > ? ORDER BY seq LIMIT ?").all(u, since, limit).map((r) => { try { const d = JSON.parse(r.data); return d.state === 'trashed' || d.lock ? null : { id: d.id, title: String(d.title ?? ''), text: String(d.text ?? '').slice(0, 20_000), tags: d.tags ?? [], notebookId: d.notebookId ?? null, createdAt: d.createdAt, updatedAt: d.updatedAt }; } catch { return null; } }).filter(Boolean);
     },
@@ -76,19 +82,55 @@ export function installConnect(store) {
 }
 
 /** Builds a note record from plain text: one paragraph per line. */
-export function noteRecord({ title, text, tags, source }) {
+/** A small Markdown subset (headings, bullet and numbered lists, quotes, links, bold and italic) to editor JSON, for clippers. Anything else stays text. */
+export function markdownDoc(md) {
+  const inline = (t) => {
+    const out = []; let rest = String(t); const re = /\[([^\]]{1,300})\]\((https?:\/\/[^\s)]{1,1000})\)|\*\*([^*]{1,300})\*\*|_([^_]{1,300})_/;
+    for (let m = re.exec(rest); m; m = re.exec(rest)) {
+      if (m.index) out.push({ type: 'text', text: rest.slice(0, m.index) });
+      if (m[1]) out.push({ type: 'text', text: m[1], marks: [{ type: 'link', attrs: { href: m[2] } }] }); else if (m[3]) out.push({ type: 'text', text: m[3], marks: [{ type: 'bold' }] }); else out.push({ type: 'text', text: m[4], marks: [{ type: 'italic' }] });
+      rest = rest.slice(m.index + m[0].length);
+    }
+    if (rest) out.push({ type: 'text', text: rest }); return out;
+  };
+  const para = (t) => (t ? { type: 'paragraph', content: inline(t) } : { type: 'paragraph' });
+  const blocks = []; let list = null;
+  const flush = () => { if (list) { blocks.push(list); list = null; } };
+  for (const line of String(md ?? '').replace(/\r\n?/g, '\n').split('\n').slice(0, 4000)) {
+    const l = line.replace(/\s+$/, '').slice(0, 5000); let m;
+    if ((m = /^(#{1,3})\s+(.+)$/.exec(l))) { flush(); blocks.push({ type: 'heading', attrs: { level: m[1].length }, content: inline(m[2]) }); }
+    else if ((m = /^\s*[-*]\s+(.+)$/.exec(l))) { if (list?.type !== 'bulletList') { flush(); list = { type: 'bulletList', content: [] }; } list.content.push({ type: 'listItem', content: [para(m[1])] }); }
+    else if ((m = /^\s*\d+[.)]\s+(.+)$/.exec(l))) { if (list?.type !== 'orderedList') { flush(); list = { type: 'orderedList', content: [] }; } list.content.push({ type: 'listItem', content: [para(m[1])] }); }
+    else if ((m = /^>\s?(.*)$/.exec(l))) { flush(); blocks.push({ type: 'blockquote', content: [para(m[1])] }); }
+    else if (!l) { flush(); }
+    else { flush(); blocks.push(para(l)); }
+  }
+  flush(); return { type: 'doc', content: blocks.length ? blocks : [{ type: 'paragraph' }] };
+}
+
+export function noteRecord({ title, text, tags, source, markdown }) {
   const now = Date.now(); const id = `${now.toString(36).padStart(9, '0')}${randomBytes(9).toString('hex')}`.toUpperCase();
   const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\s+$/, '').slice(0, 5000));
   const content = lines.filter((l, i) => l || (lines[i - 1] && i < lines.length - 1)).map((l) => (l ? { type: 'paragraph', content: [{ type: 'text', text: l }] } : { type: 'paragraph' }));
-  const doc = { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] };
-  return { id, schemaVersion: 1, title: String(title ?? '').slice(0, 300), doc, text: String(text ?? '').slice(0, 400_000), notebookId: null, tags: (tags ?? []).slice(0, 20).map((t) => String(t).slice(0, 60)), pinned: false, favorite: false, state: 'active', trashedAt: null, color: null, properties: { inlineTags: [], source }, createdAt: now, updatedAt: now, rev: 1, deviceId: 'api' };
+  let doc = { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] };
+  let plain = String(text ?? '');
+  if (markdown) { doc = markdownDoc(markdown); plain = String(markdown).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/^#{1,3}\s+/gm, '').replace(/^\s*[-*>]\s+/gm, '').replace(/\*\*|_/g, ''); }
+  return { id, schemaVersion: 1, title: String(title ?? '').slice(0, 300), doc, text: plain.slice(0, 400_000), notebookId: null, tags: (tags ?? []).slice(0, 20).map((t) => String(t).slice(0, 60)), pinned: false, favorite: false, state: 'active', trashedAt: null, color: null, properties: { inlineTags: [], source }, createdAt: now, updatedAt: now, rev: 1, deviceId: 'api' };
+}
+
+export const isSlackHook = (url) => /^https:\/\/hooks\.slack\.com\/services\//.test(url);
+/** The body for one webhook: signed JSON for most, a short {text} message for a Slack incoming webhook. */
+export function hookBody(url, payload) {
+  if (!isSlackHook(url)) return JSON.stringify({ event: 'note.changed', at: Date.now(), ...payload });
+  const notes = payload.notes ?? [];
+  return JSON.stringify({ text: `Marginalia: ${notes.slice(0, 5).map((n) => `${n.deleted ? 'deleted' : 'changed'} “${String(n.title || 'Untitled').replace(/[<>&]/g, ' ').slice(0, 80)}”`).join(', ')}${notes.length > 5 ? ` and ${notes.length - 5} more` : ''}` });
 }
 
 /** Sends one signed notification to every working webhook of a user. Never throws, never waits for the receiver. */
 export function fireHooks(store, userId, payload) {
   const hooks = store.liveHooks(userId); if (!hooks.length) return;
-  const body = JSON.stringify({ event: 'note.changed', at: Date.now(), ...payload });
   for (const h of hooks) {
+    const body = hookBody(h.url, payload); // Slack incoming webhooks take {text} and no signature
     let u; try { u = new URL(h.url); } catch { continue; }
     const req = (u.protocol === 'https:' ? httpsRequest : httpRequest)(u, { method: 'POST', lookup: safeLookup, timeout: 5000, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), 'x-marginalia-signature': `sha256=${createHmac('sha256', h.secret).update(body).digest('hex')}`, 'user-agent': 'Marginalia-Webhook/1' } }, (res) => { res.resume(); store.hookResult(h.id, res.statusCode ?? 0); });
     req.on('timeout', () => req.destroy()); req.on('error', () => { try { store.hookResult(h.id, 0); } catch { /* database closed */ } });

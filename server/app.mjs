@@ -6,6 +6,7 @@ import { join, extname, normalize, sep } from 'node:path';
 import { COLLECTIONS, SHARE_MAX_PER_USER, SPACE_COLLECTIONS } from './store.mjs';
 import { aiConfig, buildPrompt, callProvider, extractJson } from './ai.mjs';
 import { installConnect, noteRecord, fireHooks, checkHookUrl, SCOPES, API_TEXT_MAX } from './connect.mjs';
+import { newAlias } from './inbound.mjs';
 import { checkTotp, newTotpSecret, otpauth, base32, newRecoveryCodes, newChallenge, verifyRegistration, verifyAssertion } from './mfa.mjs';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm', '.txt': 'text/plain', '.map': 'application/json', '.gz': 'application/gzip' };
@@ -71,7 +72,7 @@ export function checkChange(ch, enc = null) {
   return null;
 }
 
-export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail = null, publishHosts = [] }) {
+export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail = null, publishHosts = [], inbound = null }) {
   const PUBLISH = new Set(publishHosts.map((h) => String(h).toLowerCase().trim()).filter(Boolean));
   const publishOrigin = PUBLISH.size ? `https://${[...PUBLISH][0]}` : null;
   /** who has which note open, in memory only: space -> note -> user -> last seen */
@@ -237,11 +238,11 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
         const ctype = String(req.headers['content-type'] ?? ''); const raw = (await readRaw(req, 2 * 1024 * 1024)).toString('utf8'); let b = {};
         try { b = ctype.includes('application/json') ? JSON.parse(raw || '{}') : Object.fromEntries(new URLSearchParams(raw)); } catch { return json(res, 400, { error: 'Send JSON or a form.' }); }
         const pick = (...k) => { for (const x of k) if (typeof b[x] === 'string' && b[x]) return b[x]; return ''; };
-        const text = pick('text', 'body', 'plain', 'body-plain', 'stripped-text', 'TextBody').slice(0, API_TEXT_MAX); const title = pick('title', 'subject', 'Subject');
+        const markdown = notesPath ? pick('markdown').slice(0, API_TEXT_MAX) : ''; const text = pick('text', 'body', 'plain', 'body-plain', 'stripped-text', 'TextBody').slice(0, API_TEXT_MAX) || markdown; const title = pick('title', 'subject', 'Subject');
         if (!text && !title) return json(res, 400, { error: 'Send a title or some text.' });
         const email = url.pathname === '/api/inbox'; const from = pick('from', 'sender', 'From');
         const tags = tk.scope === 'write' && Array.isArray(b.tags) ? b.tags.filter((t) => typeof t === 'string') : [];
-        const rec = noteRecord({ title: title || text.split('\n')[0].slice(0, 80), text: email && from ? `From: ${from.slice(0, 200)}\n\n${text}` : text, tags: email ? ['email', ...tags] : tags, source: email ? 'email' : 'api' });
+        const rec = noteRecord({ title: title || text.split('\n')[0].slice(0, 80), text: email && from ? `From: ${from.slice(0, 200)}\n\n${text}` : text, markdown: markdown || undefined, tags: email ? ['email', ...tags] : tags, source: email ? 'email' : (tk.scope === 'write' && typeof b.source === 'string' && /^https?:\/\//.test(b.source) ? b.source.slice(0, 500) : 'api') });
         const r = store.applyChanges(tk.userId, [{ cid: `api-${rec.id}`, coll: 'notes', id: rec.id, baseRev: 0, deleted: false, data: rec }])[0];
         if (r.status !== 'ok') return json(res, 500, { error: 'Could not save the note.' });
         if (hookLimit.take(tk.userId)) fireHooks(store, tk.userId, { notes: [{ id: rec.id, title: rec.title, deleted: false }] });
@@ -288,6 +289,22 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
         const year = m.issued?.['date-parts']?.[0]?.[0] ?? m.published?.['date-parts']?.[0]?.[0] ?? null;
         return json(res, 200, { doi, title: String(part(m.title) ?? '').slice(0, 400), authors: (m.author ?? []).slice(0, 20).map((a) => ({ family: String(a.family ?? a.name ?? '').slice(0, 80), given: String(a.given ?? '').slice(0, 80) })), year, journal: String(part(m['container-title']) ?? '').slice(0, 200), url: `https://doi.org/${doi}` });
       } catch { return json(res, 502, { error: 'The DOI service could not be reached.' }); } finally { clearTimeout(timer); }
+    }
+    if (url.pathname.startsWith('/api/alias/')) { // J02: the person's own mail address
+      const sub = url.pathname.slice('/api/alias/'.length); const b = await readBody(req);
+      const view = () => { const a = store.aliasOf(userId); return { on: !!inbound, domain: inbound?.domain ?? null, alias: a?.alias ?? null, address: a && inbound ? `${a.alias}@${inbound.domain}` : null, allow: a?.allow ?? [], encrypted: !!store.encOf(userId) }; };
+      if (sub === 'get') return json(res, 200, view());
+      if (!inbound) return json(res, 409, { error: 'This server does not receive mail. The server owner sets INBOUND_SMTP_PORT and INBOUND_DOMAIN.' });
+      if (store.encOf(userId)) return json(res, 409, { error: 'This account is end-to-end encrypted, so the server cannot turn mail into notes.' });
+      if (sub === 'new') { if (!authLimit.take(userId)) return json(res, 429, { error: 'Slow down.' }); store.setAlias(userId, newAlias()); return json(res, 200, view()); }
+      if (sub === 'off') { store.dropAlias(userId); return json(res, 200, view()); }
+      if (sub === 'allow') {
+        if (!store.aliasOf(userId)) return json(res, 409, { error: 'Make an address first.' });
+        const list = (Array.isArray(b.list) ? b.list : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean).slice(0, 20);
+        if (list.some((x) => !/^(@[a-z0-9.-]+\.[a-z]{2,}|[^\s@,<>]+@[a-z0-9.-]+\.[a-z]{2,})$/.test(x))) return json(res, 400, { error: 'Use full addresses like sam@example.com, or @example.com for a whole domain.' });
+        store.setAllow(userId, list); return json(res, 200, view());
+      }
+      return json(res, 404, { error: 'No such endpoint.' });
     }
     if (/^\/api\/(tokens|hooks)\//.test(url.pathname)) {
       const b = await readBody(req); const sub = url.pathname.slice(5);

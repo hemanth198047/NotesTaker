@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Marginalia Clipper</title>
+<style>
+  :root { color-scheme: light dark; font: 14px/1.4 system-ui, sans-serif; }
+  body { width: 320px; margin: 0; padding: 14px; }
+  h1 { font-size: 16px; margin: 0 0 10px; }
+  button { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #5B35E8; background: #5B35E8; color: #fff; cursor: pointer; width: 100%; margin: 4px 0; }
+  button.quiet { background: transparent; color: inherit; border-color: #8886; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #FFB020; outline-offset: 2px; }
+  label { display: block; margin-top: 8px; font-weight: 600; }
+  input { font: inherit; width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px; border: 1px solid #8887; background: transparent; color: inherit; }
+  #msg { margin-top: 8px; min-height: 1.4em; } .err { color: #B3261E; } @media (prefers-color-scheme: dark) { .err { color: #FF8A80; } }
+  details { margin-top: 10px; }
+</style></head>
+<body>
+  <h1>Clip to Marginalia</h1>
+  <div id="actions">
+    <button id="sel" type="button">Clip the selection</button>
+    <button id="art" type="button">Clip a simplified article</button>
+    <button id="page" type="button">Clip the whole page (text)</button>
+  </div>
+  <p id="msg" role="status"></p>
+  <details id="set"><summary>Server and token</summary>
+    <label for="srv">Server address</label><input id="srv" type="url" placeholder="https://notes.example.org" autocomplete="off">
+    <label for="tok">Token (read and add notes)</label><input id="tok" type="password" autocomplete="off">
+    <button id="save" type="button" class="quiet">Save settings</button>
+  </details>
+  <script type="module" src="popup.js"></script>
+</body></html>

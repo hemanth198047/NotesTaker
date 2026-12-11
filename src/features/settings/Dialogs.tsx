@@ -6,6 +6,7 @@ import { t } from '../../i18n';
 import { LOCALES, type LocaleId } from '../../i18n';
 import { ACCENTS } from '../../domain/accent';
 import {
+  importThemeFile, resetCustomTheme, downloadThemeTemplate,
   closeDialog, openDialog, setSpeechOk, setSrsAlgo, setNewPerDay, setDesiredRetention, setVersionRetention, versionStats, resetReading, setReading, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme, setAccent, setLocale,
 } from '../../state/actions';
 import { NOTEBOOK_HUES, BRAND } from '../../brand';
@@ -54,6 +55,7 @@ export function SettingsDialog() {
         <div className="row-gap"><label className="label" htmlFor="accent-hue">{t('Custom colour')}</label>
           <input id="accent-hue" type="range" min={0} max={359} value={accentHue ?? 258} onChange={(e) => setAccent(Number(e.target.value))} aria-valuetext={`Hue ${accentHue ?? 258} degrees`} />
           <span className="muted">The shade is picked so text stays easy to read.</span></div>
+        <ThemeFileRow />
       </section>
 
       <ReadingSection />
@@ -379,5 +381,23 @@ export function ConfirmDialog({ title, body, confirmLabel, danger, run }: { titl
         <button type="button" className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} onClick={() => { closeDialog(); run(); }}>{confirmLabel}</button></>}>
       <p>{body}</p>
     </Dialog>
+  );
+}
+
+
+/** J07: import a colour set from a file; refused with the reason if any text would be hard to read. */
+function ThemeFileRow() {
+  const name = useStore((s) => s.customTheme); const input = useRef<HTMLInputElement>(null); const [err, setErr] = useState<string | null>(null);
+  return (
+    <div>
+      <div className="row-gap"><strong>Colour theme file</strong><span className="muted">{name ? `Using “${name}”` : 'None'}</span></div>
+      <div className="row-gap">
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => input.current?.click()}>Import a theme…</button>
+        <button type="button" className="btn btn-quiet btn-sm" onClick={downloadThemeTemplate}>Download a template</button>
+        {name && <button type="button" className="btn btn-quiet btn-sm" onClick={() => { resetCustomTheme(); setErr(null); }}>Remove the theme</button>}
+        <input ref={input} type="file" accept="application/json,.json" hidden aria-label="Theme file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importThemeFile(f).then(setErr); }} />
+      </div>
+      {err && <p className="field-error" role="alert">{err}</p>}
+    </div>
   );
 }

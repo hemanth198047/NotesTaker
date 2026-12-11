@@ -18,11 +18,12 @@ import { doiLookup as doiLookupSync } from '../sync/engine';
 import { accentCss } from '../domain/accent';
 import { isLocale, setLocaleId, localeInfo, guessLocale, type LocaleId } from '../i18n';
 import { aiStatus as aiStatusSync, aiRun as aiRunSync, type AiRequest, type AiStatus } from '../sync/engine';
-import { tokenList as tokenListSync, tokenCreate as tokenCreateSync, tokenDelete as tokenDeleteSync, hookList as hookListSync, hookCreate as hookCreateSync, hookDelete as hookDeleteSync, type TokenRow } from '../sync/engine';
+import { aliasCall, tokenList as tokenListSync, tokenCreate as tokenCreateSync, tokenDelete as tokenDeleteSync, hookList as hookListSync, hookCreate as hookCreateSync, hookDelete as hookDeleteSync, type TokenRow } from '../sync/engine';
 import { buildSample } from '../domain/sample';
 import { TEMPLATES } from '../domain/templates';
 import { makeBackup, parseBackup, planRestore } from '../domain/backup';
 import { diffLines } from '../domain/versions';
+import { BUILTIN as THEME_BUILTIN, parseTheme, themeCss, type ThemeFile } from '../domain/themeFile';
 import { commentsOf, withComment, withCommentPatch, type Comment } from '../domain/comments';
 import { bodyOf as folderBody, folderFiles, planPull } from '../domain/folderSync';
 import { allowed as folderAllowed, folderSupported, pickFolder, readFolder as folderRead, removeFile as folderRemove, statText as folderStat, writeText as folderWrite } from '../media/folder';
@@ -176,6 +177,7 @@ export async function init() {
     applyTheme(prefs.theme);
     { const saved = await repo.getSetting<string | null>('locale', null); applyLocale(isLocale(saved) ? saved : guessLocale(navigator.languages ?? [navigator.language])); }
     { const saved = await repo.getSetting<number | null>('accent', null); const hue = typeof saved === 'number' && Number.isFinite(saved) ? saved : null; applyAccent(hue); store.set({ accentHue: hue }); }
+    { const saved = await repo.getSetting<ThemeFile | null>('customTheme', null); if (saved) { const r = parseTheme(JSON.stringify(saved), THEME_BUILTIN); if ('theme' in r) { applyCustomTheme(r.theme); store.set({ customTheme: r.theme.name }); } } }
     void startSyncIfSignedIn();
     setLinkResolver({
       titleOf: (id) => store.get().notes[id]?.title.trim() || null,
@@ -217,6 +219,21 @@ export function applyAccent(hue: number | null) {
   const css = accentCss(hue);
   if (!css) { el?.remove(); } else { if (!el) { el = document.createElement('style'); el.id = 'accent-style'; document.head.appendChild(el); } el.textContent = css; }
   try { if (hue === null) localStorage.removeItem('marginalia-accent'); else localStorage.setItem('marginalia-accent', String(hue)); } catch { /* private mode */ }
+}
+/** J07: applies an imported colour set after the accent, so it wins where both set the same colour. */
+export function applyCustomTheme(t: ThemeFile | null) {
+  let el = document.getElementById('custom-theme') as HTMLStyleElement | null; const css = themeCss(t);
+  if (!css) el?.remove(); else { if (!el) { el = document.createElement('style'); el.id = 'custom-theme'; document.head.appendChild(el); } el.textContent = css; }
+}
+export async function importThemeFile(file: File): Promise<string | null> {
+  if (file.size > 20_000) return 'That file is too large for a theme.';
+  const r = parseTheme(await file.text(), THEME_BUILTIN); if ('error' in r) return r.error;
+  applyCustomTheme(r.theme); void repo?.setSetting('customTheme', r.theme); store.set({ customTheme: r.theme.name }); toast(`Theme “${r.theme.name}” applied`, 'success'); return null;
+}
+export function resetCustomTheme() { applyCustomTheme(null); void repo?.setSetting('customTheme', null); store.set({ customTheme: null }); }
+export function downloadThemeTemplate() {
+  const t: ThemeFile = { marginaliaTheme: 1, name: 'My theme', light: { accent: THEME_BUILTIN.light.accent, 'accent-soft': THEME_BUILTIN.light['accent-soft'], paper: THEME_BUILTIN.light.paper }, dark: { accent: THEME_BUILTIN.dark.accent, paper: THEME_BUILTIN.dark.paper } };
+  download('marginalia-theme.json', JSON.stringify(t, null, 2), 'application/json');
 }
 export function setAccent(hue: number | null) { applyAccent(hue); void repo?.setSetting('accent', hue); store.set({ accentHue: hue }); }
 /** Sets the interface language, the page language and the reading direction (right to left for Arabic). */
@@ -1875,6 +1892,7 @@ export const connections = {
   hooks: () => hookListSync(syncDeps()),
   createHook: (url: string) => hookCreateSync(syncDeps(), url),
   deleteHook: (id: string) => hookDeleteSync(syncDeps(), id),
+  alias: (sub: 'get' | 'new' | 'off' | 'allow', body: object = {}) => aliasCall(syncDeps(), sub, body),
 };
 
 

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>New tab</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; }
+  main { width: min(640px, 92vw); }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  label { display: block; font-weight: 600; margin-top: 10px; }
+  input, textarea { font: inherit; width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid #8887; background: transparent; color: inherit; }
+  textarea { min-height: 160px; resize: vertical; }
+  button { font: inherit; padding: 10px 16px; border-radius: 10px; border: 1px solid #5B35E8; background: #5B35E8; color: #fff; cursor: pointer; margin-top: 12px; }
+  button.quiet { background: transparent; color: inherit; border-color: #8886; margin-inline-start: 8px; }
+  :focus-visible { outline: 3px solid #FFB020; outline-offset: 2px; }
+  #msg { min-height: 1.5em; margin-top: 8px; } .err { color: #B3261E; } @media (prefers-color-scheme: dark) { .err { color: #FF8A80; } }
+  details { margin-top: 24px; }
+</style></head>
+<body><main>
+  <h1>Quick note</h1>
+  <form id="f">
+    <label for="title">Title (optional)</label><input id="title" maxlength="300" autocomplete="off">
+    <label for="body">Note</label><textarea id="body" autofocus></textarea>
+    <button type="submit">Save to Marginalia</button><button type="button" id="clear" class="quiet">Clear</button>
+    <span class="hint"> Ctrl+Enter also saves.</span>
+  </form>
+  <p id="msg" role="status"></p>
+  <details id="set"><summary>Server and token</summary>
+    <label for="srv">Server address</label><input id="srv" type="url" placeholder="https://notes.example.org" autocomplete="off">
+    <label for="tok">Token (add to Inbox is enough)</label><input id="tok" type="password" autocomplete="off">
+    <button id="save" type="button" class="quiet">Save settings</button>
+  </details>
+  <script type="module" src="newtab.js"></script>
+</main></body></html>

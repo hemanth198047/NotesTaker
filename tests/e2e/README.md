@@ -50,6 +50,7 @@ python3 tests/e2e/flow_batchB.py   # maths tools, shapes, handwriting reading, v
 python3 tests/e2e/flow_batchC.py   # own server on 4180: save retry, conflict compare, server copy, key tools
 python3 tests/e2e/flow_folder.py   # notes folder (private file system stand-in)
 python3 tests/e2e/flow_batchD.py   # own server on 4180: comments, block merge, presence, class links
+python3 tests/e2e/flow_batchE.py   # own server on 4180 + SMTP 2525: extensions in real Chrome, mail in, themes
 python3 tests/e2e/axe_stage5.py    # axe on the share dialogs, the viewer and the shared-notebook dialogs
 python3 tests/e2e/axe_stage4_3.py    # axe on the sync dialog (also starts its own server)
 python3 tests/e2e/screenshots.py     # writes screenshots/ (git-ignored)

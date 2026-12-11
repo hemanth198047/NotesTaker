@@ -89,6 +89,8 @@ export interface SyncState {
 
 export interface AppState {
   accentHue: number | null;
+  /** Name of an imported colour set, or null. */
+  customTheme: string | null;
   locale: import('../i18n').LocaleId;
   ready: boolean;
   loadError: string | null;
@@ -158,6 +160,7 @@ const initial: AppState = {
   toasts: [],
   dialog: null,
   accentHue: null,
+  customTheme: null,
   locale: 'en',
   route: { view: { kind: 'all' }, noteId: null, create: false },
   drawerOpen: false,

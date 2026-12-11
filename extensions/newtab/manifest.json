@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Marginalia New Tab",
+  "version": "1.0.0",
+  "description": "A quick note box on every new tab, saved straight into Marginalia.",
+  "permissions": ["storage"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "chrome_url_overrides": { "newtab": "newtab.html" },
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
+}
