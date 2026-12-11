@@ -195,6 +195,14 @@ export class SqliteStore {
     catch (e) { this.db.exec('ROLLBACK'); throw e; }
     return true;
   }
+  /** Turns encryption off. The client sent everything readable only after this (it re-uploads), so sealed attachment bytes (unusable now) are dropped, and email backups, which only exist for sealed accounts, are stopped. */
+  disableEnc(userId, kid) {
+    const cur = this.encOf(userId); if (!cur || cur.kid !== kid) return false;
+    this.db.exec('BEGIN IMMEDIATE');
+    try { this.db.prepare('DELETE FROM enc WHERE user_id = ?').run(userId); this.db.prepare('DELETE FROM blobs WHERE user_id = ?').run(userId); this.db.prepare('DELETE FROM backup_prefs WHERE user_id = ?').run(userId); this.db.exec('COMMIT'); }
+    catch (e) { this.db.exec('ROLLBACK'); throw e; }
+    return true;
+  }
   /** Replaces the wrapped key bundle for the same data key (new passphrase or new recovery key). The account password must be right and the client must name the bundle it is replacing, so two devices cannot overwrite each other unseen. */
   rewrapEnc(userId, kid, prev, bundle) {
     const cur = this.encOf(userId);

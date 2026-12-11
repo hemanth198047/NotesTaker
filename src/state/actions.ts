@@ -2,7 +2,7 @@ import { spacesList, spaceCreate, spaceInvite, spaceJoin, spaceMembers, spaceSet
 import { dateLocale } from '../i18n';
 import { shareCreate as shareCreateSync, shareUpdate as shareUpdateSync, shareDelete as shareDeleteSync, shareList as shareListSync } from '../sync/engine';
 import { sealShare, resealShare, snapshotOf, shareLink, type PwParams } from '../sync/share';
-import { changePassphrase as changePassphraseSync, newRecoveryKey as newRecoveryKeySync, exportServerCopy as exportServerCopySync, backupGet as backupGetSync, backupSet as backupSetSync, backupSend as backupSendSync, syncOnce, signIn as signInSync, signInMfa, mfaStatus as mfaStatusSync, totpBegin as totpBeginSync, totpConfirm as totpConfirmSync, totpDisable as totpDisableSync, newRecoveryCodes as newRecoveryCodesSync, passkeyAdd as passkeyAddSync, passkeyDelete as passkeyDeleteSync, passkeyAssert, type MfaChallenge, type MfaStatus, signOut as signOutSync, enableEncryption as enableEncryptionSync, unlockEncryption as unlockEncryptionSync, deleteAccount as deleteAccountSync, readActivity, SyncError, type SyncDeps } from '../sync/engine';
+import { changePassphrase as changePassphraseSync, disableEncryption as disableEncryptionSync, acceptEncryptionOff as acceptEncryptionOffSync, newRecoveryKey as newRecoveryKeySync, exportServerCopy as exportServerCopySync, backupGet as backupGetSync, backupSet as backupSetSync, backupSend as backupSendSync, syncOnce, signIn as signInSync, signInMfa, mfaStatus as mfaStatusSync, totpBegin as totpBeginSync, totpConfirm as totpConfirmSync, totpDisable as totpDisableSync, newRecoveryCodes as newRecoveryCodesSync, passkeyAdd as passkeyAddSync, passkeyDelete as passkeyDeleteSync, passkeyAssert, type MfaChallenge, type MfaStatus, signOut as signOutSync, enableEncryption as enableEncryptionSync, unlockEncryption as unlockEncryptionSync, deleteAccount as deleteAccountSync, readActivity, SyncError, type SyncDeps } from '../sync/engine';
 import type { SyncState } from './store';
 import { store, DEFAULT_READING, type DbView, type Prefs, type Theme, type ListView, type Reading } from './store';
 import { openRepo, type Repo } from '../data/repo';
@@ -1555,6 +1555,28 @@ export function resolveConflict(origId: string, copyId: string, how: 'mine' | 't
   patchMeta(copyId, { state: 'trashed', trashedAt: Date.now(), pinned: false });
   toast(how === 'mine' ? 'Kept your version. The copy is in Trash.' : how === 'theirs' ? 'Used the other version. The copy is in Trash.' : 'Added the other version’s extra lines. The copy is in Trash.', 'success');
   return true;
+}
+/** K01: turn end-to-end encryption off. Returns an error message, or null on success. */
+export async function syncDisableEncryption(passphrase: string, password: string): Promise<string | null> {
+  if (!repo) return 'Not ready.';
+  if (syncing) return 'A sync is running. Try again in a moment.';
+  syncing = true; store.set((s) => ({ sync: { ...s.sync, status: 'syncing', error: null } }));
+  try {
+    if (!(await disableEncryptionSync(syncDeps(), passphrase, password))) { await refreshSyncState({ status: 'idle', error: null }); return 'That passphrase is not right.'; }
+    await refreshSyncState({ status: 'idle', error: null }); toast('Encryption is off. Your notes on the server are readable by it again.', 'success'); return null;
+  } catch (e) { const m = e instanceof Error ? e.message : 'Could not turn encryption off.'; await refreshSyncState({ status: 'error', error: m }); return m; }
+  finally { syncing = false; }
+}
+/** K01: this device still holds the key, but another device turned encryption off. Send everything here readable. */
+export async function syncAcceptEncryptionOff(): Promise<string | null> {
+  if (!repo) return 'Not ready.';
+  if (syncing) return 'A sync is running. Try again in a moment.';
+  syncing = true; store.set((s) => ({ sync: { ...s.sync, status: 'syncing', error: null } }));
+  try {
+    const ok = await acceptEncryptionOffSync(syncDeps()); await refreshSyncState({ status: 'idle', error: null });
+    return ok ? null : 'The server says encryption is still on.';
+  } catch (e) { const m = e instanceof Error ? e.message : 'Could not continue.'; await refreshSyncState({ status: 'error', error: m }); return m; }
+  finally { syncing = false; }
 }
 /** K01: change the encryption passphrase. Returns an error message, or null on success. */
 export async function syncChangePassphrase(current: string, next: string, password: string): Promise<string | null> {

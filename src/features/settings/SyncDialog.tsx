@@ -6,7 +6,7 @@ import { SecuritySection } from './SecuritySection';
 import { AccountTools } from './AccountTools';
 import { Icon } from '../../ui/Icon';
 import { useStore, store } from '../../state/store';
-import { closeDialog, openDialog, syncNow, syncSignIn, syncSignOut, syncDeleteAccount, syncEnableEncryption, syncUnlock, syncSignInMfa, type MfaChallenge } from '../../state/actions';
+import { closeDialog, openDialog, syncNow, syncSignIn, syncSignOut, syncDeleteAccount, syncEnableEncryption, syncUnlock, syncAcceptEncryptionOff, syncSignInMfa, type MfaChallenge } from '../../state/actions';
 
 const when = (t: number | null) => (t ? new Date(t).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 const STATUS: Record<string, string> = { off: 'Not signed in', idle: 'Up to date', syncing: 'Syncing…', error: 'Problem', offline: 'Offline: changes are saved here and will sync when you are back online' };
@@ -126,6 +126,12 @@ export function SyncDialog() {
               </div>
               <label className="check" style={{ marginTop: 10, display: 'flex', gap: 8 }}><input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} /> I have saved my recovery key somewhere safe</label>
               <button type="button" className="btn btn-primary" style={{ marginTop: 10 }} disabled={!saved} onClick={() => { setRecovery(null); setSaved(false); }}>{t('Done')}</button>
+            </div>
+          ) : sync.encryption === 'on' && /not encrypted/.test(sync.error ?? '') ? (
+            <div className="danger-box" role="group" aria-label="Encryption was turned off">
+              <p>Encryption was turned off from another device. This device still has the key, so sync is paused. Continue to send your notes to the server in readable form.</p>
+              <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { setBusy(true); void syncAcceptEncryptionOff().then((m) => { setBusy(false); if (m) setEncErr(m); }); }}>Continue without encryption</button>
+              {encErr && <p className="field-error" role="alert">{encErr}</p>}
             </div>
           ) : sync.encryption === 'on' ? (
             <p className="muted"><Icon name="shield" size={14} /> On. Your notes, notebooks, canvases, flashcards and attachments are encrypted on this device before they are sent, and the server stores only ciphertext. Still visible to the server: that you have an account, how many records and files you have, their sizes, ids and when they changed. Backups you download are <strong>not</strong> encrypted.</p>

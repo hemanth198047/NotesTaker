@@ -380,6 +380,13 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
       if (!store.checkPassword(userId, b.password)) return json(res, 403, { error: 'Wrong account password.' });
       return store.rewrapEnc(userId, b.kid, prev, bd) ? json(res, 200, { ok: true }) : json(res, 409, { error: 'The key changed on another device. Unlock again and retry.' });
     }
+    if (url.pathname === '/api/encryption/disable') {
+      if (!authLimit.take(ip)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' });
+      const b = await readBody(req);
+      if (typeof b.kid !== 'string') return json(res, 400, { error: 'Bad request.' });
+      if (!store.checkPassword(userId, b.password)) return json(res, 403, { error: 'Wrong account password.' });
+      return store.disableEnc(userId, b.kid) ? json(res, 200, { ok: true }) : json(res, 409, { error: 'Encryption is not on, or its key changed on another device.' });
+    }
     if (url.pathname === '/api/account/export') {
       if (!authLimit.take(ip)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' });
       const b = await readBody(req);

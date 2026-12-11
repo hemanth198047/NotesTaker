@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { t } from '../../i18n';
 import { dateLocale } from '../../i18n';
 import { useStore } from '../../state/store';
-import { syncBackupGet, syncBackupSend, syncBackupSet, syncChangePassphrase, syncExportServerCopy, syncNewRecoveryKey, toast } from '../../state/actions';
+import { syncBackupGet, syncBackupSend, syncBackupSet, syncChangePassphrase, syncDisableEncryption, syncExportServerCopy, syncNewRecoveryKey, toast } from '../../state/actions';
 import type { BackupState } from '../../sync/engine';
 
 /** Account tools in the sync dialog: change the passphrase, new recovery key (K01), download the server's copy (K06), email backup (I07). */
@@ -79,6 +79,10 @@ function KeyTools() {
       <form className="acct-form" aria-label="New recovery key" onSubmit={(e) => { e.preventDefault(); setBusy(true); setMsg(null); void syncNewRecoveryKey(cur, pw).then((r) => { setBusy(false); if ('error' in r) setMsg({ ok: false, text: r.error }); else { setRec(r.recovery); setCur(''); setPw(''); } }); }}>
         <p className="muted">Lost your recovery key, or think someone saw it? Make a new one. The old one stops working. Uses the passphrase and password typed above.</p>
         <button type="submit" className="btn btn-secondary" disabled={busy || !cur || !pw}>Make a new recovery key</button>
+      </form>
+      <form className="acct-form" aria-label="Turn encryption off" onSubmit={(e) => { e.preventDefault(); if (!window.confirm('Turn encryption off? The sync server will be able to read your notes again.')) return; setBusy(true); setMsg(null); void syncDisableEncryption(cur, pw).then((m) => { setBusy(false); if (m) setMsg({ ok: false, text: m }); }); }}>
+        <p className="muted">Turn encryption off: every note is sent to the server again in readable form and email backups stop. Other devices will ask you to continue. Uses the passphrase and password typed above.</p>
+        <button type="submit" className="btn btn-quiet" disabled={busy || !cur || !pw}>Turn encryption off</button>
       </form>
       {rec && <div className="danger-box" role="group" aria-label="New recovery key"><p><strong>Save this recovery key now.</strong> It is shown once.</p><p><code style={{ fontSize: 16, wordBreak: 'break-all', userSelect: 'all' }}>{rec}</code></p><button type="button" className="btn btn-secondary" onClick={() => void navigator.clipboard?.writeText(rec)}>{t('Copy')}</button> <button type="button" className="btn btn-primary" onClick={() => setRec(null)}>I have saved it</button></div>}
     </>

@@ -7,7 +7,7 @@ import { createNote } from '../src/domain/notes';
 import { newId } from '../src/domain/ids';
 import type { Note, Notebook } from '../src/domain/types';
 import { canon, mergeNote, mergeNotebook, pick3 } from '../src/sync/merge';
-import { signIn, signOut, deleteAccount, enableEncryption, unlockEncryption, syncOnce, readActivity, SyncError, type SyncDeps } from '../src/sync/engine';
+import { signIn, signOut, deleteAccount, enableEncryption, disableEncryption, acceptEncryptionOff, unlockEncryption, syncOnce, readActivity, SyncError, type SyncDeps } from '../src/sync/engine';
 import { cleanNote } from '../src/sync/clean';
 
 const mkNote = (o: Omit<Parameters<typeof createNote>[0], 'deviceId'>) => createNote({ deviceId: 'dev-test', ...o });
@@ -413,6 +413,26 @@ describe('encrypted sync between devices', () => {
     expect(await unlockEncryption(c.deps, rec.recovery, 'recovery')).toBe(true); await c.sync();
     expect((await c.repo.getNote(n.id))?.title).toBe('Edited on B');
   });
+  it('turning encryption off sends everything readable again, and a second device follows (K01)', async () => {
+    const { a, b, n } = await encryptedPair(); await enableEncryption(a.deps, 'correct horse battery');
+    await unlockEncryption(b.deps, 'correct horse battery', 'passphrase'); await b.sync();
+    expect(await disableEncryption(a.deps, 'wrong passphrase!', 'correct horse battery')).toBe(false);
+    await expect(disableEncryption(a.deps, 'correct horse battery', 'wrong password')).rejects.toBeTruthy();
+    expect(await disableEncryption(a.deps, 'correct horse battery', 'correct horse battery')).toBe(true);
+    expect(await a.repo.sync.get('key')).toBeUndefined();
+    const em = await emailOf(a); const row = store.db.prepare('SELECT id FROM users WHERE email = ?').get(em) as any;
+    expect(store.encOf(row.id)).toBeNull();
+    expect((store.db.prepare("SELECT COUNT(*) AS n FROM records WHERE user_id = ? AND data LIKE '%TITLE-MARKER-ALPHA%'").get(row.id) as any).n).toBe(1); // readable on the server again
+    await a.repo.putNote({ ...(await a.repo.getNote(n.id))!, title: 'Edited after off', rev: 50, updatedAt: Date.now() }); await a.sync();
+    // B still holds the key and must pause, not send readable data on its own
+    await expect(b.sync()).rejects.toMatchObject({ kind: 'server' });
+    expect(await acceptEncryptionOff(b.deps)).toBe(true);
+    expect((await b.repo.getNote(n.id))?.title).toBe('Edited after off');
+    expect(await (await b.repo.getFile('file0091'))!.blob.text()).toBe('ATTACH-MARKER-EPSILON');
+    await b.repo.putNote({ ...(await b.repo.getNote(n.id))!, title: 'Edited on B after off', rev: 99, updatedAt: Date.now() + 10 }); await b.sync(); await a.sync();
+    expect((await a.repo.getNote(n.id))?.title).toBe('Edited on B after off');
+    expect(await acceptEncryptionOff(a.deps)).toBe(true); // already off: harmless
+  }, 90000);
   it('the server refuses readable data once the account is encrypted', async () => {
     const { a, b } = await encryptedPair(); await enableEncryption(a.deps, 'correct horse battery');
     await b.repo.putNote(mkNote({ title: 'plain from old device', doc: doc('x') }));

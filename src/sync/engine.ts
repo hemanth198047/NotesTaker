@@ -122,6 +122,28 @@ export async function enableEncryption(deps: SyncDeps, passphrase: string): Prom
   for (let i = 0; i < 40 && (await deps.repo.sync.get<boolean>('reseal')); i++) await syncOnce(deps);
   return { recovery };
 }
+/** K01: turns encryption off. Needs the passphrase and the account password. Everything is brought up to date first, then sent again readable; the sealed copies on the server are replaced. Returns false when the passphrase is wrong. */
+export async function disableEncryption(deps: SyncDeps, passphrase: string, password: string): Promise<boolean> {
+  const acc = await deps.repo.sync.get<{ token: string }>('account'); if (!acc) throw new SyncError('Not signed in to sync.', 'auth');
+  const j = await call(deps, '/api/encryption/get', acc.token, {}); const e = j.enc as { kid: string; bundle: Bundle } | null;
+  if (!e) throw new SyncError('Encryption is not turned on for this account.', 'server');
+  const key = await unlockBundle(e.bundle, passphrase, 'passphrase'); if (!key || key.kid !== e.kid) return false;
+  await deps.repo.sync.set('key', key); await syncOnce(deps); // this device holds everything, up to date, before the server stops sealing
+  await call(deps, '/api/encryption/disable', acc.token, { kid: e.kid, password });
+  await resendReadable(deps); return true;
+}
+/** Another device turned encryption off: once the server confirms it, drop the key here and send our records readable. */
+export async function acceptEncryptionOff(deps: SyncDeps): Promise<boolean> {
+  const acc = await deps.repo.sync.get<{ token: string }>('account'); if (!acc) throw new SyncError('Not signed in to sync.', 'auth');
+  const j = await call(deps, '/api/encryption/get', acc.token, {});
+  if (j.enc) return false; // still on: nothing to accept
+  await resendReadable(deps); return true;
+}
+async function resendReadable(deps: SyncDeps) {
+  await deps.repo.sync.del('key'); await deps.repo.sync.set('encOn', false); await deps.repo.sync.set('reseal', true);
+  await deps.repo.markAllDirty();
+  for (let i = 0; i < 40 && (await deps.repo.sync.get<boolean>('reseal')); i++) await syncOnce(deps);
+}
 /** K01: a new passphrase (same data key, nothing re-encrypted). Needs the current passphrase and the account password. Returns false when the current passphrase is wrong. */
 export async function changePassphrase(deps: SyncDeps, current: string, next: string, password: string): Promise<boolean> {
   const acc = await deps.repo.sync.get<{ token: string }>('account'); if (!acc) throw new SyncError('Not signed in to sync.', 'auth');
@@ -307,7 +329,8 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
     if (encState?.on && (!key || key.kid !== encState.kid)) throw new SyncError(key ? 'The encryption key for this account changed. Enter your passphrase again to continue.' : 'This account is end-to-end encrypted. Enter your passphrase on this device to continue syncing.', 'locked');
     if (!encState?.on && key) throw new SyncError('The server reports that this account is not encrypted, but this device holds an encryption key. Sync is paused so nothing is sent readable.', 'server');
     const openRemote = async (c: RemoteChange): Promise<RemoteChange> => {
-      if (c.deleted || !key) return c;
+      if (c.deleted) return c;
+      if (!key) return isEnvelope(c.data) ? { ...c, data: null } : c; // sealed leftovers from before encryption was turned off are not readable here
       if (!isEnvelope(c.data)) return { ...c, data: null }; // readable data in an encrypted account is not trusted
       try { return { ...c, data: await decryptRecord(key, c.coll, c.id, c.data) }; }
       catch (e) { if (e instanceof WrongKey) throw new SyncError('The encryption key for this account changed. Enter your passphrase again to continue.', 'locked'); throw e; }
