@@ -58,7 +58,7 @@ export function checkChange(ch, enc = null) {
 }
 
 export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
-  const authLimit = new Limiter(rate.auth, 60_000); const syncLimit = new Limiter(rate.sync, 60_000);
+  const authLimit = new Limiter(rate.auth, 60_000); const syncLimit = new Limiter(rate.sync, 60_000); const scrubLimit = new Limiter(3, 60_000);
   const bearer = (req) => { const m = /^Bearer\s+([\w-]{20,100})$/.exec(req.headers.authorization ?? ''); return m ? m[1] : null; };
 
   async function api(req, res, url) {
@@ -73,6 +73,7 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
         res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-length': data.length }); return res.end(data);
       }
       if (req.method === 'PUT') {
+        const enc = store.encOf(uid); if (enc && req.headers['x-enc-kid'] !== enc.kid) { req.resume(); return json(res, 409, { error: 'This account is end-to-end encrypted: readable files are not accepted.', code: 'encrypted' }); }
         const bytes = await readRaw(req, LIMITS.blob);
         if (createHash('sha256').update(bytes).digest('hex') !== blobPath[1]) return json(res, 400, { error: 'The file does not match its fingerprint.' });
         const r = store.putBlob(uid, blobPath[1], bytes);
@@ -102,7 +103,8 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
     if (url.pathname === '/api/blobs/missing') {
       const b = await readBody(req);
       const hashes = Array.isArray(b.hashes) ? b.hashes.filter((h) => typeof h === 'string' && HASH_RE.test(h)).slice(0, 200) : [];
-      return json(res, 200, { missing: store.missingBlobs(userId, hashes) });
+      const enc = store.encOf(userId);
+      return json(res, 200, { missing: store.missingBlobs(userId, hashes), enc: enc ? { on: true, kid: enc.kid } : { on: false } });
     }
     if (url.pathname === '/api/encryption/get') return json(res, 200, { enc: store.encOf(userId) });
     if (url.pathname === '/api/encryption/enable') {
@@ -111,7 +113,11 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
       if (typeof b.kid !== 'string' || !/^[0-9a-f]{16}$/.test(b.kid) || !bd || typeof bd !== 'object' || JSON.stringify(bd).length > 4000) return json(res, 400, { error: 'Bad encryption setup.' });
       return store.enableEnc(userId, b.kid, bd) ? json(res, 200, { ok: true }) : json(res, 409, { error: 'Encryption is already on for this account.' });
     }
-    if (url.pathname === '/api/encryption/scrub') { store.scrub(); return json(res, 200, { ok: true }); }
+    if (url.pathname === '/api/encryption/scrub') {
+      // VACUUM locks the whole database, so it is only for accounts that are encrypted, and rarely
+      if (!store.encOf(userId) || !scrubLimit.take(userId)) return json(res, 429, { error: 'Not now.' });
+      store.scrub(); return json(res, 200, { ok: true });
+    }
     if (url.pathname === '/api/blobs/keep') {
       const b = await readBody(req); store.keepBlobs(userId, Array.isArray(b.keep) ? b.keep.filter((h) => typeof h === 'string' && HASH_RE.test(h)) : []);
       return json(res, 200, { ok: true });

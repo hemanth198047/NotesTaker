@@ -75,8 +75,8 @@ export async function enableEncryption(deps: SyncDeps, passphrase: string): Prom
   await deps.repo.sync.set('key', key); await deps.repo.sync.set('encOn', true);
   await deps.repo.sync.set('reseal', true);
   await deps.repo.markAllDirty(); // every record goes up again, sealed, replacing the readable copies
-  await syncOnce(deps);
-  await call(deps, '/api/encryption/scrub', acc.token, {}); // wipe the readable leftovers from the server's database file
+  // One run sends at most about 1,800 records; keep going until every record has been re-sent sealed (the last run scrubs the server's file).
+  for (let i = 0; i < 40 && (await deps.repo.sync.get<boolean>('reseal')); i++) await syncOnce(deps);
   return { recovery };
 }
 /** Unlocks this device with the passphrase or the recovery key. Returns false when it is wrong. */
@@ -114,11 +114,12 @@ const getLocal = async (repo: Repo, coll: SyncColl, id: string, key: DeviceKey |
 type Rec = Record<string, unknown>;
 
 
-async function blobCall(deps: SyncDeps, token: string, method: 'GET' | 'PUT', hash: string, body?: Blob): Promise<Response> {
+async function blobCall(deps: SyncDeps, token: string, method: 'GET' | 'PUT', hash: string, body?: Blob, kid?: string): Promise<Response> {
   let res: Response;
-  try { res = await deps.fetch(`${deps.base ?? ''}/api/blob/${hash}`, { method, headers: { authorization: `Bearer ${token}` }, body }); }
+  try { res = await deps.fetch(`${deps.base ?? ''}/api/blob/${hash}`, { method, headers: { authorization: `Bearer ${token}`, ...(kid ? { 'x-enc-kid': kid } : {}) }, body }); }
   catch { throw new SyncError('Could not reach the sync server.', 'network'); }
   if (res.status === 401) throw new SyncError('Signed out: please sign in again.', 'auth');
+  if (res.status === 409) throw new SyncError('This account is end-to-end encrypted. Enter your passphrase on this device to continue syncing.', 'locked');
   return res;
 }
 
@@ -127,11 +128,16 @@ async function blobCall(deps: SyncDeps, token: string, method: 'GET' | 'PUT', ha
 async function uploadBlobs(deps: SyncDeps, token: string, key: DeviceKey | null, files: { id: string; hash: string }[]): Promise<Map<string, string>> {
   const failed = new Map<string, string>();
   if (!files.length) return failed;
-  const miss = new Set((await call(deps, '/api/blobs/missing', token, { hashes: [...new Set(files.map((f) => f.hash))] })).missing as string[]);
+  const mj = await call(deps, '/api/blobs/missing', token, { hashes: [...new Set(files.map((f) => f.hash))] });
+  const e = mj.enc as { on: boolean; kid?: string } | undefined;
+  // never send readable bytes to an encrypted account, and never send ciphertext from a different key
+  if (e?.on && (!key || key.kid !== e.kid)) throw new SyncError('This account is end-to-end encrypted. Enter your passphrase on this device to continue syncing.', 'locked');
+  if (!e?.on && key) throw new SyncError('The server reports that this account is not encrypted, but this device holds an encryption key. Sync is paused so nothing is sent readable.', 'server');
+  const miss = new Set(mj.missing as string[]);
   for (const f of files) {
     if (!miss.has(f.hash)) continue;
     const blob = await deps.repo.sync.blobOf(f.id); if (!blob) continue;
-    const res = await blobCall(deps, token, 'PUT', f.hash, key ? new Blob([(await encryptBlob(key, blob)).bytes as BlobPart]) : blob);
+    const res = await blobCall(deps, token, 'PUT', f.hash, key ? new Blob([(await encryptBlob(key, blob)).bytes as BlobPart]) : blob, key?.kid);
     if (res.ok) { miss.delete(f.hash); continue; }
     failed.set(f.id, res.status === 413 ? 'is too large for this sync server, or the server storage is full' : `was refused by the server (${res.status})`);
   }
@@ -241,7 +247,10 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
     const more = res.more === true; const stillDirty = (await dirtyToSend(repo)).length > 0;
     if (!more && !stillDirty) break;
   }
-  if (reseal && (await dirtyToSend(repo)).length === 0) await repo.sync.del('reseal');
+  if (reseal && (await dirtyToSend(repo)).length === 0) {
+    await repo.sync.del('reseal');
+    try { await call(deps, '/api/encryption/scrub', acc.token, {}); } catch { /* it will be tried again by the next enable; harmless */ } // every record is sealed now: wipe the readable leftovers
+  }
   if (applied.kinds.length) deps.onApplied?.(applied);
   await repo.sync.set('lastSync', (deps.now ?? Date.now)());
   return report;

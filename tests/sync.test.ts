@@ -436,3 +436,49 @@ describe('encrypted sync between devices', () => {
   });
 });
 async function emailOf(d: Dev) { return (await d.repo.sync.get<{ email: string }>('account'))!.email; }
+
+describe('encryption: leftovers', () => {
+  async function fileServer() {
+    const { mkdtempSync, rmSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+    const dyn = (p: string) => import(/* @vite-ignore */ p); const { SqliteStore } = await dyn('../server/store.mjs'); const { createApp } = await dyn('../server/app.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'enc-')); const file = join(dir, 's.sqlite'); const st = new SqliteStore(file); const srv = createApp({ store: st, distDir: null, rate: { auth: 1000, sync: 100000 } });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r)); const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    const readAll = async () => { const { readFileSync, existsSync } = await import('node:fs'); return [file, `${file}-wal`].filter((f) => existsSync(f)).map((f) => readFileSync(f).toString('latin1')).join('\n'); };
+    const dev = async () => { const repo = await openRepo(`F-${++counter}`); return { repo, deps: { repo, fetch, base: url, newId: () => newId(Date.now() + Math.floor(Math.random() * 1e6)) } as SyncDeps }; };
+    return { st, dev, readAll, close: () => { srv.close(); st.close(); rmSync(dir, { recursive: true, force: true }); } };
+  }
+  it('a locked device with attachments of its own cannot put readable bytes on an encrypted server', async () => {
+    const f = await fileServer();
+    try {
+      const a = await f.dev(); const e = email(); await signIn(a.deps, 'register', e, 'correct horse battery'); await enableEncryption(a.deps, 'correct horse battery');
+      const c = await f.dev(); const bytes = new Blob(['LOCKED-DEVICE-MARKER-ZETA'], { type: 'text/plain' });
+      await c.repo.putFile({ ...fileMeta('file0071', 'note0001', bytes.size), blob: bytes } as any);
+      await signIn(c.deps, 'login', e, 'correct horse battery');
+      const before = f.st.db.prepare('SELECT COUNT(*) AS n FROM blobs').get().n;
+      await expect(syncOnce(c.deps)).rejects.toMatchObject({ kind: 'locked' });
+      expect(f.st.db.prepare('SELECT COUNT(*) AS n FROM blobs').get().n).toBe(before);
+      f.st.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); expect((await f.readAll()).includes('LOCKED-DEVICE-MARKER-ZETA')).toBe(false);
+      // and straight to the endpoint, with no key id
+      const reg = await (await fetch(`${c.deps.base}/api/login`, { method: 'POST', body: JSON.stringify({ email: e, password: 'correct horse battery' }) })).json();
+      const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('LOCKED-DEVICE-MARKER-ZETA')))).map((x) => x.toString(16).padStart(2, '0')).join('');
+      expect((await fetch(`${c.deps.base}/api/blob/${h}`, { method: 'PUT', headers: { authorization: `Bearer ${reg.token}` }, body: 'LOCKED-DEVICE-MARKER-ZETA' })).status).toBe(409);
+    } finally { f.close(); }
+  }, 60000);
+  it('a library larger than one sync run is fully sealed and scrubbed before enabling returns', async () => {
+    const f = await fileServer();
+    try {
+      const a = await f.dev(); await signIn(a.deps, 'register', email(), 'correct horse battery');
+      await a.repo.putNote(mkNote({ title: 'LATE-NOTE-MARKER-ETA', doc: doc('LATE-BODY-MARKER-THETA') }));
+      await a.repo.putCardStates(Array.from({ length: 1900 }, (_, i) => card(`note0001:c:${String(i).padStart(5, '0')}`)) as any);
+      await syncOnce(a.deps); await syncOnce(a.deps); // the readable library is on the server
+      f.st.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); expect((await f.readAll()).includes('LATE-NOTE-MARKER-ETA')).toBe(true);
+      await enableEncryption(a.deps, 'correct horse battery');
+      const all = await f.readAll(); expect(all.includes('LATE-NOTE-MARKER-ETA')).toBe(false); expect(all.includes('LATE-BODY-MARKER-THETA')).toBe(false);
+      expect(await a.repo.sync.get('reseal')).toBeUndefined();
+    } finally { f.close(); }
+  }, 120000);
+  it('scrub is refused for an account that is not encrypted', async () => {
+    const reg = await (await post('/api/register', { email: email(), password: 'correct horse battery' })).json();
+    expect((await post('/api/encryption/scrub', {}, reg.token)).status).toBe(429);
+  });
+});
