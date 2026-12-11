@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize, sep } from 'node:path';
 import { COLLECTIONS, SHARE_MAX_PER_USER, SPACE_COLLECTIONS } from './store.mjs';
+import { installConnect, noteRecord, fireHooks, checkHookUrl, SCOPES, API_TEXT_MAX } from './connect.mjs';
 import { checkTotp, newTotpSecret, otpauth, base32, newRecoveryCodes, newChallenge, verifyRegistration, verifyAssertion } from './mfa.mjs';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm', '.txt': 'text/plain', '.map': 'application/json', '.gz': 'application/gzip' };
@@ -67,6 +68,7 @@ export function checkChange(ch, enc = null) {
 }
 
 export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
+  installConnect(store); const apiLimit = new Limiter(60, 60_000); const hookLimit = new Limiter(30, 60_000);
   const authLimit = new Limiter(rate.auth, 60_000); const syncLimit = new Limiter(rate.sync, 60_000); const scrubLimit = new Limiter(3, 60_000); const shareMake = new Limiter(30, 3_600_000); const shareRead = new Limiter(120, 60_000); const shareGuess = new Limiter(8, 60_000);
   const bearer = (req) => { const m = /^Bearer\s+([\w-]{20,100})$/.exec(req.headers.authorization ?? ''); return m ? m[1] : null; };
 
@@ -150,7 +152,7 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
       }
       return json(res, 405, { error: 'method' });
     }
-    if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+    if (req.method !== 'POST' && !url.pathname.startsWith('/api/v1/')) return json(res, 405, { error: 'method' });
     // Public: what a visitor with a link may ask. Every answer for a missing or revoked share is the same 404.
     if (url.pathname === '/api/share/meta' || url.pathname === '/api/share/open') {
       if (!shareRead.take(ip)) return json(res, 429, { error: 'Too many requests. Try again in a minute.' });
@@ -204,8 +206,59 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
       tickets.delete(String(b.ticket));
       return json(res, 200, { token: store.newSession(t.userId), email: t.email });
     }
+    // ---- public API with a personal token (J06) and email-in (J02). A token never reaches the sync or account endpoints.
+    if (url.pathname === '/api/inbox' || url.pathname.startsWith('/api/v1/')) {
+      const tk = store.tokenAuth(bearer(req)); if (!tk) return json(res, 401, { error: 'Not a valid token.' });
+      if (!apiLimit.take(tk.id)) return json(res, 429, { error: 'Slow down: 60 requests a minute.' });
+      const can = (...sc) => sc.includes(tk.scope);
+      const enc = store.encOf(tk.userId);
+      if (enc) return json(res, 409, { error: 'This account is end-to-end encrypted, so the server cannot read or write notes for you.' });
+      const notesPath = url.pathname === '/api/v1/notes';
+      if ((url.pathname === '/api/inbox' || notesPath) && req.method === 'POST') {
+        if (!can('inbox', 'write')) return json(res, 403, { error: 'This token cannot add notes.' });
+        const ctype = String(req.headers['content-type'] ?? ''); const raw = (await readRaw(req, 2 * 1024 * 1024)).toString('utf8'); let b = {};
+        try { b = ctype.includes('application/json') ? JSON.parse(raw || '{}') : Object.fromEntries(new URLSearchParams(raw)); } catch { return json(res, 400, { error: 'Send JSON or a form.' }); }
+        const pick = (...k) => { for (const x of k) if (typeof b[x] === 'string' && b[x]) return b[x]; return ''; };
+        const text = pick('text', 'body', 'plain', 'body-plain', 'stripped-text', 'TextBody').slice(0, API_TEXT_MAX); const title = pick('title', 'subject', 'Subject');
+        if (!text && !title) return json(res, 400, { error: 'Send a title or some text.' });
+        const email = url.pathname === '/api/inbox'; const from = pick('from', 'sender', 'From');
+        const tags = tk.scope === 'write' && Array.isArray(b.tags) ? b.tags.filter((t) => typeof t === 'string') : [];
+        const rec = noteRecord({ title: title || text.split('\n')[0].slice(0, 80), text: email && from ? `From: ${from.slice(0, 200)}\n\n${text}` : text, tags: email ? ['email', ...tags] : tags, source: email ? 'email' : 'api' });
+        const r = store.applyChanges(tk.userId, [{ cid: `api-${rec.id}`, coll: 'notes', id: rec.id, baseRev: 0, deleted: false, data: rec }])[0];
+        if (r.status !== 'ok') return json(res, 500, { error: 'Could not save the note.' });
+        if (hookLimit.take(tk.userId)) fireHooks(store, tk.userId, { notes: [{ id: rec.id, title: rec.title, deleted: false }] });
+        return json(res, 201, { id: rec.id });
+      }
+      if (notesPath && req.method === 'GET') {
+        if (!can('read', 'write')) return json(res, 403, { error: 'This token cannot read notes.' });
+        const since = Math.max(0, Number(url.searchParams.get('since')) || 0); const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+        return json(res, 200, { notes: store.listNotes(tk.userId, { since, limit }) });
+      }
+      const one = /^\/api\/v1\/notes\/([0-9A-Za-z_-]{3,64})$/.exec(url.pathname);
+      if (one && req.method === 'GET') {
+        if (!can('read', 'write')) return json(res, 403, { error: 'This token cannot read notes.' });
+        const n = store.getNote(tk.userId, one[1]); return n ? json(res, 200, n) : json(res, 404, { error: 'No such note.' });
+      }
+      return json(res, 404, { error: 'No such endpoint.' });
+    }
     const token = bearer(req); const userId = store.userForToken(token);
     if (!userId) return json(res, 401, { error: 'Not signed in.' });
+    if (/^\/api\/(tokens|hooks)\//.test(url.pathname)) {
+      const b = await readBody(req); const sub = url.pathname.slice(5);
+      if (sub === 'tokens/list') return json(res, 200, { tokens: store.tokensOf(userId) });
+      if (sub === 'tokens/create') {
+        const name = typeof b.name === 'string' ? b.name.trim().slice(0, 60) : ''; if (!name || !SCOPES.includes(b.scope)) return json(res, 400, { error: 'Give the token a name and a kind.' });
+        const r = store.createToken(userId, name, b.scope); return r ? json(res, 200, r) : json(res, 409, { error: 'You have 20 tokens already. Delete one first.' });
+      }
+      if (sub === 'tokens/delete') return store.deleteToken(userId, String(b.id)) ? json(res, 200, { ok: true }) : json(res, 404, { error: 'No such token.' });
+      if (sub === 'hooks/list') return json(res, 200, { hooks: store.hooksOf(userId) });
+      if (sub === 'hooks/create') {
+        const bad = checkHookUrl(b.url); if (bad) return json(res, 400, { error: bad });
+        const r = store.createHook(userId, String(b.url)); return r ? json(res, 200, r) : json(res, 409, { error: 'You have 10 webhooks already. Delete one first.' });
+      }
+      if (sub === 'hooks/delete') return store.deleteHook(userId, String(b.id)) ? json(res, 200, { ok: true }) : json(res, 404, { error: 'No such webhook.' });
+      return json(res, 404, { error: 'No such endpoint.' });
+    }
     if (url.pathname.startsWith('/api/mfa/')) {
       const b = await readBody(req); const sub = url.pathname.slice(9);
       if (/^(totp\/confirm|totp\/disable|recovery\/new|passkey\/delete)$/.test(sub) && !authLimit.take(ip)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' }); // anything that checks a secret is rate limited
@@ -288,6 +341,8 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
         return null;
       };
       const results = list.map((ch) => { const bad = spaceErr(ch); return bad ? { cid: ch.cid, status: bad, rev: 0 } : store.applyChanges(ch.space ?? userId, [ch])[0]; });
+      const touched = list.map((ch, i) => (ch.coll === 'notes' && !ch.space && results[i].status === 'ok' ? { id: ch.id, title: enc || ch.deleted ? undefined : ch.data?.title, deleted: !!ch.deleted } : null)).filter(Boolean);
+      if (touched.length && hookLimit.take(userId)) fireHooks(store, userId, { notes: touched.slice(0, 50) });
       return json(res, 200, { results, ...store.changesSince(userId, cursor, LIMITS.page), enc: enc ? { on: true, kid: enc.kid } : { on: false } });
     }
     return json(res, 404, { error: 'No such endpoint.' });

@@ -30,6 +30,9 @@ export type DialogState =
   | { kind: 'share'; id: string }
   | { kind: 'shareNotebook'; id: string }
   | { kind: 'join' }
+  | { kind: 'remind'; id: string }
+  | { kind: 'import' }
+  | { kind: 'connections' }
   | { kind: 'shortcuts' }
   | { kind: 'palette' }
   | { kind: 'templates' }

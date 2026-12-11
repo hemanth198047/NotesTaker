@@ -67,6 +67,14 @@ export function SettingsDialog() {
           <input ref={backupInput} type="file" accept="application/json,.json" hidden aria-label="Backup file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void restoreBackupFile(f); e.target.value = ''; }} />
         </div>
         <div className="set-row">
+          <div><strong>Import from other apps, or export as files</strong><p className="muted">Evernote, Notion, Obsidian and Markdown folders in; a zip of Markdown files out.</p></div>
+          <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'import' })}>Open</button>
+        </div>
+        <div className="set-row">
+          <div><strong>Connections</strong><p className="muted">Web clipper, email-in, API tokens and webhooks.</p></div>
+          <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'connections' })}>Open</button>
+        </div>
+        <div className="set-row">
           <div><strong>Import Markdown files</strong><p className="muted">.md and .txt files become notes in your Inbox.</p></div>
           <button type="button" className="btn btn-secondary" onClick={() => mdInput.current?.click()}><Icon name="upload" size={18} /> Choose files</button>
           <input ref={mdInput} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden aria-label="Markdown files" onChange={(e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) void importMarkdownFiles(fs); e.target.value = ''; }} />

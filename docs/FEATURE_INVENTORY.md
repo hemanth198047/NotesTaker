@@ -132,7 +132,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | G01 | Templates (lecture, Cornell, reading, problem set) | Obsidian S2; Notion S1; RemNote S11; Craft S15 | picker on new note | built-ins in S1 | S1 | Done |
 | G02 | Daily notes / journal | Obsidian S2; Logseq S9; Roam S10 | "Today" entry point | date key in local time zone | S2 | Done |
 | G03 | Tasks with due date and recurrence | Evernote S4; Logseq task states S9; Joplin to-dos S8 | task view across notes | reminders need G04 | S2 | Done |
-| G04 | Reminders (time-based) | Keep S7; Evernote S4 | Web Push + Notifications API; iOS only for installed PWA on 16.4+ S17 | scheduling needs server for closed-app delivery | S6 | Planned |
+| G04 | Reminders (time-based) | Keep S7; Evernote S4 | Web Push + Notifications API; iOS only for installed PWA on 16.4+ S17 | scheduling needs server for closed-app delivery. Stage 6: "Remind me…" in the note menu; time kept in the note's properties so it syncs; announced by an in-app message and a system notification (after permission) while the app is open or when it returns to the front. A closed app cannot be woken: that needs a push service (VAPID keys, a push server) which is not built, so a reminder that came due while closed appears on next open | S6 | Done |
 | G05 | Location reminders | Keep S7 | **Blocked-web**: browsers have no geofencing | alternative: native wrapper (S8) or time-based reminder with place in the text | S8 | Blocked-web |
 | G06 | Calendar view of notes, tasks and exams | Evernote S4; Notion S1 | month/agenda; M agenda | none | S3 | Done |
 | G07 | Flashcards written inside notes | RemNote S11; Logseq `#card` S9; Notability S12 | `Q:: A` lines; review screen (the `==` shorthand was not built: it clashes with highlight) | none | S2 | Done |
@@ -167,8 +167,8 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | I02 | Export to HTML and PDF; print | Bear S14 | print stylesheet; PDF through print dialog | none | S2 | Done |
 | I03 | Full backup and restore (JSON) | Joplin S8; Standard Notes backups S13 | settings | file is **unencrypted** unless S4 encryption is on; UI says so | S1 | Done |
 | I04 | Import Markdown files | Obsidian Importer S2; Joplin S8 | file picker, multi-select | sanitise HTML in Markdown | S1 | Done |
-| I05 | Import Evernote ENEX, Notion, Obsidian vaults | Joplin ENEX S8; Notion Evernote import S1 | file picker | ENEX parser in a worker | S6 | Planned |
-| I06 | Open file formats, optional local folder storage | Obsidian S2; Logseq S9 | File System Access API on Chromium only | Safari lacks it S17; alternative: ZIP export/import | S6 | Planned |
+| I05 | Import Evernote ENEX, Notion, Obsidian vaults | Joplin ENEX S8; Notion Evernote import S1 | file picker | ENEX parser in a worker. Stage 6: Evernote .enex (formatting, lists, tasks, tags, dates), Notion Markdown export zip, Obsidian vault folder or zip, any Markdown folder or zip; a preview before import; folders become notebooks. Not imported: pictures and files (counted and reported), Notion databases (CSV), Obsidian plugins and canvas | S6 | Done |
+| I06 | Open file formats, optional local folder storage | Obsidian S2; Logseq S9 | File System Access API on Chromium only | Safari lacks it S17; alternative: ZIP export/import. Stage 6: ZIP export of Markdown files in notebook folders with front matter, and the importers read the same format back. Not built: live storage in a local folder (File System Access API, Chromium only) | S6 | In progress |
 | I07 | Scheduled encrypted email backup | Standard Notes S13 | server feature | needs S4 server + mail | S6 | Backlog |
 | I08 | Anki deck export (cloze-compatible) | Anki S16 | download `.txt` first, `.apkg` later | `.apkg` is SQLite + media zip, heavy | S3 | Done |
 
@@ -176,12 +176,12 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 
 | ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
 |---|---|---|---|---|---|---|
-| J01 | Web clipper (article, simplified, full page, screenshot) | Evernote S4; Notion S1; Joplin S8 | browser extension (MV3) | separate package; host permissions are broad, so request on demand | S6 | Planned |
-| J02 | Email-to-note | Evernote S4; Joplin S8 | per-user address | server + mail ingestion, spam and size limits | S6 | Planned |
+| J01 | Web clipper (article, simplified, full page, screenshot) | Evernote S4; Notion S1; Joplin S8 | browser extension (MV3) | separate package; host permissions are broad, so request on demand. Stage 6: a bookmarklet that opens a new note with the page title, address and selected text (uses the share-target route). Not built: the browser extension, full-page and screenshot clipping, simplified article view | S6 | In progress |
+| J02 | Email-to-note | Evernote S4; Joplin S8 | per-user address | server + mail ingestion, spam and size limits. Stage 6: an inbox endpoint with a token for any inbound-mail service that can call a web address (JSON or form; sender recorded; tagged "email"). Not built: a mail address of our own, which needs a public mail server | S6 | In progress |
 | J03 | Share into the app from other apps | Bear share extension S14 | Android PWA: Web Share Target; iOS: **Blocked-web** | alternative on iOS: bookmarklet and paste, or native wrapper | S6 | Blocked-web (iOS) |
 | J04 | Home-screen widgets | Notion mobile widgets S1; Apple widgets S6; Keep S7 | **Blocked-web** | alternative: PWA shortcuts (long-press icon) in S1, native widgets in S8 | S8 | Blocked-web |
 | J05 | Siri / Shortcuts / system automation | Bear S14 | **Blocked-web** | alternative: URL scheme `/new?title=` that Shortcuts can open | S6 | Blocked-web |
-| J06 | Public API and webhooks, Zapier/IFTTT | Notion API S1; Evernote Zapier S4 | settings | scoped tokens, rate limits | S6 | Planned |
+| J06 | Public API and webhooks, Zapier/IFTTT | Notion API S1; Evernote Zapier S4 | settings | scoped tokens, rate limits. Stage 6: personal tokens (inbox, read, write; stored hashed, shown once, 20 per account), REST: add, list and read notes; signed webhooks on note changes (https and public addresses only, resolved-address check at send time, paused after 10 failures). Not built: ready-made Zapier or IFTTT apps (they can use the webhook and API), scoped tokens per notebook, updating or deleting notes through the API; unavailable on end-to-end encrypted accounts | S6 | Done |
 | J07 | Plugins and themes | Obsidian S2; Joplin S8; Logseq S9; Anki add-ons S16 | settings | sandbox plugins in iframes/workers; none ship until API is stable | S8 | Backlog |
 | J08 | Browser new-tab quick entry | Notion New Tab extension S1 | extension | same package as J01 | S6 | Backlog |
 | J09 | Calendar, Slack and email integrations | Evernote Pro S4 | OAuth | tokens server-side only | S6 | Backlog |

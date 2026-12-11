@@ -455,3 +455,13 @@ export async function reconcileSpaces(deps: SyncDeps, spaces: SpaceRow[]): Promi
   }
   return changed;
 }
+
+/* ---------------------------------------------------------------- connections: API tokens, email-in, webhooks (J02, J06) */
+export interface TokenRow { id: string; name: string; scope: 'inbox' | 'read' | 'write'; created: number; lastUsed: number | null }
+export interface HookRow { id: string; url: string; created: number; lastStatus: number | null; failures: number }
+export const tokenList = async (deps: SyncDeps) => (await authed(deps, '/api/tokens/list')).tokens as TokenRow[];
+export const tokenCreate = async (deps: SyncDeps, name: string, scope: TokenRow['scope']) => (await authed(deps, '/api/tokens/create', { name, scope })) as unknown as { token: string; row: TokenRow };
+export const tokenDelete = async (deps: SyncDeps, id: string) => { await authed(deps, '/api/tokens/delete', { id }); };
+export const hookList = async (deps: SyncDeps) => (await authed(deps, '/api/hooks/list')).hooks as HookRow[];
+export const hookCreate = async (deps: SyncDeps, url: string) => (await authed(deps, '/api/hooks/create', { url })) as unknown as { secret: string; row: HookRow };
+export const hookDelete = async (deps: SyncDeps, id: string) => { await authed(deps, '/api/hooks/delete', { id }); };

@@ -40,6 +40,8 @@ python3 tests/e2e/flow_stage1_polish.py  # code highlighting, Markdown source, s
 python3 tests/e2e/axe_stage1_polish.py   # axe on those screens
 python3 tests/e2e/flow_offline.py        # app opens, shows notes and edits with no network (preview server on 4173)
 python3 tests/e2e/flow_stage5.py   # share links, password links, the public viewer, shared notebooks with roles (own server on 4180)
+python3 tests/e2e/flow_stage6.py   # reminders, import, export, connections (own server on 4180)
+python3 tests/e2e/axe_stage6.py    # axe on the Stage 6 dialogs (preview server on 4173)
 python3 tests/e2e/axe_stage5.py    # axe on the share dialogs, the viewer and the shared-notebook dialogs
 python3 tests/e2e/axe_stage4_3.py    # axe on the sync dialog (also starts its own server)
 python3 tests/e2e/screenshots.py     # writes screenshots/ (git-ignored)

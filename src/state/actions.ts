@@ -9,6 +9,10 @@ import type { BackupFile, Note, Notebook, PMNode } from '../domain/types';
 import { createNote, docToText, duplicateNote, isExpiredTrash, validateNote } from '../domain/notes';
 import { SearchIndex } from '../domain/search';
 import { markdownToDoc } from '../domain/markdown';
+import { readZip } from '../domain/zip';
+import { parseEnex, planMarkdownFiles, trimCommonFolder, exportMarkdownZip, type ImportPlan, type ImportSource } from '../domain/importers';
+import { withReminder, markReminded, dueReminders, reminderOf } from '../domain/reminders';
+import { tokenList as tokenListSync, tokenCreate as tokenCreateSync, tokenDelete as tokenDeleteSync, hookList as hookListSync, hookCreate as hookCreateSync, hookDelete as hookDeleteSync, type TokenRow } from '../sync/engine';
 import { buildSample } from '../domain/sample';
 import { TEMPLATES } from '../domain/templates';
 import { makeBackup, parseBackup, planRestore } from '../domain/backup';
@@ -109,7 +113,7 @@ export async function init() {
   try {
     repo = watched(await openRepo());
     repo.setSyncOn(!!(await repo.sync.get('account'))); // before any write below, so nothing goes untracked
-    startSync();
+    startSync(); startReminders();
     // the roles we last saw, so a shared note stays read-only when the app opens offline or before the first sync
     const savedSpaces = await repo.sync.get<import('../sync/engine').SpaceRow[]>('spaces');
     if (Array.isArray(savedSpaces) && repo && (await repo.sync.get('account'))) store.set((st) => ({ sync: { ...st.sync, spaces: savedSpaces } }));
@@ -1588,3 +1592,119 @@ export const spaces = {
 
 /** Closes the invitation dialog and clears the invitation from the address. */
 export function closeJoin() { if (/^#\/join\//.test(location.hash)) history.replaceState(null, '', '#/all'); store.set({ pendingJoin: null }); closeDialog(); }
+
+
+/* --------------------------------------------------------------- import and open formats (I05, I06) */
+
+const MAX_IMPORT_FILE = 300_000_000;
+/** Reads the chosen files (a zip, .enex, or Markdown files) into a plan the person can look at before anything is created. */
+export async function planImportFiles(source: ImportSource, files: File[]): Promise<ImportPlan> {
+  const md: { path: string; text: string }[] = []; const skipped: string[] = []; let lost = 0; const notes: ImportPlan['notes'] = [];
+  for (const f of files) {
+    if (f.size > MAX_IMPORT_FILE) { skipped.push(`${f.name} (larger than 300 MB)`); continue; }
+    if (/\.zip$/i.test(f.name)) {
+      const z = await readZip(new Uint8Array(await f.arrayBuffer())); skipped.push(...z.skipped);
+      const dec = new TextDecoder();
+      for (const e of z.files) {
+        if (/\.enex$/i.test(e.name)) { const p = parseEnex(dec.decode(e.data), []); notes.push(...p.notes); lost += p.attachmentsLost; }
+        else if (/\.(md|markdown|txt)$/i.test(e.name)) md.push({ path: e.name, text: dec.decode(e.data) });
+        else skipped.push(e.name);
+      }
+    } else if (/\.enex$/i.test(f.name)) { const p = parseEnex(await f.text(), []); notes.push(...p.notes); lost += p.attachmentsLost; }
+    else if (/\.(md|markdown|txt)$/i.test(f.name)) md.push({ path: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name, text: await f.text() });
+    else skipped.push(f.name);
+  }
+  const mdPlan = planMarkdownFiles(md, source === 'enex' ? 'markdown' : source);
+  const all = [...notes, ...(source === 'markdown' ? mdPlan.notes : trimCommonFolder(mdPlan.notes))];
+  return { notes: all, skipped: [...skipped, ...mdPlan.skipped], attachmentsLost: lost + mdPlan.attachmentsLost };
+}
+
+/** Creates the notebooks and notes of a plan. Folders become notebooks (nested up to the depth limit, deeper ones joined into one name). */
+export async function applyImportPlan(plan: ImportPlan, intoNotebook: string | null = null): Promise<number> {
+  if (!repo) return 0;
+  const made = new Map<string, string | null>(); made.set('', intoNotebook);
+  const nbFor = (folder: string[]): string | null => {
+    if (!folder.length) return intoNotebook;
+    const segs = folder.length > MAX_NOTEBOOK_DEPTH - 1 ? [...folder.slice(0, MAX_NOTEBOOK_DEPTH - 2), folder.slice(MAX_NOTEBOOK_DEPTH - 2).join(' / ')] : folder;
+    let parent = intoNotebook; let key = '';
+    for (const seg of segs) {
+      key += `/${seg}`; const known = made.get(key);
+      if (known !== undefined) { parent = known; continue; }
+      const existing = Object.values(store.get().notebooks).find((b) => b.state === 'active' && b.parentId === parent && b.name === seg.slice(0, 80));
+      const id = existing ? existing.id : (saveNotebook(null, seg, Object.keys(store.get().notebooks).length % NOTEBOOK_HUE_COUNT, parent) || null);
+      made.set(key, id); parent = id;
+    }
+    return parent;
+  };
+  let n = 0;
+  for (const p of plan.notes) {
+    try {
+      const { title, doc } = markdownToDoc(p.md, p.title);
+      const fields = await fieldsFromImport(p.pairs);
+      const created = createNote({ title: title || p.title, doc, deviceId, notebookId: nbFor(p.folder), tags: p.tags, properties: Object.keys(fields).length ? { fields } : {} });
+      commit(p.created || p.updated ? { ...created, createdAt: p.created ?? p.updated ?? created.createdAt, updatedAt: p.updated ?? p.created ?? created.updatedAt } : created);
+      n++;
+    } catch { /* one bad note must not stop the rest */ }
+    if (n % 50 === 49) await new Promise((r) => setTimeout(r, 0)); // let the page breathe on big imports
+  }
+  return n;
+}
+const NOTEBOOK_HUE_COUNT = 8;
+
+/** Every note as a Markdown file in a folder named like its notebook, in one zip. */
+export function exportMarkdownZipFile() {
+  const s = store.get(); const nbs = s.notebooks;
+  const pathOf = (id: string | null): string[] => { const out: string[] = []; let cur = id ? nbs[id] : undefined; let guard = 0; while (cur && guard++ < 10) { out.unshift(cur.name); cur = cur.parentId ? nbs[cur.parentId] : undefined; } return out; };
+  const list = Object.values(s.notes).filter((n) => n.state !== 'trashed' && !n.lock).map((n) => ({ id: n.id, title: n.title, text: n.text, tags: n.tags, notebookId: n.notebookId, createdAt: n.createdAt, updatedAt: n.updatedAt, md: noteToMarkdown({ title: '', doc: n.doc }) }));
+  const bytes = exportMarkdownZip(list, pathOf);
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/zip' })); const a = document.createElement('a');
+  a.href = url; a.download = `marginalia-markdown-${new Date().toISOString().slice(0, 10)}.zip`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast(`Exported ${list.length} note${list.length === 1 ? '' : 's'} as Markdown files${Object.values(s.notes).some((n) => n.lock) ? '. Locked notes are not included.' : ''}`, 'success');
+}
+
+/* --------------------------------------------------------------- reminders (G04) */
+
+export function setReminder(id: string, at: number | null) {
+  const n = store.get().notes[id]; if (!n) return;
+  commit(touch(n, { properties: withReminder(n, at) }));
+  if (at !== null) { toast(`Reminder set for ${new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`, 'success'); void askNotifyPermission(); }
+}
+export const notifyPermission = (): 'granted' | 'denied' | 'default' | 'unsupported' => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
+export async function askNotifyPermission(): Promise<string> {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'default') return notifyPermission();
+  try { return await Notification.requestPermission(); } catch { return 'denied'; }
+}
+/** Announces reminders whose time has come. Runs while the app is open (and when it comes back to the front); a closed app cannot be woken without a push service. */
+export function checkReminders(now = Date.now()): number {
+  const due = dueReminders(Object.values(store.get().notes), now);
+  due.slice(0, 5).forEach((n) => {
+    commit(touch(n, { properties: markReminded(n) }));
+    const title = n.title || 'Untitled note';
+    toast(`Reminder: ${title}`, 'info', { label: 'Open', run: () => openNote(n.id) });
+    if (notifyPermission() === 'granted') {
+      const show = (reg?: ServiceWorkerRegistration) => { try { if (reg) void reg.showNotification('Reminder', { body: title, tag: `remind-${n.id}`, data: { id: n.id } }); else new Notification('Reminder', { body: title, tag: `remind-${n.id}` }); } catch { /* the toast already told them */ } };
+      if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(show, () => show()); else show();
+    }
+  });
+  if (due.length > 5) { due.slice(5).forEach((n) => commit(touch(n, { properties: markReminded(n) }))); toast(`${due.length - 5} more reminders were due. See them in the Reminders list.`, 'info'); }
+  return due.length;
+}
+let reminderTimer: ReturnType<typeof setInterval> | null = null;
+export function startReminders() {
+  if (reminderTimer) return;
+  reminderTimer = setInterval(() => checkReminders(), 20_000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
+  setTimeout(() => checkReminders(), 1500);
+}
+export const reminderInfo = (id: string) => { const n = store.get().notes[id]; return n ? reminderOf(n) : null; };
+
+/* --------------------------------------------------------------- connections: tokens, email-in, webhooks (J02, J06) */
+
+export const connections = {
+  tokens: () => tokenListSync(syncDeps()),
+  createToken: (name: string, scope: TokenRow['scope']) => tokenCreateSync(syncDeps(), name, scope),
+  deleteToken: (id: string) => tokenDeleteSync(syncDeps(), id),
+  hooks: () => hookListSync(syncDeps()),
+  createHook: (url: string) => hookCreateSync(syncDeps(), url),
+  deleteHook: (id: string) => hookDeleteSync(syncDeps(), id),
+};

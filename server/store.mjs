@@ -68,7 +68,7 @@ export class SqliteStore {
     const u = this.db.prepare('SELECT email, salt, hash FROM users WHERE id = ?').get(userId);
     if (!u || !timingSafeEqual(scryptSync(password, u.salt, 64), Buffer.from(u.hash, 'hex'))) return false;
     this.db.exec('BEGIN IMMEDIATE');
-    try { for (const sp of this.db.prepare('SELECT id FROM spaces WHERE owner_id = ?').all(userId)) this.dropSpace(sp.id); this.db.prepare('DELETE FROM members WHERE user_id = ?').run(userId); for (const t of ['blobs', 'cids', 'records', 'sessions', 'enc', 'mfa', 'passkeys', 'shares']) this.db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(userId); this.db.prepare('DELETE FROM users WHERE id = ?').run(userId); this.db.exec('COMMIT'); }
+    try { for (const sp of this.db.prepare('SELECT id FROM spaces WHERE owner_id = ?').all(userId)) this.dropSpace(sp.id); this.db.prepare('DELETE FROM members WHERE user_id = ?').run(userId); for (const t of ['blobs', 'cids', 'records', 'sessions', 'enc', 'mfa', 'passkeys', 'shares', ...(this.tokensOf ? ['api_tokens', 'hooks'] : [])]) this.db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(userId); this.db.prepare('DELETE FROM users WHERE id = ?').run(userId); this.db.exec('COMMIT'); }
     catch (e) { this.db.exec('ROLLBACK'); throw e; }
     return true;
   }
