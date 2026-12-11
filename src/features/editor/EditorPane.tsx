@@ -22,6 +22,8 @@ import { toggleFocus, toggleOutline, closeSplit, openInNewWindow, openDay, expor
 import type { Note } from '../../domain/types';
 import type { FileMeta } from '../../domain/files';
 import { useStore, store } from '../../state/store';
+import { LANGUAGES } from '../../editor/code';
+import { SourceDialog } from './SourceDialog';
 import { LockedNotePane } from './LockedNotePane';
 import { docToText } from '../../domain/notes';
 import {
@@ -146,6 +148,11 @@ function Toolbar({ editor, onLink, outliner, onPick, phone, onRecord, onDictate,
       <span className="tb-sep" role="separator" />
       {B('quote', 'Quote', s.quote, () => c().toggleBlockquote().run(), false, `${mod}⇧B`)}
       {B('code', 'Code block', s.code, () => c().toggleCodeBlock().run(), false, `${mod}Alt+C`)}
+      {s.code && (
+        <select className="tb-select" aria-label="Code language" value={String(editor.getAttributes('codeBlock').language ?? '')} onChange={(e) => c().updateAttributes('codeBlock', { language: e.target.value || null }).run()}>
+          {LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+        </select>
+      )}
       {B('divider', 'Divider', false, () => c().setHorizontalRule().run())}
       {B('link', 'Link', s.link, onLink)}
       {B('cloze', 'Hide selection as a flashcard blank', false, () => makeCloze(editor))}
@@ -249,6 +256,7 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
   const trashed = note.state === 'trashed';
   const [linkOpen, setLinkOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState(false);
   const [mathEdit, setMathEdit] = useState<MathEditDetail | null>(null);
   const outlineOpen = useStore((s) => s.outlineOpen);
   const phone = useIsPhone();
@@ -472,6 +480,7 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
     note.state === 'archived'
       ? { label: 'Unarchive', icon: 'archive' as const, onSelect: () => unarchiveNote(note.id) }
       : { label: 'Archive', icon: 'archive' as const, onSelect: () => { flush(); archiveNote(note.id); }, disabled: trashed },
+    { label: 'Markdown source…', icon: 'code' as const, onSelect: () => { flush(); setSourceOpen(true); }, disabled: trashed },
     note.lock
       ? { label: 'Remove the lock', icon: 'lock' as const, onSelect: () => { flush(); void removeLock(note.id); } }
       : { label: 'Lock this note…', icon: 'lock' as const, onSelect: () => { flush(); openDialog({ kind: 'lockNote', id: note.id }); }, disabled: trashed },
@@ -535,6 +544,7 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
       <input ref={imgInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden aria-label="Choose pictures" onChange={(e) => { void insertFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={camInput} type="file" accept="image/*" capture="environment" hidden aria-label="Take a photo" onChange={(e) => { void insertFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
       <input ref={fileInput} type="file" multiple hidden aria-label="Choose files to attach" onChange={(e) => { void insertFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      {sourceOpen && editor && <SourceDialog editor={editor} onClose={() => setSourceOpen(false)} />}
       {linkOpen && editor && <LinkDialog editor={editor} onClose={() => setLinkOpen(false)} />}
       {editor && !trashed && <SlashMenu editor={editor} />}
       {editor && !trashed && <SuggestMenu editor={editor} noteId={note.id} />}

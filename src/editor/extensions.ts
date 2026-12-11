@@ -6,6 +6,7 @@ import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table
 import { Details, DetailsSummary, DetailsContent } from '@tiptap/extension-details';
 import { Extension, InputRule } from '@tiptap/core';
 import { isSafeUrl } from '../domain/sanitize';
+import { CodeBlock } from './code';
 import { MathInline, MathBlock } from './math';
 import { Find } from './find';
 import { WikiLink } from './wikiLink';
@@ -36,9 +37,11 @@ const DashChecklist = Extension.create({
 export function buildExtensions() {
   return [
     StarterKit.configure({
+      codeBlock: false,
       heading: { levels: [1, 2, 3] },
       link: { openOnClick: false, autolink: true, defaultProtocol: 'https', isAllowedUri: (url, ctx) => ctx.defaultValidate(url) && isSafeUrl(url) },
     }),
+    CodeBlock,
     Highlight,
     TaskList,
     TaskItem.configure({ nested: true }),

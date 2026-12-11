@@ -16,6 +16,7 @@ import { isSwatchId, cleanTagStyles, type TagStyle } from '../domain/colors';
 import { routeHref, type View, parseRoute } from '../app/route';
 import { LinkIndex, linkMention } from '../domain/links';
 import { sanitizeDoc } from '../domain/sanitize';
+import { sharedNote } from '../domain/share';
 import { dateKey, longDate, isDateKey, parseKey } from '../domain/dates';
 import { extractTasks, completeTask, setTaskDue, setTaskChecked } from '../domain/tasks';
 import { shouldSnapshot, versionId, versionsToPrune, type Version } from '../domain/versions';
@@ -898,6 +899,21 @@ export function linkMentionIn(sourceId: string, targetId: string): boolean {
 export function createNoteForLink(title: string): string {
   const n = createNote({ title: title.trim().slice(0, 300), deviceId, notebookId: store.get().route.view.kind === 'notebook' ? (store.get().route.view as { id: string }).id : null });
   commit(n);
+  return n.id;
+}
+
+/* --------------------------------------------------------------- share target (A09) */
+
+/** When the app is opened from the system share sheet (`?title=&text=&url=`), file what arrived as a new note in the inbox. */
+export function receiveShare(): string | null {
+  const p = new URLSearchParams(location.search);
+  const s = sharedNote(p);
+  const clean = () => history.replaceState(null, '', location.pathname + '#/all');
+  if (!s) { if (p.has('title') || p.has('text') || p.has('url')) clean(); return null; }
+  const n = createNote({ title: s.title, doc: s.doc, notebookId: null, tags: [], deviceId });
+  commit(n);
+  clean();
+  goView({ kind: 'all' }, n.id);
   return n.id;
 }
 

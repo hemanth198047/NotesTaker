@@ -66,6 +66,7 @@ function sanitizeNode(node: PMNode): PMNode | PMNode[] {
   if (node.type === 'tableCell' || node.type === 'tableHeader') clean.attrs = { colspan: intAttr(node.attrs?.colspan), rowspan: intAttr(node.attrs?.rowspan), colwidth: null };
   else if (node.type === 'listItem') { if (node.attrs?.collapsed === true) clean.attrs = { collapsed: true }; }
   else if (node.type === 'details') clean.attrs = { open: node.attrs?.open === true };
+  else if (node.type === 'codeBlock') { const l = node.attrs?.language; if (typeof l === 'string' && /^[a-z0-9+#-]{1,20}$/i.test(l)) clean.attrs = { language: l.toLowerCase() }; }
   else if (node.attrs && typeof node.attrs === 'object') clean.attrs = { ...node.attrs };
   if (isBlockType(node.type)) { // block ids are kept only when well formed; everything else stays as it was
     const bid = node.attrs?.bid; const a = { ...(clean.attrs ?? {}) } as Record<string, unknown>; delete a.bid;

@@ -31,7 +31,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | A06 | Archive and unarchive | Google Keep S7; Bear S14 | same | archived notes stay searchable on request | S1 | Done |
 | A07 | Trash, restore, delete forever, retention window (30 days) | baseline; Keep archive recovery S7 | same; confirm before delete forever | purge job runs on app start | S1 | Done |
 | A08 | Note colour | Google Keep S7 | colour chip in note menu; accessible names, never colour-only | contrast checked per theme | S2 | Done |
-| A09 | Quick capture (one-key new note, share target, quick note) | Apple Quick Note S6; Notion fast entry S1 | D: `N` and global palette; M: FAB + PWA shortcut; share target needs installed PWA (Android) | iOS Safari has no Web Share Target; alternative: paste/`/new?text=` URL | S1 (in-app) / S6 (share target) | In progress |
+| A09 | Quick capture (one-key new note, share target, quick note) | Apple Quick Note S6; Notion fast entry S1 | D: `N` and global palette; M: FAB + PWA shortcut; share target needs installed PWA (Android) | iOS Safari has no Web Share Target; alternative: paste/`/new?text=` URL | S1 (in-app) / S6 (share target) | Done |
 | A10 | Multi-select and bulk actions | baseline | D: checkbox on hover/shift-click; M: long-press | confirm destructive bulk actions | S2 | Done |
 | A11 | List density and card view | Keep S7 (single/multi column); Apple Notes S6 (thumbnail cards) | list default; card grid on D/T | none | S2 | Done |
 | A12 | Two notes side by side | Notability Multi-Note S12; Obsidian panes S3 | D/T only; M shows one at a time | needs ≥ 900 px width | S2 | Done |
@@ -42,10 +42,10 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
 |---|---|---|---|---|---|---|
 | B01 | Rich text: headings, bold, italic, underline, strike, highlight, quote, lists | baseline; Bear S14, Evernote S4 | D: toolbar + shortcuts; M: scrollable toolbar above keyboard | content stored as sanitised ProseMirror JSON | S1 | Done |
-| B02 | Markdown shortcuts while typing, and Markdown source mode | Bear S14; Joplin S8; Obsidian S2; Standard Notes S13 | shortcuts all sizes; source view D/T | round-trip fidelity tested for supported nodes | S1 (shortcuts) / S2 (source mode) | In progress |
+| B02 | Markdown shortcuts while typing, and Markdown source mode | Bear S14; Joplin S8; Obsidian S2; Standard Notes S13 | shortcuts all sizes; source view D/T | round-trip fidelity tested for supported nodes | S1 (shortcuts) / S2 (source mode) | Done |
 | B03 | Checklists with tap-to-complete | Apple Notes S6; Keep S7; Bear S14 | same; 44 px touch targets | none | S1 | Done |
 | B04 | Tables | Apple Notes S6; Bear S14; Notion S1 | D/T: edit controls; M: horizontal scroll | wide tables need scroll container | S2 | Done |
-| B05 | Code blocks with syntax highlighting | Notion S1; RemNote S11; Standard Notes code editor S13 | same | highlighter adds bundle weight, lazy-load | S1 (blocks) / S2 (highlighting) | In progress |
+| B05 | Code blocks with syntax highlighting | Notion S1; RemNote S11; Standard Notes code editor S13 | same | highlighter adds bundle weight, lazy-load | S1 (blocks) / S2 (highlighting) | Done |
 | B06 | Math: inline and block LaTeX | RemNote S11; Joplin S8; Notion S1 | same | KaTeX (MIT) lazy-loaded; also needed for flashcards | S2 | Done |
 | B07 | Links and web embeds | Notion S1; Logseq S9; RemNote S11 | link editing popover; embeds sandboxed iframes | embeds contact third parties: off by default, user opt-in | S1 (links) / S5 (embeds) | In progress |
 | B08 | Collapsible sections | Bear fold sections S14; Logseq S9 | same | none | S2 | Done |
@@ -84,7 +84,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
 |---|---|---|---|---|---|---|
 | D01 | Full-text search with highlighted snippets and typo tolerance | baseline; Evernote S4 | `/` focuses search on D; M: search tab | local index (MiniSearch, MIT); index kept in memory, rebuilt from IndexedDB | S1 | Done |
-| D02 | Filters by notebook, tag, type, colour, date | Keep filters S7; Evernote operators S4 | filter chips | none | S1 (notebook, tag, state) / S2 (rest) | In progress |
+| D02 | Filters by notebook, tag, type, colour, date | Keep filters S7; Evernote operators S4 | filter chips | none | S1 (notebook, tag, state) / S2 (rest) | Done |
 | D03 | Saved searches | Apple smart folders S6; Evernote S4 | sidebar section | same as C09 | S2 | Done |
 | D04 | Quick switcher and command palette | Obsidian S2 | `Ctrl/Cmd+K`; M: search button opens the same sheet | keyboard and screen-reader tested | S1 | Done |
 | D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Evernote S4; OneNote audio search S5 | same | PDF text and picture text (OCR) are searched since 3.2; recording transcripts are searched since 3.3; OCR runs on-device | S3 | Done |

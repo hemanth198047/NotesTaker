@@ -334,3 +334,17 @@ export function markdownToDoc(md: string, fallbackTitle = ''): ImportedMarkdown 
   const doc = sanitizeDoc(blocks.length ? { type: 'doc', content: blocks } : emptyDoc());
   return { title: title.slice(0, 300), doc, text: docToText(doc) };
 }
+
+const countTypes = (n: PMNode, into: Record<string, number> = {}) => { into[n.type] = (into[n.type] ?? 0) + 1; for (const c of n.content ?? []) countTypes(c, into); return into; };
+const KIND_NAMES: Record<string, string> = { image: 'pictures', attachment: 'attachments', mathBlock: 'maths blocks', mathInline: 'inline maths', footnote: 'footnotes', blockEmbed: 'block embeds', queryBlock: 'live queries', wikiLink: 'note links', details: 'collapsible sections', table: 'tables', sketch: 'sketches', embed: 'web embeds' };
+/** Kinds of content that would not survive a trip through Markdown, in plain words, so source mode can warn before replacing the note. */
+export function markdownLoss(doc: PMNode): string[] {
+  const before = countTypes(doc);
+  const after = countTypes(markdownToDoc(docToMarkdown(doc)).doc);
+  const lost: string[] = [];
+  for (const [type, n] of Object.entries(before)) {
+    if (!KIND_NAMES[type]) continue;
+    if ((after[type] ?? 0) < n) lost.push(KIND_NAMES[type]);
+  }
+  return lost;
+}

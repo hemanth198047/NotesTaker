@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { store, useStore } from '../state/store';
 import {
-  closeNote, go, goView, handleRouteChange, init, newNote, openDialog, openNote, setOnline, toggleFocus,
+  closeNote, go, goView, handleRouteChange, init, newNote, receiveShare, openDialog, openNote, setOnline, toggleFocus,
 } from '../state/actions';
 import { Sidebar } from '../features/sidebar/Sidebar';
 import { NoteList, listIds } from '../features/list/NoteList';
@@ -210,7 +210,7 @@ export function App() {
     window.addEventListener('hashchange', handleRouteChange);
     window.addEventListener('online', () => setOnline(true));
     window.addEventListener('offline', () => setOnline(false));
-    void init().then(handleRouteChange);
+    void init().then(() => { if (!receiveShare()) handleRouteChange(); });
     handleRouteChange();
     return () => window.removeEventListener('hashchange', handleRouteChange);
   }, []);

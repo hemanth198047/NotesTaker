@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AGE_LABELS, KIND_LABELS, NO_FILTER, applyFilter, isFiltering, type Age, type ContentKind, type ListFilter } from '../../domain/listFilter';
+import { SWATCHES } from '../../domain/colors';
 import { MenuButton } from '../../ui/Menu';
 import { swatchById } from '../../domain/colors';
 import { useStore, type ListView } from '../../state/store';
@@ -111,12 +113,14 @@ function NotesListInner() {
     return notesForView(all, view, Object.values(notebooks));
   }, [all, view, notebooks, smart]);
   const alreadySaved = view.kind === 'search' && savedQueries.some((x) => x.kind === 'search' && x.query.text.toLowerCase() === q.trim().toLowerCase());
-  const rows = results ? results.map((r) => r.note) : plain;
+  const [filter, setFilter] = useState<ListFilter>(NO_FILTER);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const rows = useMemo(() => applyFilter(results ? results.map((r) => r.note) : plain, filter), [results, plain, filter]);
   listIds.current = rows.map((r) => r.id);
 
   // Selection belongs to one list: leaving the view clears it, and Esc clears it.
   const viewKey = JSON.stringify(view);
-  useEffect(() => { clearSelection(); }, [viewKey]);
+  useEffect(() => { clearSelection(); setFilter(NO_FILTER); }, [viewKey]);
   useEffect(() => {
     if (!selection.length) return;
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role="dialog"]')) clearSelection(); };
@@ -179,6 +183,19 @@ function NotesListInner() {
         {q && <button type="button" className="icon-btn small" aria-label="Clear search" onClick={() => { setQuery(''); searchRef.current?.focus(); }}><Icon name="x" size={16} /></button>}
       </div>
 
+      <div className="filter-bar">
+        <button type="button" className={`fchip${isFiltering(filter) ? ' on' : ''}`} aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}><Icon name="filter" size={14} /> Filter{isFiltering(filter) ? ` (${[filter.color, filter.age, filter.kind].filter(Boolean).length})` : ''}</button>
+        {isFiltering(filter) && <button type="button" className="fchip" onClick={() => setFilter(NO_FILTER)}><Icon name="x" size={14} /> Clear filters</button>}
+      </div>
+      {filterOpen && (
+        <div className="filter-panel" role="group" aria-label="Filter notes">
+          <fieldset><legend>Edited</legend>{(Object.keys(AGE_LABELS) as Age[]).map((a) => <button key={a} type="button" className={`fchip${filter.age === a ? ' on' : ''}`} aria-pressed={filter.age === a} onClick={() => setFilter({ ...filter, age: filter.age === a ? null : a })}>{AGE_LABELS[a]}</button>)}</fieldset>
+          <fieldset><legend>Contains</legend>{(Object.keys(KIND_LABELS) as ContentKind[]).map((k) => <button key={k} type="button" className={`fchip${filter.kind === k ? ' on' : ''}`} aria-pressed={filter.kind === k} onClick={() => setFilter({ ...filter, kind: filter.kind === k ? null : k })}>{KIND_LABELS[k]}</button>)}</fieldset>
+          <fieldset><legend>Colour</legend>{SWATCHES.map((s) => <button key={s.id} type="button" className={`fchip${filter.color === s.id ? ' on' : ''}`} aria-pressed={filter.color === s.id} onClick={() => setFilter({ ...filter, color: filter.color === s.id ? null : s.id })}><span className="nb-dot" style={{ background: `var(--sw-${s.id})` }} aria-hidden="true" />{s.name}</button>)}</fieldset>
+        </div>
+      )}
+      {isFiltering(filter) && count === 0 && ready && all.length > 0 && <p className="list-note"><Icon name="info" size={16} /> No notes match these filters.</p>}
+
       {view.kind === 'smart' && smart && <p className="list-note"><Icon name="smart" size={16} /> {describeQuery(smart.query, Object.values(notebooks))}</p>}
       {view.kind === 'smart' && !smart && ready && <p className="list-note"><Icon name="alert" size={16} /> This smart folder no longer exists.</p>}
       {view.kind === 'trash' && count > 0 && <p className="list-note"><Icon name="info" size={16} /> Notes in Trash are deleted for good after {retention} days.</p>}
@@ -190,7 +207,7 @@ function NotesListInner() {
           <Empty view={view} q={q} hasAny={all.length > 0 || welcomeDone} />
         ) : (
           <ul className={`rows rows-${listView}`}>
-            {rows.map((n, i) => <NoteRow key={n.id} note={n} view={view} selected={route.noteId === n.id} segs={results?.[i].segs} retention={retention} ticked={selection.includes(n.id)} selecting={selection.length > 0} />)}
+            {rows.map((n) => <NoteRow key={n.id} note={n} view={view} selected={route.noteId === n.id} segs={results?.find((r) => r.note.id === n.id)?.segs} retention={retention} ticked={selection.includes(n.id)} selecting={selection.length > 0} />)}
           </ul>
         )}
       </div>
