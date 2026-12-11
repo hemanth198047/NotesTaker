@@ -2,18 +2,18 @@
 
 Rule: every web feature gets a row here. A row is only "Verified" after a test or a run proved it, and "Written" means the code exists but nobody has run it on a phone yet.
 
-**138 features.** Verified: 4. Written: 17. Not started: 117.
+**138 features.** Verified: 11. Written: 20. Not started: 107.
 
 | ID | Feature | Web app | Phone app | Note |
 |---|---|---|---|---|
 | A01 | Create, edit and view notes | Done | Written | Create, view and edit with the full web editor (every block type opens and saves unchanged). |
 | A02 | Autosave with visible save state ("Saving… / Saved / Offline, will sync") | Done | Written | Saves 0.9 s after typing stops and says "Saved". |
-| A03 | Duplicate a note | Done | Not started |  |
+| A03 | Duplicate a note | Done | Written | Make a copy, from Note details. |
 | A04 | Pin notes to top of list | Done | Written | Pin and unpin. |
-| A05 | Favorites / shortcuts list | Done | Not started |  |
-| A06 | Archive and unarchive | Done | Not started |  |
+| A05 | Favorites / shortcuts list | Done | Written | Favorite switch in Note details; a Favorites list in the Library. |
+| A06 | Archive and unarchive | Done | Written | Archived switch in Note details; an Archive list in the Library. |
 | A07 | Trash, restore, delete forever, retention window (30 days) | Done | Written | Trash and restore. Delete-forever and the 30-day purge are not on the phone yet. |
-| A08 | Note colour | Done | Not started |  |
+| A08 | Note colour | Done | Written | Pick a note colour in Note details. The list does not show note colours yet. |
 | A09 | Quick capture (one-key new note, share target, quick note) | Done | Not started |  |
 | A10 | Multi-select and bulk actions | Done | Not started |  |
 | A11 | List density and card view | Done | Not started |  |
@@ -37,21 +37,21 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | B16 | Outline (table of contents) panel | Done | Not started |  |
 | B17 | Inline calculations ("math notes") | Done | Not started |  |
 | B18 | Footnotes | Done | Not started |  |
-| C01 | Notebooks (one per course or subject) | Done | Written | Filter the list by notebook. Creating and editing notebooks is not done yet. |
-| C02 | Nested notebooks and sections | Done | Not started |  |
-| C03 | Tags, including nested tags (`course/topic`) | Done | Not started |  |
-| C04 | Inline `#tags` in text | Done | Not started |  |
-| C05 | Wiki links `[[Note]]` and backlinks panel | Done | Written | Tapping a [[note link]] opens that note (verified in Chrome); no backlinks panel yet. |
-| C06 | Unlinked mentions | Done | Not started |  |
+| C01 | Notebooks (one per course or subject) | Done | Verified | Create, rename, recolour, move notes in, delete (notes move up, nothing is lost): rules tested in Node against the web app's own domain code; the screens have not run on a phone. Emoji and exam date are not editable on the phone yet. |
+| C02 | Nested notebooks and sections | Done | Verified | Nested notebooks to the web app's depth limit, with cycle and depth checks (tested); the list of a notebook includes its sub-notebooks. Moving a notebook to another parent has no screen yet. |
+| C03 | Tags, including nested tags (`course/topic`) | Done | Verified | Tags on a note, a nested tag tree with counts, filter by tag, rename or move a tag and everything under it, remove a tag (all tested). Tag colours and icons are not on the phone. |
+| C04 | Inline `#tags` in text | Done | Verified | Typing #tag in the text adds the tag, same code as the web (tested). |
+| C05 | Wiki links `[[Note]]` and backlinks panel | Done | Verified | Linked-from and links-to lists in Note details (tested); tapping a note link opens it. Making a link needs the web editor's typing shortcut, no picker yet. |
+| C06 | Unlinked mentions | Done | Written | Mentioned-in list (the finding is tested); turning a mention into a link is not on the phone yet. |
 | C07 | Graph view | Done | Not started |  |
 | C08 | Block references and transclusion | Done | Not started |  |
-| C09 | Smart folders (saved filters that stay current) | Done | Not started |  |
-| C10 | Properties (typed metadata) and table/board views | Done | Not started |  |
+| C09 | Smart folders (saved filters that stay current) | Done | Verified | Smart folders made on the web appear in the Library and stay current (tested). Making and editing them is not on the phone yet. |
+| C10 | Properties (typed metadata) and table/board views | Done | Written | Property values can be edited in Note details (text, number, date, checkbox, choice). Table and board views and defining properties are not on the phone yet. |
 | C11 | Relations and rollups | Done | Not started |  |
 | C12 | Canvas / whiteboard of notes | Done | Not started |  |
 | C13 | Tag icons and colours | Done | Not started |  |
 | C14 | Course dashboard: notes per course, next exam, due cards | Done | Not started |  |
-| D01 | Full-text search with highlighted snippets and typo tolerance | Done | Written | Simple text match on title and body. No typo tolerance, highlights or filters yet. |
+| D01 | Full-text search with highlighted snippets and typo tolerance | Done | Verified | The web app's own search index: ranked results, word starts and typos (tested). Highlighted snippets and attachment text are not on the phone yet. |
 | D02 | Filters by notebook, tag, type, colour, date | Done | Not started |  |
 | D03 | Saved searches | Done | Not started |  |
 | D04 | Quick switcher and command palette | Done | Not started |  |

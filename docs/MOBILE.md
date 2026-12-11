@@ -17,7 +17,7 @@ Sign in with the server address (your Notecary server, https), email and passwor
 The parity table `docs/MOBILE_PARITY.md` lists every feature with its phone status (`python3 scripts/mobile_parity.py` rewrites it).
 1. M1 (done): sign in, sync both ways, notebook filter, search, create/edit/pin/trash, read most block types, light and dark.
 2. M2 (done, see below): the rich editor, one embedded editing view using the web editor so every block type matches, with a native formatting bar. Still to do from the original M2: slash menu, find in note, link and formula entry boxes.
-3. M3: notebooks and tags management, backlinks, smart folders, properties and board, canvas.
+3. M3 (mostly done, see below): notebooks, tags, backlinks, smart folders, properties. Still to do from M3: graph view, block references, property table and board views, relations and rollups, canvas, course dashboard, filters and saved searches, quick switcher, find in note, slash menu.
 4. M4: media: images, files, camera, audio, scanning, OCR, handwriting, PDF.
 5. M5: study: flashcards, spaced repetition, exam planner, tasks, calendar, reminders and native location reminders, timer.
 6. M6: sharing and collaboration, shared notebooks, comments, import and export, backup.
@@ -27,7 +27,11 @@ The parity table `docs/MOBILE_PARITY.md` lists every feature with its phone stat
 ## The editor (M2)
 `src/editor-embed/` is the web app's own editor (the same TipTap extensions) in a bare page. `npm run build:editor` (run for you by `npm start` in `mobile/`) packs it into one HTML string, `mobile/src/editorHtml.ts` (generated, not committed, about 2.4 MB). The phone shows it in a web view and talks to it with small messages: the phone sends the note, theme and the list of notes (for note links); the page sends back the whole document after each edit, the toolbar state, and requests to open a note. Notes, navigation, title, toolbar, autosave and sync are native. Pictures and files inside notes come in M4.
 
+## Library and details (M3)
+`mobile/src/library.ts` holds the phone's note, notebook and tag operations as plain functions that call the web app's domain code (limits, nesting depth, what deleting a notebook does, inline tags, backlinks, smart queries, search). `tests/mobileLibrary.test.ts` runs them in Node. The Library sheet lists notes, favorites, archive, trash, smart folders, the notebook tree and the tag tree, with rename, recolour, sub-notebook and delete actions. Note details has notebook, tags, favorite, archive, colour, copy, properties and the linked, linking and mentioning notes.
+
 ## Checked so far
+- `tests/mobileLibrary.test.ts` (11 tests): body edits refresh text and inline tags; notebook creation limits (depth, cycles, shared parent); deleting moves notes and sub-notebooks up with nothing lost; tag rename and removal; backlinks, links and unlinked mentions; every list kind; search with typos.
 - `tests/e2e/flow_phone_editor.py` (real Chrome, phone-sized): the editor page renders headings, checklists, tables and maths; opening a note changes nothing; typing sends the document back with the table, maths and tasks intact; the bold, checklist and undo commands work; unsafe links are refused; tapping a note link asks the phone to open it; dark theme; trashed notes are read-only.
 - Unit tests (`tests/mobileStore.test.ts`): the web storage code runs unchanged on SQLite through the adapter; web and phone devices sync through the real server, including a picture and two edits to different paragraphs that merge.
 - `npx tsc --noEmit` in `mobile/` is clean, and `npx expo export` produces Android (Hermes) and iOS bundles, so the app compiles for both.
