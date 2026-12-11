@@ -67,7 +67,7 @@ async def main():
         # backup
         await pg.get_by_role('button', name='Settings').first.click(); await pg.wait_for_timeout(300)
         async with pg.expect_download() as d2:
-            await pg.get_by_role('button', name='Download').click()
+            await pg.get_by_role('button', name='Download', exact=True).click()
         dl2=await d2.value; bk=json.load(open(await dl2.path())); ok('backup json valid', bk.get('app')=='marginalia' and len(bk.get('notes',[]))>=10)
         # import md
         td=tempfile.mkdtemp(); f=os.path.join(td,'imported.md'); open(f,'w').write('# Imported heading note\n\n- [ ] task one\n- item\n\n**bold** text and <script>alert(1)</script> [x](javascript:alert(1))\n')

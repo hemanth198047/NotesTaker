@@ -14,6 +14,7 @@ import { cleanDefs, withField, type PropDef } from '../src/domain/props';
 import { LibrarySheet, type LibraryActions } from './src/LibrarySheet';
 import * as reminders from './src/reminders';
 import { sampleNotes } from './src/sample';
+import { syncMessage, RETRY_MS, isOffline } from './src/connection';
 import { MoreSheet } from './src/screens/More';
 import { AiSheet } from './src/screens/Ai';
 import { ExportNoteSheet } from './src/screens/Transfer';
@@ -63,8 +64,11 @@ export default function App() {
   const sync = useCallback(async () => {
     const d = depsRef.current; if (!d) return; setBusy(true); setStatus('Syncing…');
     try { const r = await syncOnce(d); await reload(); setStatus(r && typeof r === 'object' && 'conflicts' in r && (r as { conflicts: number }).conflicts ? 'Synced; some edits were kept as copies' : 'Up to date'); }
-    catch (e) { setStatus(e instanceof SyncError || e instanceof Error ? e.message : 'Sync failed'); } finally { setBusy(false); }
+    catch (e) { setStatus(syncMessage(e)); } finally { setBusy(false); }
   }, [reload]);
+  // Retry quietly: when the app returns to the front, and every minute while the last sync failed.
+  useEffect(() => { const sub = AppState.addEventListener('change', (st) => { if (st === 'active') void sync(); }); return () => sub.remove(); }, [sync]);
+  useEffect(() => { if (!isOffline(status) && !/^Sync failed/.test(status)) return; const t = setInterval(() => void sync(), RETRY_MS); return () => clearInterval(t); }, [status, sync]);
 
   useEffect(() => { (async () => {
     const repo = await openPhoneRepo(); repoRef.current = repo; deviceRef.current = await deviceIdOf(repo);
@@ -152,7 +156,7 @@ function ListScreen({ notes, notebooks, saved, index, filter, setFilter, actions
       <Button kind={sel ? 'primary' : 'quiet'} label={sel ? 'Cancel select' : 'Select'} onPress={() => setSel(sel ? null : new Set())} /></View>
     {sel && <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingTop: 6, flexWrap: 'wrap', alignItems: 'center' }} accessibilityRole="toolbar"><Text style={st.muted} accessibilityLiveRegion="polite">{sel.size} selected</Text>
       <Button kind="quiet" label="All shown" onPress={() => setSel(new Set(shown.map((n) => n.id)))} /><Button kind="quiet" label="Favorite" onPress={() => doBulk({ kind: 'favorite', on: true })} disabled={!sel.size} /><Button kind="quiet" label="Archive" onPress={() => doBulk({ kind: 'archive' })} disabled={!sel.size} /><Button kind="quiet" label="Tag" onPress={() => setBulkAsk('tag')} disabled={!sel.size} /><Button kind="quiet" label="Move" onPress={() => setBulkAsk('move')} disabled={!sel.size} /><Button kind="danger" label="Trash" onPress={() => setBulkAsk('trash')} disabled={!sel.size} /></View>}
-    {status ? <Text style={st.status} accessibilityLiveRegion="polite">{status}</Text> : null}
+    {status ? <Text style={[st.status, isOffline(status) && { backgroundColor: THEME.card, color: THEME.ink, fontWeight: '700' }]} accessibilityLiveRegion="polite">{status}</Text> : null}
     <FlatList data={shown} keyExtractor={(n) => n.id} contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 90 }}
       ListEmptyComponent={<Text style={st.muted}>{q ? 'No notes match that search.' : filter.kind === 'trash' ? 'Trash is empty.' : filter.kind === 'all' ? 'No notes here yet. Tap New note, or sync to bring in your web notes.' : 'Nothing here yet.'}</Text>}
       renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityState={{ selected: !!sel?.has(item.id) }} accessibilityLabel={`${sel?.has(item.id) ? 'Selected, ' : ''}${item.title || 'Untitled note'}${item.pinned ? ', pinned' : ''}${item.favorite ? ', favorite' : ''}`} onPress={() => (sel ? setSel(new Set(sel.has(item.id) ? [...sel].filter((x) => x !== item.id) : [...sel, item.id])) : onOpen(item.id))} onLongPress={() => !sel && setSel(new Set([item.id]))} style={[st.card, density === 'compact' && { minHeight: 44, paddingVertical: 8 }, sel?.has(item.id) && { borderColor: THEME.accent, borderWidth: 2 }]}>

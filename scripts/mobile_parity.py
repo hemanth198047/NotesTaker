@@ -121,6 +121,8 @@ PHONE = {
  'D03': ('Written', 'Searches saved on the web show in the list filter; saving new ones on the phone is not done.'),
  'L05': ('Not started', 'Web-only (installable PWA); not applicable to a native app.'),
  'J08': ('Not started', 'Web-only (browser new tab); not applicable to a native app.'),
+ 'F04': ('Written', 'Status line says "Offline" in plain words and the app retries on return to the front and every minute. Wording tested.'),
+ 'F08': ('Written', 'Unsent changes stay marked in the phone database (shared sync code), so a failed sync loses nothing and is retried. Not yet tested with a real outage.'),
  'L01': ('Written', 'Follows the phone\'s light or dark setting.'),
 }
 rows = []

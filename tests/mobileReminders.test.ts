@@ -19,3 +19,10 @@ describe('phone reminders', () => {
     const many = Array.from({ length: 80 }, (_, i) => at(`n${i}`, now + 10_000 + i * 1000)); expect(toSchedule(many, now)).toHaveLength(MAX_SCHEDULED);
   });
 });
+import { syncMessage, isOffline } from '../mobile/src/connection';
+describe('sync wording', () => {
+  it('says offline for network failures and keeps other messages', () => {
+    expect(isOffline(syncMessage(new TypeError('Network request failed')))).toBe(true); expect(syncMessage(new Error('Network error'))).toMatch(/saved on this phone/);
+    expect(syncMessage(new Error('Wrong password'))).toBe('Wrong password'); expect(syncMessage(null)).toMatch(/safe on this phone/);
+  });
+});

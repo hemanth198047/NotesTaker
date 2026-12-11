@@ -2,7 +2,7 @@
 
 Rule: every web feature gets a row here. A row is only "Verified" after a test or a run proved it, and "Written" means the code exists but nobody has run it on a phone yet.
 
-**138 features.** Verified: 11. Written: 102. Not started: 25.
+**138 features.** Verified: 11. Written: 104. Not started: 23.
 
 | ID | Feature | Web app | Phone app | Note |
 |---|---|---|---|---|
@@ -77,11 +77,11 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | F01 | Version history with restore | Done | Written | More > Version history: list, line diff against now, restore (restore itself is kept in history). Snapshots every 5 minutes of editing. |
 | F02 | Long retention of history | Done | Written | Choose 30 days, one year or forever in Version history. |
 | F03 | Offline-first operation | Done | Written | All notes live in the phone database; the list and editor work with no connection. |
-| F04 | Offline and connection states in UI | Done | Not started |  |
+| F04 | Offline and connection states in UI | Done | Written | Status line says "Offline" in plain words and the app retries on return to the front and every minute. Wording tested. |
 | F05 | Cross-device sync | Done | Verified | The web app's own sync engine runs on the phone storage; tests sign in on a "web" and a "phone" device against the real server: notes, notebooks and pictures cross both ways. |
 | F06 | Conflict handling (no silent data loss) | Done | Verified | Same merge code as the web: tests edit two different paragraphs on web and phone and both edits survive. No conflict screen on the phone yet. |
 | F07 | Choose or self-host storage | In progress | Not started |  |
-| F08 | Idempotent writes and failed-save retry queue | Done | Not started |  |
+| F08 | Idempotent writes and failed-save retry queue | Done | Written | Unsent changes stay marked in the phone database (shared sync code), so a failed sync loses nothing and is retried. Not yet tested with a real outage. |
 | G01 | Templates (lecture, Cornell, reading, problem set) | Done | Written | Tools > New from template: the same templates as the web. |
 | G02 | Daily notes / journal | Done | Written | Today's daily note from Tools > New from template, or any day from the Calendar. |
 | G03 | Tasks with due date and recurrence | Done | Written | Tools > Tasks: all checklist items, set or clear a date, tick (repeating tasks move to their next date). Logic tested in Node. |
