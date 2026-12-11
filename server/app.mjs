@@ -1,12 +1,14 @@
 // The sync server: one origin that serves the built app (dist/) and the /api. Node built-ins only.
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize, sep } from 'node:path';
 import { COLLECTIONS } from './store.mjs';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm', '.txt': 'text/plain', '.map': 'application/json', '.gz': 'application/gzip' };
-const ID_RE = /^[0-9A-Za-z_-]{3,64}$/;
-export const LIMITS = { body: 12 * 1024 * 1024, record: 4 * 1024 * 1024, batch: 200, page: 200 };
+const ID_RE = /^[0-9A-Za-z_.:-]{3,128}$/;
+const HASH_RE = /^[0-9a-f]{64}$/;
+export const LIMITS = { body: 12 * 1024 * 1024, blob: 52 * 1024 * 1024, record: 4 * 1024 * 1024, batch: 200, page: 200 };
 
 class Limiter {
   constructor(max, windowMs) { this.max = max; this.windowMs = windowMs; this.hits = new Map(); }
@@ -18,6 +20,16 @@ class Limiter {
 }
 
 const json = (res, status, body, extra = {}) => { const s = JSON.stringify(body); res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra }); res.end(s); };
+
+function readRaw(req, max) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const parts = [];
+    let over = false;
+    req.on('data', (c) => { size += c.length; if (over) return; if (size > max) { over = true; parts.length = 0; } else parts.push(c); }); // keep reading and drop the bytes, so the client receives our answer instead of a reset
+    req.on('end', () => (over ? reject(Object.assign(new Error('too large'), { status: 413 })) : resolve(Buffer.concat(parts))));
+    req.on('error', reject);
+  });
+}
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -50,6 +62,22 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
   async function api(req, res, url) {
     const ip = req.socket.remoteAddress ?? 'x';
     if (url.pathname === '/api/health') return json(res, 200, { ok: true });
+    const blobPath = /^\/api\/blob\/([0-9a-f]{64})$/.exec(url.pathname);
+    if (blobPath) {
+      const uid = store.userForToken(bearer(req)); if (!uid) return json(res, 401, { error: 'Not signed in.' });
+      if (!syncLimit.take(uid)) return json(res, 429, { error: 'Slow down.' });
+      if (req.method === 'GET') {
+        const data = store.getBlob(uid, blobPath[1]); if (!data) return json(res, 404, { error: 'No such file.' });
+        res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-length': data.length }); return res.end(data);
+      }
+      if (req.method === 'PUT') {
+        const bytes = await readRaw(req, LIMITS.blob);
+        if (createHash('sha256').update(bytes).digest('hex') !== blobPath[1]) return json(res, 400, { error: 'The file does not match its fingerprint.' });
+        const r = store.putBlob(uid, blobPath[1], bytes);
+        return r === 'quota' ? json(res, 413, { error: 'Your attachment storage on this server is full.' }) : json(res, 200, { ok: true });
+      }
+      return json(res, 405, { error: 'method' });
+    }
     if (req.method !== 'POST') return json(res, 405, { error: 'method' });
     if (url.pathname === '/api/register' || url.pathname === '/api/login') {
       if (!authLimit.take(ip)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' });
@@ -69,6 +97,16 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
     const token = bearer(req); const userId = store.userForToken(token);
     if (!userId) return json(res, 401, { error: 'Not signed in.' });
     if (url.pathname === '/api/logout') { store.endSession(token); return json(res, 200, { ok: true }); }
+    if (url.pathname === '/api/blobs/missing') {
+      const b = await readBody(req);
+      const hashes = Array.isArray(b.hashes) ? b.hashes.filter((h) => typeof h === 'string' && HASH_RE.test(h)).slice(0, 200) : [];
+      return json(res, 200, { missing: store.missingBlobs(userId, hashes) });
+    }
+    if (url.pathname === '/api/account/delete') {
+      if (!authLimit.take(ip)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' });
+      const b = await readBody(req);
+      return store.deleteUser(userId, typeof b.password === 'string' ? b.password : '') ? json(res, 200, { ok: true }) : json(res, 403, { error: 'Wrong password.' });
+    }
     if (url.pathname === '/api/sync') {
       if (!syncLimit.take(userId)) return json(res, 429, { error: 'Slow down.' });
       const b = await readBody(req);

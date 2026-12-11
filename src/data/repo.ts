@@ -10,7 +10,8 @@ import type { ReviewLog } from '../domain/stats';
 import type { FileMeta } from '../domain/files';
 
 /** The only module that talks to IndexedDB. Everything else goes through this. */
-export type SyncColl = 'notes' | 'notebooks';
+export type SyncColl = 'notes' | 'notebooks' | 'canvases' | 'propdefs' | 'queries' | 'cards' | 'revlog' | 'files';
+export const SYNC_COLLS: SyncColl[] = ['notes', 'notebooks', 'canvases', 'propdefs', 'queries', 'cards', 'revlog', 'files'];
 export interface SyncBase { rev: number; deleted: boolean; data: unknown }
 export interface SyncAccount { email: string; token: string; since: number }
 
@@ -23,15 +24,29 @@ export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
     const st = tx.objectStore('sync'); const prev = (await st.get(dirtyKey(c, id)))?.value as { n: number } | undefined;
     await st.put({ key: dirtyKey(c, id), value: { n: (prev?.n ?? 0) + 1 } });
   }
+  type TxLike = Parameters<typeof mark>[0];
+  const markMany = async (tx: TxLike, c: SyncColl, ids: Iterable<string>) => { for (const id of ids) await mark(tx, c, id); };
+  /** Ids that have a base snapshot for a collection, i.e. were known to the server (so a deletion can be noticed). */
+  const baseIds = async (tx: { objectStore: (n: 'sync') => { getAllKeys(r: IDBKeyRange): Promise<IDBValidKey[]> } }, c: SyncColl) =>
+    (await tx.objectStore('sync').getAllKeys(IDBKeyRange.bound(`base/${c}/`, `base/${c}/\uffff`))).map((k) => String(k).slice(`base/${c}/`.length));
   return {
     setSyncOn(on: boolean) { syncOn = on; },
     async getNote(id: string): Promise<Note | undefined> { const n = await db.get('notes', id); return n ? migrateNote(n) : undefined; },
     async getNotebook(id: string): Promise<Notebook | undefined> { return db.get('notebooks', id); },
     /** Marks every record dirty (first sign-in: the account gets everything this device has). */
     async markAllDirty() {
-      const tx = db.transaction(['notes', 'notebooks', 'sync'], 'readwrite');
-      for (const id of await tx.objectStore('notes').getAllKeys()) await mark(tx, 'notes', String(id));
-      for (const id of await tx.objectStore('notebooks').getAllKeys()) await mark(tx, 'notebooks', String(id));
+      const tx = db.transaction(['notes', 'notebooks', 'cards', 'revlog', 'files', 'settings', 'sync'], 'readwrite');
+      await markMany(tx, 'notes', (await tx.objectStore('notes').getAllKeys()).map(String));
+      await markMany(tx, 'notebooks', (await tx.objectStore('notebooks').getAllKeys()).map(String));
+      await markMany(tx, 'cards', (await tx.objectStore('cards').getAllKeys()).map(String));
+      await markMany(tx, 'revlog', (await tx.objectStore('revlog').getAllKeys()).map(String));
+      await markMany(tx, 'files', (await tx.objectStore('files').getAllKeys()).map(String));
+      const ids = (await tx.objectStore('settings').get('canvasIds'))?.value as string[] | undefined;
+      await markMany(tx, 'canvases', Array.isArray(ids) ? ids : []);
+      const defs = (await tx.objectStore('settings').get('propdefs'))?.value as { defs?: { id: string }[] } | undefined;
+      await markMany(tx, 'propdefs', (defs?.defs ?? []).map((d) => d.id));
+      const qs = (await tx.objectStore('settings').get('savedQueries'))?.value as { id: string }[] | undefined;
+      await markMany(tx, 'queries', (qs ?? []).map((q) => q.id));
       await tx.done;
     },
     sync: {
@@ -52,20 +67,56 @@ export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
       async base(c: SyncColl, id: string): Promise<SyncBase | undefined> { return (await db.get('sync', `base/${c}/${id}`))?.value as SyncBase | undefined; },
       async setBase(c: SyncColl, id: string, b: SyncBase) { await db.put('sync', { key: `base/${c}/${id}`, value: b }); },
       async clearAll() { await db.clear('sync'); },
+      /** The current local copy of a synced record (files without their bytes), or undefined. */
+      async getRec(c: SyncColl, id: string): Promise<unknown | undefined> {
+        switch (c) {
+          case 'notes': return db.get('notes', id).then((n) => (n ? migrateNote(n) : undefined));
+          case 'notebooks': return db.get('notebooks', id);
+          case 'canvases': return ((await db.get('settings', `canvas:${id}`))?.value as unknown) ?? undefined;
+          case 'propdefs': return ((await db.get('settings', 'propdefs'))?.value as { defs?: { id: string }[] } | undefined)?.defs?.find((d) => d.id === id);
+          case 'queries': return ((await db.get('settings', 'savedQueries'))?.value as { id: string }[] | undefined)?.find((q) => q.id === id);
+          case 'cards': return db.get('cards', id);
+          case 'revlog': return db.get('revlog', id);
+          case 'files': { const f = await db.get('files', id); if (!f) return undefined; const { blob: _b, ...meta } = f; return meta; }
+        }
+      },
+      async blobOf(id: string): Promise<Blob | undefined> { return (await db.get('files', id))?.blob; },
       /** Writes a record received from the server. Does not mark it dirty. Refuses (returns false) if the
        *  record was written locally since `expectedN` was read, so a keystroke is never overwritten. */
-      async applyNote(n: Note | null, id: string, expectedN: number | null): Promise<boolean> {
-        const tx = db.transaction(['notes', 'sync'], 'readwrite');
-        const cur = ((await tx.objectStore('sync').get(dirtyKey('notes', id)))?.value as { n: number } | undefined)?.n ?? null;
+      async applyRec(c: SyncColl, id: string, rec: unknown | null, expectedN: number | null, blob?: Blob): Promise<boolean> {
+        const stores = ['notes', 'notebooks', 'settings', 'cards', 'revlog', 'files', 'sync'] as const;
+        const tx = db.transaction([...stores], 'readwrite');
+        const cur = ((await tx.objectStore('sync').get(dirtyKey(c, id)))?.value as { n: number } | undefined)?.n ?? null;
         if (cur !== expectedN) { await tx.done; return false; }
-        if (n) await tx.objectStore('notes').put(validateNote(n)); else await tx.objectStore('notes').delete(id);
-        await tx.done; return true;
-      },
-      async applyNotebook(b: Notebook | null, id: string, expectedN: number | null): Promise<boolean> {
-        const tx = db.transaction(['notebooks', 'sync'], 'readwrite');
-        const cur = ((await tx.objectStore('sync').get(dirtyKey('notebooks', id)))?.value as { n: number } | undefined)?.n ?? null;
-        if (cur !== expectedN) { await tx.done; return false; }
-        if (b) await tx.objectStore('notebooks').put(b); else await tx.objectStore('notebooks').delete(id);
+        const st = tx.objectStore.bind(tx) as <N extends (typeof stores)[number]>(n: N) => ReturnType<typeof tx.objectStore<N>>;
+        const putOrDel = async (store: 'notes' | 'notebooks' | 'cards' | 'revlog' | 'files', v: unknown) => { if (v) await (st(store) as unknown as { put(x: unknown): Promise<unknown> }).put(v); else await (st(store) as unknown as { delete(k: string): Promise<unknown> }).delete(id); };
+        switch (c) {
+          case 'notes': if (rec) await st('notes').put(validateNote(rec as Note)); else await st('notes').delete(id); break;
+          case 'notebooks': case 'cards': case 'revlog': await putOrDel(c, rec); break;
+          case 'files': {
+            if (!rec) await st('files').delete(id);
+            else { const blobNow = blob ?? (await st('files').get(id))?.blob; if (!blobNow) { await tx.done; return false; } await st('files').put({ ...(rec as FileMeta), blob: blobNow }); }
+            break;
+          }
+          case 'canvases': {
+            await st('settings').put({ key: `canvas:${id}`, value: rec });
+            const ids = new Set<string>(((await st('settings').get('canvasIds'))?.value as string[] | undefined) ?? []);
+            if (rec) ids.add(id); else ids.delete(id);
+            await st('settings').put({ key: 'canvasIds', value: [...ids] });
+            break;
+          }
+          case 'propdefs': {
+            const cur2 = ((await st('settings').get('propdefs'))?.value as { defs?: { id: string }[]; updatedAt?: number } | undefined) ?? {};
+            const defs = (cur2.defs ?? []).filter((d) => d.id !== id); if (rec) defs.push(rec as { id: string });
+            await st('settings').put({ key: 'propdefs', value: { defs, updatedAt: Date.now() } });
+            break;
+          }
+          case 'queries': {
+            const list = (((await st('settings').get('savedQueries'))?.value as { id: string }[] | undefined) ?? []).filter((q) => q.id !== id); if (rec) list.push(rec as { id: string });
+            await st('settings').put({ key: 'savedQueries', value: list });
+            break;
+          }
+        }
         await tx.done; return true;
       },
     },
@@ -110,7 +161,17 @@ export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
       return r ? (r.value as T) : fallback;
     },
     async setSetting(key: string, value: unknown) {
-      await db.put('settings', { key, value });
+      if (!syncOn || !(key.startsWith('canvas:') || key === 'propdefs' || key === 'savedQueries')) { await db.put('settings', { key, value }); return; }
+      const tx = db.transaction(['settings', 'sync'], 'readwrite');
+      await tx.objectStore('settings').put({ key, value });
+      if (key.startsWith('canvas:')) await mark(tx, 'canvases', key.slice(7));
+      else {
+        const c: SyncColl = key === 'propdefs' ? 'propdefs' : 'queries';
+        const list = key === 'propdefs' ? (value as { defs?: { id: string }[] } | null)?.defs : (value as { id: string }[] | null);
+        // every current item, and every item the server knows that is now gone (a deletion)
+        await markMany(tx, c, new Set([...(Array.isArray(list) ? list.map((x) => x.id) : []), ...(await baseIds(tx, c))]));
+      }
+      await tx.done;
     },
     async getMeta<T>(key: string): Promise<T | undefined> {
       return (await db.get('meta', key))?.value as T | undefined;
@@ -148,34 +209,42 @@ export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
       return db.getAll('cards');
     },
     async putCardState(s: CardState) {
-      await db.put('cards', s);
+      const tx = db.transaction(['cards', 'sync'], 'readwrite'); await tx.objectStore('cards').put(s); if (syncOn) await mark(tx, 'cards', s.id); await tx.done;
     },
     async putCardStates(list: CardState[]) {
-      const tx = db.transaction('cards', 'readwrite');
-      await Promise.all([...list.map((s) => tx.store.put(s)), tx.done]);
+      const tx = db.transaction(['cards', 'sync'], 'readwrite');
+      for (const s of list) { await tx.objectStore('cards').put(s); if (syncOn) await mark(tx, 'cards', s.id); }
+      await tx.done;
     },
     async deleteCardStatesForNotes(noteIds: string[]) {
-      const tx = db.transaction('cards', 'readwrite');
-      for (const id of noteIds) await tx.store.delete(IDBKeyRange.bound(`${id}:`, `${id}:\uffff`));
+      const tx = db.transaction(['cards', 'sync'], 'readwrite');
+      for (const id of noteIds) {
+        const range = IDBKeyRange.bound(`${id}:`, `${id}:\uffff`);
+        if (syncOn) await markMany(tx, 'cards', (await tx.objectStore('cards').getAllKeys(range)).map(String));
+        await tx.objectStore('cards').delete(range);
+      }
       await tx.done;
     },
     async allReviews(): Promise<ReviewLog[]> {
       return db.getAll('revlog');
     },
     async addReview(r: ReviewLog) {
-      await db.put('revlog', r);
+      const tx = db.transaction(['revlog', 'sync'], 'readwrite'); await tx.objectStore('revlog').put(r); if (syncOn) await mark(tx, 'revlog', r.id); await tx.done;
     },
     async addReviews(list: ReviewLog[]) {
-      const tx = db.transaction('revlog', 'readwrite');
-      await Promise.all([...list.map((r) => tx.store.put(r)), tx.done]);
+      const tx = db.transaction(['revlog', 'sync'], 'readwrite');
+      for (const r of list) { await tx.objectStore('revlog').put(r); if (syncOn) await mark(tx, 'revlog', r.id); }
+      await tx.done;
     },
     async deleteReviewsForNotes(noteIds: string[]) {
-      const tx = db.transaction('revlog', 'readwrite');
-      for (const id of noteIds) for (const k of await tx.store.index('cardId').getAllKeys(IDBKeyRange.bound(`${id}:`, `${id}:\uffff`))) await tx.store.delete(k);
+      const tx = db.transaction(['revlog', 'sync'], 'readwrite');
+      for (const id of noteIds) for (const k of await tx.objectStore('revlog').index('cardId').getAllKeys(IDBKeyRange.bound(`${id}:`, `${id}:\uffff`))) {
+        await tx.objectStore('revlog').delete(k); if (syncOn) await mark(tx, 'revlog', String(k));
+      }
       await tx.done;
     },
     async putFile(rec: FileMeta & { blob: Blob }) {
-      await db.put('files', rec);
+      const tx = db.transaction(['files', 'sync'], 'readwrite'); await tx.objectStore('files').put(rec); if (syncOn) await mark(tx, 'files', rec.id); await tx.done;
     },
     async getFile(id: string): Promise<(FileMeta & { blob: Blob }) | undefined> {
       return db.get('files', id);
@@ -191,12 +260,13 @@ export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
       return db.getAll('files');
     },
     async deleteFiles(ids: string[]) {
-      const tx = db.transaction('files', 'readwrite');
-      await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done]);
+      const tx = db.transaction(['files', 'sync'], 'readwrite');
+      for (const id of ids) { await tx.objectStore('files').delete(id); if (syncOn) await mark(tx, 'files', id); }
+      await tx.done;
     },
     async deleteFilesForNotes(noteIds: string[]) {
-      const tx = db.transaction('files', 'readwrite');
-      for (const nid of noteIds) for (const k of await tx.store.index('noteId').getAllKeys(nid)) await tx.store.delete(k);
+      const tx = db.transaction(['files', 'sync'], 'readwrite');
+      for (const nid of noteIds) for (const k of await tx.objectStore('files').index('noteId').getAllKeys(nid)) { await tx.objectStore('files').delete(k); if (syncOn) await mark(tx, 'files', String(k)); }
       await tx.done;
     },
     close: () => db.close(),

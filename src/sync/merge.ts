@@ -9,7 +9,7 @@
 // Edits beat deletes in both directions.
 import type { Note, Notebook } from '../domain/types';
 
-export interface ActivityItem { id: string; at: number; kind: 'conflict-copy' | 'field' | 'delete-vs-edit'; recId: string; title: string; message: string }
+export interface ActivityItem { id: string; at: number; kind: 'conflict-copy' | 'field' | 'delete-vs-edit' | 'skipped'; recId: string; title: string; message: string }
 
 /** JSON with sorted keys, so two equal documents compare equal whatever their key order. */
 export function canon(v: unknown): string {
@@ -87,4 +87,48 @@ export function mergeNotebook(base: Notebook | null, local: Notebook, remote: No
   }
   merged.createdAt = Math.min(local.createdAt, remote.createdAt); merged.updatedAt = Math.max(local.updatedAt, remote.updatedAt);
   return { merged, activity };
+}
+
+// ---- the other record kinds ---------------------------------------------------------------
+
+type Rec = Record<string, unknown>;
+const IGNORED = new Set(['updatedAt']);
+
+/** Field by field, for flat records (property definitions, smart folders, file descriptions). */
+export function mergeFlat<T extends { id: string }>(base: T | null, local: T, remote: T, label: string, what: string): { merged: T; activity: NoteMerge['activity'] } {
+  const activity: NoteMerge['activity'] = []; const merged: Rec = { ...(remote as Rec) };
+  const keys = new Set([...Object.keys(local as Rec), ...Object.keys(remote as Rec)]);
+  for (const k of keys) {
+    const p = pick3((base as Rec | null)?.[k], (local as Rec)[k], (remote as Rec)[k]);
+    if (p.value === undefined) delete merged[k]; else merged[k] = p.value;
+    if (p.conflict && !IGNORED.has(k)) activity.push({ kind: 'field', recId: local.id, title: label, message: `${what} “${k}” was changed on two devices. Kept the other device's value.` });
+  }
+  return { merged: merged as T, activity };
+}
+
+/** A flashcard's schedule: the more recent review wins (it already includes the older one's effect as far as we can tell). */
+export function mergeCard<T extends { last: number; reps: number }>(local: T, remote: T): T {
+  if (local.last !== remote.last) return local.last > remote.last ? local : remote;
+  return local.reps > remote.reps ? local : remote;
+}
+
+interface CanvasLike { id: string; name: string; nodes: { id: string }[]; edges: { id: string }[]; createdAt: number; updatedAt: number }
+function mergeById<T extends { id: string }>(base: T[] | undefined, local: T[], remote: T[], onConflict: (id: string) => void): T[] {
+  const b = new Map((base ?? []).map((x) => [x.id, x])); const l = new Map(local.map((x) => [x.id, x])); const r = new Map(remote.map((x) => [x.id, x]));
+  const out: T[] = [];
+  for (const id of new Set([...l.keys(), ...r.keys()])) {
+    const p = pick3(b.get(id), l.get(id), r.get(id));
+    if (p.conflict) onConflict(id);
+    if (p.value !== undefined) out.push(p.value as T);
+  }
+  return out;
+}
+/** Canvas: cards and arrows are merged one by one, so moving different cards on two devices keeps both moves. */
+export function mergeCanvas<T extends CanvasLike>(base: T | null, local: T, remote: T): { merged: T; activity: NoteMerge['activity'] } {
+  const activity: NoteMerge['activity'] = []; let n = 0;
+  const bump = () => { n++; };
+  const nodes = mergeById(base?.nodes, local.nodes, remote.nodes, bump); const edges = mergeById(base?.edges, local.edges, remote.edges, bump);
+  const name = pick3(base?.name, local.name, remote.name); if (name.conflict) n++;
+  if (n) activity.push({ kind: 'field', recId: local.id, title: String(name.value || local.name), message: `${n} card or arrow change${n > 1 ? 's were' : ' was'} made on two devices. Kept the other device's version of ${n > 1 ? 'them' : 'it'}.` });
+  return { merged: { ...remote, name: name.value as string, nodes, edges, createdAt: Math.min(local.createdAt, remote.createdAt), updatedAt: Math.max(local.updatedAt, remote.updatedAt) }, activity };
 }

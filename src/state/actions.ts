@@ -1,4 +1,4 @@
-import { syncOnce, signIn as signInSync, signOut as signOutSync, readActivity, SyncError, type SyncDeps } from '../sync/engine';
+import { syncOnce, signIn as signInSync, signOut as signOutSync, deleteAccount as deleteAccountSync, readActivity, SyncError, type SyncDeps } from '../sync/engine';
 import type { SyncState } from './store';
 import { store, DEFAULT_READING, type DbView, type Prefs, type Theme, type ListView, type Reading } from './store';
 import { openRepo, type Repo } from '../data/repo';
@@ -825,6 +825,11 @@ export async function reloadFromStorage() {
   if (!repo) return;
   try {
     const [dbNotes, dbBooks, prefs, queries, cardList, newToday, reviewLog] = await Promise.all([repo.allNotes(), repo.allNotebooks(), repo.getSetting<Prefs>('prefs', store.get().prefs), repo.getSetting<unknown>('savedQueries', []), repo.allCardStates(), repo.getSetting<{ date: string; count: number }>('newToday', store.get().newToday), repo.allReviews()]);
+    const defsNow = cleanDefs((await repo.getSetting<{ defs?: unknown }>('propdefs', {}))?.defs);
+    const canvasIdsNow = await repo.getSetting<string[]>('canvasIds', []);
+    const canvasesNow: Record<string, Canvas> = {};
+    for (const cid of (Array.isArray(canvasIdsNow) ? canvasIdsNow : []).slice(0, 200)) { const c = cleanCanvas(await repo.getSetting<unknown>(`canvas:${cid}`, null)); if (c) canvasesNow[c.id] = c; }
+    store.set({ propDefs: defsNow, canvases: canvasesNow });
     const fileMetas = (await repo.allFileMetas()).map((m) => cleanMeta(m)).filter((m): m is FileMeta => !!m);
     store.set({ files: Object.fromEntries(fileMetas.map((m) => [m.id, m])) });
     const cur = store.get().notes;
@@ -844,7 +849,7 @@ export async function reloadFromStorage() {
     const p = { ...store.get().prefs, ...prefs, tagStyles: cleanTagStyles(prefs.tagStyles), reading: cleanReading(prefs.reading), collapsedNotebooks: Array.isArray(prefs.collapsedNotebooks) ? prefs.collapsedNotebooks : [] };
     store.set((s) => ({ notes: next, notebooks: Object.fromEntries(dbBooks.map((b) => [b.id, b])), prefs: p, savedQueries: cleanSavedQueries(queries), cardStates: Object.fromEntries(cardList.map((c) => [c.id, c])), newToday, reviewLog, editorEpoch: reopen ? s.editorEpoch + 1 : s.editorEpoch }));
     if (p.theme !== prefs.theme) applyTheme(p.theme);
-  } catch { /* the next change will try again */ }
+  } catch (e) { void e; /* the next change will try again */ }
 }
 
 /* ----------------------------------------------- smart folders, saved searches */
@@ -1322,6 +1327,15 @@ export async function syncSignIn(mode: 'login' | 'register', email: string, pass
   void startSyncIfSignedIn();
   void syncNow();
   return null;
+}
+
+export async function syncDeleteAccount(password: string): Promise<boolean> {
+  if (!repo) return false;
+  try { await deleteAccountSync(syncDeps(), password); }
+  catch (e) { store.set((s) => ({ sync: { ...s.sync, error: e instanceof Error ? e.message : 'Could not delete the account.' } })); return false; }
+  store.set((s) => ({ sync: { ...s.sync, account: null, status: 'off', last: null, error: null, pending: 0, activity: [] } }));
+  toast('Your sync account and everything stored on the server are deleted. Your notes stay on this device.', 'success');
+  return true;
 }
 
 export async function syncSignOut() {

@@ -4,7 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
-export const COLLECTIONS = ['notes', 'notebooks'];
+export const COLLECTIONS = ['notes', 'notebooks', 'canvases', 'propdefs', 'queries', 'cards', 'revlog', 'files'];
+export const BLOB_QUOTA = 512 * 1024 * 1024; // bytes of attachments per account
 
 export class SqliteStore {
   constructor(path = ':memory:') {
@@ -19,6 +20,7 @@ export class SqliteStore {
         user_id TEXT NOT NULL, coll TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, deleted INTEGER NOT NULL, data TEXT, seq INTEGER NOT NULL,
         PRIMARY KEY (user_id, coll, id));
       CREATE INDEX IF NOT EXISTS records_seq ON records (user_id, seq);
+      CREATE TABLE IF NOT EXISTS blobs (user_id TEXT NOT NULL, hash TEXT NOT NULL, size INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (user_id, hash));
       CREATE TABLE IF NOT EXISTS cids (user_id TEXT NOT NULL, cid TEXT NOT NULL, coll TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY (user_id, cid));
     `);
   }
@@ -45,6 +47,27 @@ export class SqliteStore {
   }
   userForToken(token) { return token ? this.db.prepare('SELECT user_id FROM sessions WHERE token_hash = ?').get(sha(token))?.user_id ?? null : null; }
   endSession(token) { this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha(token)); }
+
+  /** Removes the account and everything stored for it. Returns false if the password is wrong. */
+  deleteUser(userId, password) {
+    const u = this.db.prepare('SELECT email, salt, hash FROM users WHERE id = ?').get(userId);
+    if (!u || !timingSafeEqual(scryptSync(password, u.salt, 64), Buffer.from(u.hash, 'hex'))) return false;
+    this.db.exec('BEGIN IMMEDIATE');
+    try { for (const t of ['blobs', 'cids', 'records', 'sessions']) this.db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(userId); this.db.prepare('DELETE FROM users WHERE id = ?').run(userId); this.db.exec('COMMIT'); }
+    catch (e) { this.db.exec('ROLLBACK'); throw e; }
+    return true;
+  }
+
+  // ---- attachment bytes, stored by SHA-256 so identical files are kept once
+  blobUsed(userId) { return this.db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM blobs WHERE user_id = ?').get(userId).n; }
+  putBlob(userId, hash, bytes) {
+    if (this.db.prepare('SELECT 1 FROM blobs WHERE user_id = ? AND hash = ?').get(userId, hash)) return 'exists';
+    if (this.blobUsed(userId) + bytes.length > BLOB_QUOTA) return 'quota';
+    this.db.prepare('INSERT INTO blobs (user_id, hash, size, data) VALUES (?, ?, ?, ?)').run(userId, hash, bytes.length, bytes);
+    return 'stored';
+  }
+  getBlob(userId, hash) { return this.db.prepare('SELECT data FROM blobs WHERE user_id = ? AND hash = ?').get(userId, hash)?.data ?? null; }
+  missingBlobs(userId, hashes) { return hashes.filter((h) => !this.db.prepare('SELECT 1 FROM blobs WHERE user_id = ? AND hash = ?').get(userId, h)); }
 
   // ---- sync
   /** Applies one change. Idempotent on cid. Returns { status: 'ok' | 'conflict', rev, current? }. */

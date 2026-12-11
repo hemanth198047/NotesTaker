@@ -2,10 +2,12 @@
 // Transport is plain `fetch` to the same origin (`/api/sync`); all decisions are in merge.ts.
 import type { Repo, SyncColl } from '../data/repo';
 import type { Note, Notebook } from '../domain/types';
-import { cleanNote, cleanNotebook } from './clean';
-import { canon, mergeNote, mergeNotebook, type ActivityItem } from './merge';
+import type { Canvas } from '../domain/canvas';
+import { cleanNote, cleanNotebook, cleanFileRec, cleanCanvasRec, cleanPropDefRec, cleanQueryRec, cleanCardRec, cleanReviewRec, type FileRec } from './clean';
+import { canon, mergeNote, mergeNotebook, mergeFlat, mergeCard, mergeCanvas, type ActivityItem } from './merge';
 
-export interface Applied { notes: string[]; notebooks: string[] }
+/** What this run changed locally. `kinds` lists every collection touched, so the app knows what to reload. */
+export interface Applied { notes: string[]; notebooks: string[]; kinds: SyncColl[] }
 export interface SyncDeps {
   repo: Repo;
   fetch: typeof fetch;
@@ -53,6 +55,14 @@ export async function signIn(deps: SyncDeps, mode: 'login' | 'register', email: 
   deps.repo.setSyncOn(true);
   await deps.repo.markAllDirty();
 }
+/** Deletes the account and all its data on the server, then signs out here. Notes on this device are untouched. */
+export async function deleteAccount(deps: SyncDeps, password: string) {
+  const acc = await deps.repo.sync.get<{ token: string }>('account');
+  if (!acc) throw new SyncError('Not signed in to sync.', 'auth');
+  await call(deps, '/api/account/delete', acc.token, { password });
+  deps.repo.setSyncOn(false);
+  await deps.repo.sync.clearAll();
+}
 export async function signOut(deps: SyncDeps) {
   const acc = await deps.repo.sync.get<{ token: string }>('account');
   if (acc) { try { await call(deps, '/api/logout', acc.token, {}); } catch { /* offline: the token simply expires from our side */ } }
@@ -62,25 +72,88 @@ export async function signOut(deps: SyncDeps) {
 
 /** The record without fields that change on every merge and carry no user content. */
 const stable = (r: unknown) => { if (!r || typeof r !== 'object') return r; const { rev: _r, deviceId: _d, ...rest } = r as Record<string, unknown>; return rest; };
-const getLocal = (repo: Repo, coll: SyncColl, id: string): Promise<Note | Notebook | undefined> => (coll === 'notes' ? repo.getNote(id) : repo.getNotebook(id));
+const getLocal = async (repo: Repo, coll: SyncColl, id: string): Promise<Rec | undefined> => {
+  const r = (await repo.sync.getRec(coll, id)) as Rec | undefined;
+  if (!r || coll !== 'files') return r;
+  const blob = await repo.sync.blobOf(id);
+  return blob ? { ...r, blobHash: await sha256Hex(blob) } : undefined; // no bytes, nothing to offer
+};
+type Rec = Record<string, unknown>;
+
+async function sha256Hex(blob: Blob): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function blobCall(deps: SyncDeps, token: string, method: 'GET' | 'PUT', hash: string, body?: Blob): Promise<Response> {
+  let res: Response;
+  try { res = await deps.fetch(`${deps.base ?? ''}/api/blob/${hash}`, { method, headers: { authorization: `Bearer ${token}` }, body }); }
+  catch { throw new SyncError('Could not reach the sync server.', 'network'); }
+  if (res.status === 401) throw new SyncError('Signed out: please sign in again.', 'auth');
+  return res;
+}
+
+/** Makes sure the server has the bytes of every file we are about to describe to it. Returns the ids it could not upload
+ *  for a reason that retrying will not fix (too large, storage full), so those files can be left out of this batch. */
+async function uploadBlobs(deps: SyncDeps, token: string, files: { id: string; hash: string }[]): Promise<Map<string, string>> {
+  const failed = new Map<string, string>();
+  if (!files.length) return failed;
+  const miss = new Set((await call(deps, '/api/blobs/missing', token, { hashes: [...new Set(files.map((f) => f.hash))] })).missing as string[]);
+  for (const f of files) {
+    if (!miss.has(f.hash)) continue;
+    const blob = await deps.repo.sync.blobOf(f.id); if (!blob) continue;
+    const res = await blobCall(deps, token, 'PUT', f.hash, blob);
+    if (res.ok) { miss.delete(f.hash); continue; }
+    failed.set(f.id, res.status === 413 ? 'is too large for this sync server, or the server storage is full' : `was refused by the server (${res.status})`);
+  }
+  return failed;
+}
+
+const MAX_BATCH_BYTES = 8 * 1024 * 1024;
+const MAX_RECORD_CHARS = 3_900_000; // the server refuses records of 4 MB
+type Dirty = { coll: SyncColl; id: string; n: number };
+
+/** Dirty records, minus those set aside because the server cannot take them and which have not been edited since. */
+async function dirtyToSend(repo: Repo): Promise<Dirty[]> {
+  const out: Dirty[] = [];
+  for (const d of await repo.sync.dirty()) {
+    const mark = await repo.sync.get<{ n: number }>(`parked/${d.coll}/${d.id}`);
+    if (!mark || mark.n !== d.n) out.push(d); // never parked, or edited since: try again
+  }
+  return out;
+}
+/** Records why a record is not being sent, and tells the person once. Editing the record tries again. */
+async function park(deps: SyncDeps, d: Dirty, rec: Record<string, unknown> | null | undefined, why: string) {
+  const key = `parked/${d.coll}/${d.id}`;
+  const had = await deps.repo.sync.get<{ n: number; why: string }>(key);
+  await deps.repo.sync.set(key, { n: d.n, why });
+  if (!had || had.why !== why) await addActivity(deps, [{ kind: 'skipped', recId: d.id, title: nameOf(d.coll, { id: d.id, ...(rec ?? {}) } as AnyRec), message: `This ${LABEL[d.coll]} ${why}, so it was not synced. Everything else was. Editing it tries again.` }]);
+}
+const SERVER_ID = /^[0-9A-Za-z_.:-]{3,128}$/;
 
 export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
   const { repo } = deps;
   const acc = await repo.sync.get<{ token: string }>('account');
   if (!acc) throw new SyncError('Not signed in to sync.', 'auth');
   const report: SyncReport = { pushed: 0, pulled: 0, conflicts: 0, rounds: 0 };
-  const applied: Applied = { notes: [], notebooks: [] };
-  const touch = (coll: SyncColl, id: string) => { (coll === 'notes' ? applied.notes : applied.notebooks).push(id); };
+  const applied: Applied = { notes: [], notebooks: [], kinds: [] };
+  const touch = (coll: SyncColl, id: string) => { if (coll === 'notes') applied.notes.push(id); else if (coll === 'notebooks') applied.notebooks.push(id); if (!applied.kinds.includes(coll)) applied.kinds.push(coll); };
   let cursor = (await repo.sync.get<number>('cursor')) ?? 0;
 
   for (let round = 0; round < 12; round++) {
     report.rounds++;
     // ---- gather what to send
-    const sent: { coll: SyncColl; id: string; n: number; json: string; rec: Note | Notebook | null }[] = [];
+    const sent: { coll: SyncColl; id: string; n: number; json: string; rec: Record<string, unknown> | null }[] = [];
     const changes: Record<string, unknown>[] = [];
-    for (const d of (await repo.sync.dirty()).slice(0, 150)) {
+    let bytes = 0;
+    for (const d of await dirtyToSend(repo)) {
+      if (sent.length >= 150 || (sent.length > 0 && bytes > MAX_BATCH_BYTES)) break;
       const base = await repo.sync.base(d.coll, d.id);
       const rec = await getLocal(repo, d.coll, d.id);
+      // One record the server would refuse must not stop everything else: set it aside, say so, carry on.
+      if (!SERVER_ID.test(d.id)) { await park(deps, d, rec, 'has an id the sync server does not accept'); continue; }
+      if (rec && JSON.stringify(rec).length > MAX_RECORD_CHARS) { await park(deps, d, rec, 'is too large to sync'); continue; }
+      bytes += rec ? JSON.stringify(rec).length : 100;
       if (!rec) {
         if (!base || base.deleted) { await repo.sync.clearDirty(d.coll, d.id, d.n); continue; } // never synced, or already deleted
         changes.push({ cid: deps.newId(), coll: d.coll, id: d.id, baseRev: base.rev, deleted: true });
@@ -90,6 +163,11 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
         changes.push({ cid: deps.newId(), coll: d.coll, id: d.id, baseRev: base?.rev ?? 0, deleted: false, data: rec });
         sent.push({ ...d, json: canon(rec), rec });
       }
+    }
+    const failed = await uploadBlobs(deps, acc.token, sent.filter((x) => x.coll === 'files' && x.rec).map((x) => ({ id: x.id, hash: (x.rec as unknown as { blobHash: string }).blobHash })));
+    for (let i = sent.length - 1; i >= 0; i--) {
+      const why = failed.get(sent[i].id);
+      if (sent[i].coll === 'files' && why) { await park(deps, sent[i], sent[i].rec, why); sent.splice(i, 1); changes.splice(i, 1); }
     }
     const res = await call(deps, '/api/sync', acc.token, { cursor, changes });
     const results = (res.results as { cid: string; status: string; rev: number; current?: { rev: number; deleted: boolean; data: unknown } | null }[]) ?? [];
@@ -102,7 +180,7 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
       if (r.status === 'ok') {
         report.pushed++;
         await repo.sync.setBase(s.coll, s.id, { rev: r.rev, deleted: s.rec === null, data: s.rec }); // exactly what the server now holds
-        await repo.sync.clearDirty(s.coll, s.id, s.n);
+        await repo.sync.clearDirty(s.coll, s.id, s.n); await repo.sync.del(`parked/${s.coll}/${s.id}`);
       } else if (r.current) {
         remote.push({ coll: s.coll, id: s.id, rev: r.current.rev, deleted: r.current.deleted, data: r.current.data });
       } else {
@@ -113,35 +191,71 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
     // ---- merge what the server has
     remote.sort((a, b) => a.rev - b.rev);
     for (const c of remote) {
-      const done = await processRemote(deps, c, touch, report);
+      const done = await processRemote(deps, c, touch, report, acc.token);
       if (!done) skipped = true;
     }
     if (!skipped) { cursor = Math.max(cursor, Number(res.cursor ?? cursor)); await repo.sync.set('cursor', cursor); }
     if (skipped) continue;
-    const more = res.more === true; const stillDirty = (await repo.sync.dirty()).length > 0;
+    const more = res.more === true; const stillDirty = (await dirtyToSend(repo)).length > 0;
     if (!more && !stillDirty) break;
   }
-  if (applied.notes.length || applied.notebooks.length) deps.onApplied?.(applied);
+  if (applied.kinds.length) deps.onApplied?.(applied);
   await repo.sync.set('lastSync', (deps.now ?? Date.now)());
   return report;
 }
 
 /** Returns false when the record changed locally while we were working on it; the caller retries. */
-async function processRemote(deps: SyncDeps, c: RemoteChange, touch: (c: SyncColl, id: string) => void, report: SyncReport): Promise<boolean> {
+type AnyRec = Record<string, unknown> & { id: string };
+const LABEL: Record<SyncColl, string> = { notes: 'note', notebooks: 'notebook', canvases: 'canvas', propdefs: 'property', queries: 'smart folder', cards: 'flashcard', revlog: 'review', files: 'attachment' };
+const cleanFor = (coll: SyncColl, d: unknown): AnyRec | null => {
+  switch (coll) {
+    case 'notes': return cleanNote(d) as unknown as AnyRec | null;
+    case 'notebooks': return cleanNotebook(d) as unknown as AnyRec | null;
+    case 'canvases': return cleanCanvasRec(d) as unknown as AnyRec | null;
+    case 'propdefs': return cleanPropDefRec(d) as unknown as AnyRec | null;
+    case 'queries': return cleanQueryRec(d) as unknown as AnyRec | null;
+    case 'cards': return cleanCardRec(d) as unknown as AnyRec | null;
+    case 'revlog': return cleanReviewRec(d) as unknown as AnyRec | null;
+    case 'files': return cleanFileRec(d) as unknown as AnyRec | null;
+  }
+};
+const nameOf = (coll: SyncColl, r: AnyRec): string => String(r.title ?? r.name ?? r.label ?? r.query ?? LABEL[coll]) || LABEL[coll];
+
+async function processRemote(deps: SyncDeps, c: RemoteChange, touch: (c: SyncColl, id: string) => void, report: SyncReport, token: string): Promise<boolean> {
   const { repo } = deps;
   const base = await repo.sync.base(c.coll, c.id);
   if (base && base.rev >= c.rev) return true; // already known (our own push, or seen before)
   const n = await repo.sync.dirtyN(c.coll, c.id);
-  const local = await getLocal(repo, c.coll, c.id);
-  const clean = c.deleted ? null : c.coll === 'notes' ? cleanNote(c.data) : cleanNotebook(c.data);
-  const write = (rec: Note | Notebook | null) => (c.coll === 'notes' ? repo.sync.applyNote(rec as Note | null, c.id, n) : repo.sync.applyNotebook(rec as Notebook | null, c.id, n));
+  const local = (await getLocal(repo, c.coll, c.id)) as AnyRec | undefined;
+  const clean = c.deleted ? null : cleanFor(c.coll, c.data);
+  let blob: Blob | undefined; let gone = false;
+  /** Attachments: fetch the bytes before the record is written, so a record never exists without its file. */
+  const needBlob = async (): Promise<boolean> => {
+    if (c.coll !== 'files' || !clean) return true;
+    const hash = (clean as unknown as FileRec).blobHash;
+    if (local && (local as { blobHash?: string }).blobHash === hash) return true;
+    const res = await blobCall(deps, token, 'GET', hash);
+    if (res.status === 404) { gone = true; return true; } // the server no longer has the bytes: give up on this record
+    if (!res.ok) return false;
+    const b = await res.blob();
+    if ((await sha256Hex(b)) !== hash) return false;
+    blob = new Blob([b], { type: (clean as unknown as FileRec).mime }); return true;
+  };
+  const stripped = (r: AnyRec | null): AnyRec | null => { if (!r || c.coll !== 'files') return r; const { blobHash: _h, ...m } = r; return m; };
+  const write = async (rec: AnyRec | null) => repo.sync.applyRec(c.coll, c.id, stripped(rec), n, blob);
   const setBase = (deleted: boolean) => repo.sync.setBase(c.coll, c.id, { rev: c.rev, deleted, data: c.deleted ? null : (clean ?? null) });
 
   if (!c.deleted && !clean) { await repo.sync.setBase(c.coll, c.id, { rev: c.rev, deleted: false, data: null }); return true; } // unusable record: remember we saw it
+  if (!(await needBlob())) return false; // retry next time; the cursor does not move past it
+  if (gone) { // remember we saw it so the cursor can move on, and say so
+    await repo.sync.setBase(c.coll, c.id, { rev: c.rev, deleted: false, data: null });
+    await addActivity(deps, [{ kind: 'skipped', recId: c.id, title: nameOf(c.coll, clean!), message: 'The file for this attachment is no longer on the sync server, so it was not copied here. Attach it again from the device that has it.' }]);
+    return true;
+  }
   report.pulled++;
 
   // A note from another device gets a revision above ours, so every part of the app sees it as newer.
-  const bumped = clean && c.coll === 'notes' ? ({ ...clean, rev: Math.max((local as Note | undefined)?.rev ?? 0, (clean as Note).rev) + 1 } as Note) : clean;
+  const bumped = clean && c.coll === 'notes' ? ({ ...clean, rev: Math.max((local as unknown as Note | undefined)?.rev ?? 0, (clean as unknown as Note).rev) + 1 } as AnyRec) : clean;
   if (n === null) { // nothing changed here: take the server's version as is
     if (!(await write(bumped))) return false;
     await setBase(c.deleted); touch(c.coll, c.id); return true;
@@ -150,7 +264,7 @@ async function processRemote(deps: SyncDeps, c: RemoteChange, touch: (c: SyncCol
   if (c.deleted) {
     if (local) { // edit beats delete: keep ours and push it back
       await setBase(true); report.conflicts++;
-      await addActivity(deps, [{ kind: 'delete-vs-edit', recId: c.id, title: titleOf(local), message: 'Deleted on another device but edited here. Kept your edited version.' }]);
+      await addActivity(deps, [{ kind: 'delete-vs-edit', recId: c.id, title: nameOf(c.coll, local), message: `This ${LABEL[c.coll]} was deleted on another device but changed here. Kept your version.` }]);
       return true;
     }
     await setBase(true); await repo.sync.clearDirty(c.coll, c.id, n); return true; // both deleted
@@ -158,22 +272,28 @@ async function processRemote(deps: SyncDeps, c: RemoteChange, touch: (c: SyncCol
   if (!local) { // deleted here, edited elsewhere: edit wins
     if (!(await write(bumped))) return false;
     await setBase(false); await repo.sync.clearDirty(c.coll, c.id, n); touch(c.coll, c.id); report.conflicts++;
-    await addActivity(deps, [{ kind: 'delete-vs-edit', recId: c.id, title: titleOf(clean!), message: 'Deleted here but edited on another device. Kept the edited version.' }]);
+    await addActivity(deps, [{ kind: 'delete-vs-edit', recId: c.id, title: nameOf(c.coll, clean!), message: `This ${LABEL[c.coll]} was deleted here but changed on another device. Kept the changed version.` }]);
     return true;
   }
   const baseData = base && !base.deleted ? base.data : null;
+  const cleanBase = baseData ? cleanFor(c.coll, baseData) : null;
   if (c.coll === 'notes') {
-    const m = mergeNote(baseData ? cleanNote(baseData) : null, local as Note, clean as Note, deps.newId);
-    if (!(await write(m.merged))) return false;
-    if (m.copy) { await repo.sync.applyNote(m.copy, m.copy.id, null); await repo.sync.dirtyForce('notes', m.copy.id); touch('notes', m.copy.id); }
+    const m = mergeNote(cleanBase as unknown as Note | null, local as unknown as Note, clean as unknown as Note, deps.newId);
+    if (!(await write(m.merged as unknown as AnyRec))) return false;
+    if (m.copy) { await repo.sync.applyRec('notes', m.copy.id, m.copy, null); await repo.sync.dirtyForce('notes', m.copy.id); touch('notes', m.copy.id); }
     await setBase(false); touch('notes', c.id); report.conflicts += m.activity.length ? 1 : 0;
     await addActivity(deps, m.activity);
-  } else {
-    const m = mergeNotebook(baseData ? cleanNotebook(baseData) : null, local as Notebook, clean as Notebook);
-    if (!(await write(m.merged))) return false;
-    await setBase(false); touch('notebooks', c.id); report.conflicts += m.activity.length ? 1 : 0;
-    await addActivity(deps, m.activity);
+    return true;
   }
+  let merged: AnyRec; let activity: Omit<ActivityItem, 'id' | 'at'>[] = [];
+  const lab = nameOf(c.coll, local);
+  if (c.coll === 'notebooks') { const m = mergeNotebook(cleanBase as unknown as Notebook | null, local as unknown as Notebook, clean as unknown as Notebook); merged = m.merged as unknown as AnyRec; activity = m.activity; }
+  else if (c.coll === 'canvases') { const m = mergeCanvas(cleanBase as unknown as Canvas | null, local as unknown as Canvas, clean as unknown as Canvas); merged = m.merged as unknown as AnyRec; activity = m.activity; }
+  else if (c.coll === 'cards') merged = mergeCard(local as unknown as { last: number; reps: number }, clean as unknown as { last: number; reps: number }) as unknown as AnyRec;
+  else if (c.coll === 'revlog') merged = clean!; // reviews never change after they are written
+  else { const m = mergeFlat(cleanBase, local, clean!, lab, LABEL[c.coll]); merged = m.merged; activity = m.activity; }
+  if (!(await write(merged))) return false;
+  await setBase(false); touch(c.coll, c.id); report.conflicts += activity.length ? 1 : 0;
+  await addActivity(deps, activity);
   return true;
 }
-const titleOf = (r: Note | Notebook) => ('title' in r ? r.title : r.name) || 'Untitled';

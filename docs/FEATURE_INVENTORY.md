@@ -120,7 +120,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | F02 | Long retention of history | Standard Notes Extended S13 | settings: keep 30 days / forever | storage use shown | S2 | Done |
 | F03 | Offline-first operation | Joplin S8; Craft S15; Standard Notes S13 | every read/write hits IndexedDB first | Safari may evict storage after ~7 days idle unless installed, so request `navigator.storage.persist()` and warn S17 | S1 | Done |
 | F04 | Offline and connection states in UI | baseline | banner + header icon | never block editing while offline | S1 | Done |
-| F05 | Cross-device sync | all; Joplin delta sync S8 | background when open | needs backend; iOS has no Background Sync API so sync runs while app is open and on resume S17. 4.3a: notes and notebooks sync through the self-hosted server; settings, properties, canvases, saved queries, flashcards and attachments do not yet | S4 | In progress |
+| F05 | Cross-device sync | all; Joplin delta sync S8 | background when open | needs backend; iOS has no Background Sync API so sync runs while app is open and on resume S17. 4.3a/4.3b: notes, notebooks, canvases, property definitions, smart folders, flashcard schedules, the review log and attachment files (with their bytes) sync through the self-hosted server; preferences, the study timer and the focus log stay on each device by design | S4 | In progress |
 | F06 | Conflict handling (no silent data loss) | baseline; own | conflict copy + merge UI | three-way field merge; conflicting text kept as a conflict copy (Yjs deferred); 4.3a: rules and Activity list done, no side-by-side merge screen | S4 | In progress |
 | F07 | Choose or self-host storage | Joplin sync targets S8 | settings | adapters behind one `SyncTarget` interface; 4.3a: self-hosted SQLite server only, no Postgres, WebDAV or cloud drive adapters | S4 | In progress |
 | F08 | Idempotent writes and failed-save retry queue | own | invisible unless failing | op log with client-generated IDs | S1 (local) / S4 (remote) | In progress |
@@ -195,7 +195,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | K03 | 2FA and passkeys | Standard Notes S13; Notion S1 | account settings | WebAuthn | S4 | Planned |
 | K04 | Encrypted attachments | Standard Notes S13 | transparent | chunked AES-GCM for large blobs | S4 | Planned |
 | K05 | No third-party trackers; data-use disclosure screen | Bear S14; own | settings → Privacy | CSP forbids external scripts | S1 | Done |
-| K06 | Account export and deletion | baseline | settings | deletion must purge server copies and backups on a stated schedule | S4 | Planned |
+| K06 | Account export and deletion | baseline | settings | 4.3b: "Delete my sync account" erases the account, sessions, records and attachment bytes on the server after a password check; local notes are kept. Account export is the existing backup download; no server-side export, backups of the SQLite file are the operator's to purge | S4 | In progress |
 | K07 | Local-only mode with no account | Joplin S8; Standard Notes S13 | default in S1 | the app is fully usable with no sign-in | S1 | Done |
 
 ## L. Platform and experience

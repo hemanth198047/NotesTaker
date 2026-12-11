@@ -35,3 +35,23 @@ export function cleanNotebook(d: unknown): Notebook | null {
     createdAt: num(r.createdAt, Date.now()), updatedAt: num(r.updatedAt, Date.now()), state: r.state === 'trashed' ? 'trashed' : 'active',
   };
 }
+
+import { cleanCanvas } from '../domain/canvas';
+import { cleanDefs } from '../domain/props';
+import { cleanSavedQueries } from '../domain/queries';
+import { cleanCardStates } from '../domain/srs';
+import { cleanReviewLog } from '../domain/stats';
+import { cleanMeta, type FileMeta } from '../domain/files';
+
+export type FileRec = FileMeta & { blobHash: string };
+const HASH = /^[0-9a-f]{64}$/;
+
+export function cleanFileRec(d: unknown): FileRec | null {
+  const m = cleanMeta(d); const h = (d as { blobHash?: unknown } | null)?.blobHash;
+  return m && typeof h === 'string' && HASH.test(h) ? { ...m, blobHash: h } : null;
+}
+export const cleanCanvasRec = (d: unknown) => cleanCanvas(d);
+export const cleanPropDefRec = (d: unknown) => cleanDefs([d])[0] ?? null;
+export const cleanQueryRec = (d: unknown) => cleanSavedQueries([d])[0] ?? null;
+export const cleanCardRec = (d: unknown) => cleanCardStates([d])[0] ?? null;
+export const cleanReviewRec = (d: unknown) => cleanReviewLog([d])[0] ?? null;

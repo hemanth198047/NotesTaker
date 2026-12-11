@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
-import { useStore } from '../../state/store';
-import { closeDialog, syncNow, syncSignIn, syncSignOut } from '../../state/actions';
+import { useStore, store } from '../../state/store';
+import { closeDialog, syncNow, syncSignIn, syncSignOut, syncDeleteAccount } from '../../state/actions';
 
 const when = (t: number | null) => (t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 const STATUS: Record<string, string> = { off: 'Not signed in', idle: 'Up to date', syncing: 'Syncing…', error: 'Problem', offline: 'Offline: changes are saved here and will sync when you are back online' };
@@ -11,12 +11,19 @@ export function SyncDialog() {
   const sync = useStore((s) => s.sync);
   const [mode, setMode] = useState<'register' | 'login'>('register');
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
+  const [del, setDel] = useState(false); const [delPass, setDelPass] = useState(''); const [delErr, setDelErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null);
     const bad = await syncSignIn(mode, email, password);
     setBusy(false); if (bad) setErr(bad); else setPassword('');
+  };
+
+  const doDelete = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setDelErr(null);
+    const ok = await syncDeleteAccount(delPass);
+    setBusy(false); if (!ok) setDelErr(store.get().sync.error ?? 'Could not delete the account.'); else { setDel(false); setDelPass(''); }
   };
 
   return (
@@ -54,6 +61,21 @@ export function SyncDialog() {
             <div><strong>Sign out of sync</strong><p className="muted">Stops syncing on this device. Your notes stay here and on the server.</p></div>
             <button type="button" className="btn btn-secondary" onClick={() => void syncSignOut()}>Sign out</button>
           </div>
+          <div className="set-row">
+            <div><strong>Delete my sync account</strong><p className="muted">Permanently erases your account and every note, notebook, canvas, flashcard and attachment stored on the server. Notes on this device are kept.</p></div>
+            {!del && <button type="button" className="btn btn-danger" onClick={() => setDel(true)}>Delete account…</button>}
+          </div>
+          {del && (
+            <form onSubmit={doDelete} className="danger-box" aria-label="Confirm account deletion">
+              <label className="field-label" htmlFor="sync-del-pass">Type your password to confirm</label>
+              <input id="sync-del-pass" className="field" type="password" autoComplete="current-password" value={delPass} onChange={(e) => setDelPass(e.target.value)} required aria-invalid={!!delErr || undefined} />
+              {delErr && <p className="field-error" role="alert">{delErr}</p>}
+              <div className="row" style={{ marginTop: 10, gap: 8 }}>
+                <button type="button" className="btn btn-quiet" onClick={() => { setDel(false); setDelPass(''); setDelErr(null); }}>Cancel</button>
+                <button type="submit" className="btn btn-danger" disabled={busy || !delPass}>{busy ? 'Deleting…' : 'Delete everything on the server'}</button>
+              </div>
+            </form>
+          )}
           <h3 style={{ marginTop: 18 }} id="sync-activity">Activity</h3>
           {sync.activity.length === 0 ? <p className="muted">No conflicts so far. When two devices change the same note, what happened is listed here.</p> : (
             <ul className="activity" aria-labelledby="sync-activity">

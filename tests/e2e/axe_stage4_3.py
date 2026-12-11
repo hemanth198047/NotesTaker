@@ -33,6 +33,8 @@ async def main():
                     if 'Up to date' in (await pg.locator('#sync-status').inner_text() if await pg.locator('#sync-status').count() else ''): break
                     await pg.wait_for_timeout(150)
                 await check('sync-signed-in')
+                await pg.get_by_role('button', name='Delete account…').click(); await pg.wait_for_timeout(250); await check('delete-account-confirm')
+                await pg.get_by_label('Type your password to confirm').fill('not the password'); await pg.get_by_role('button', name='Delete everything on the server').click(); await pg.wait_for_timeout(700); await check('delete-account-wrong-password')
                 await ctx.close()
         await b.close()
     print(f'{total} screens, {bad} with violations'); sys.exit(1 if bad else 0)

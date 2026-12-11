@@ -7,7 +7,7 @@ import { createNote } from '../src/domain/notes';
 import { newId } from '../src/domain/ids';
 import type { Note, Notebook } from '../src/domain/types';
 import { canon, mergeNote, mergeNotebook, pick3 } from '../src/sync/merge';
-import { signIn, signOut, syncOnce, readActivity, SyncError, type SyncDeps } from '../src/sync/engine';
+import { signIn, signOut, deleteAccount, syncOnce, readActivity, SyncError, type SyncDeps } from '../src/sync/engine';
 import { cleanNote } from '../src/sync/clean';
 
 const mkNote = (o: Omit<Parameters<typeof createNote>[0], 'deviceId'>) => createNote({ deviceId: 'dev-test', ...o });
@@ -24,6 +24,7 @@ beforeAll(async () => {
 });
 afterAll(() => { server.close(); store.close(); });
 
+const post = (path: string, body: unknown, token?: string) => fetch(`${base}${path}`, { method: 'POST', headers: token ? { authorization: `Bearer ${token}` } : {}, body: JSON.stringify(body) });
 let counter = 0;
 async function device(name: string) {
   const repo = await openRepo(`${name}-${++counter}`);
@@ -159,7 +160,6 @@ describe('two devices and a server', () => {
 });
 
 describe('server safety', () => {
-  const post = (path: string, body: unknown, token?: string) => fetch(`${base}${path}`, { method: 'POST', headers: token ? { authorization: `Bearer ${token}` } : {}, body: JSON.stringify(body) });
   it('rejects a missing or wrong token', async () => {
     expect((await post('/api/sync', { cursor: 0, changes: [] })).status).toBe(401);
     expect((await post('/api/sync', { cursor: 0, changes: [] }, 'x'.repeat(43))).status).toBe(401);
@@ -191,5 +191,134 @@ describe('server safety', () => {
   it('signing out stops syncing', async () => {
     const a = await device('A'); await signIn(a.deps, 'register', email(), 'correct horse battery'); await signOut(a.deps);
     await expect(a.sync()).rejects.toBeInstanceOf(SyncError);
+  });
+});
+
+// ---- Stage 4.3b: every other kind of data --------------------------------------------------
+const cv = (id: string, nodes: object[] = [], edges: object[] = []) => ({ id, name: 'Map', nodes, edges, createdAt: 1000, updatedAt: 1000 });
+const tn = (id: string, x: number, y: number) => ({ id, kind: 'text', x, y, w: 200, h: 100, text: id });
+const card = (id: string, over: object = {}) => ({ id, algo: 'fsrs', due: 5000, last: 1000, reps: 1, lapses: 0, interval: 1, stability: 2, difficulty: 5, ease: 2.5, ...over });
+const fileMeta = (id: string, noteId: string, size: number, over: object = {}) => ({ id, noteId, name: 'a.txt', mime: 'text/plain', size, kind: 'file', createdAt: 1000, ...over });
+const setting = (d: Dev, k: string) => d.repo.getSetting<any>(k, null);
+
+describe('canvases, properties, smart folders', () => {
+  it('a canvas made on A appears on B; moving different cards on both keeps both moves', async () => {
+    const { a, b } = await pair();
+    await a.repo.setSetting('canvas:cvs0001', cv('cvs0001', [tn('nd01', 0, 0), tn('nd02', 300, 0)])); await a.repo.setSetting('canvasIds', ['cvs0001']);
+    await a.sync(); await b.sync();
+    expect((await setting(b, 'canvas:cvs0001')).nodes).toHaveLength(2); expect(await setting(b, 'canvasIds')).toEqual(['cvs0001']);
+    const edit = async (d: Dev, id: string, x: number) => { const c = await setting(d, 'canvas:cvs0001'); await d.repo.setSetting('canvas:cvs0001', { ...c, nodes: c.nodes.map((n: any) => (n.id === id ? { ...n, x } : n)), updatedAt: c.updatedAt + 1 }); };
+    await edit(a, 'nd01', 111); await edit(b, 'nd02', 222);
+    await a.sync(); await b.sync(); await a.sync();
+    for (const d of [a, b]) { const c = await setting(d, 'canvas:cvs0001'); expect(c.nodes.find((n: any) => n.id === 'nd01').x).toBe(111); expect(c.nodes.find((n: any) => n.id === 'nd02').x).toBe(222); }
+  });
+  it('deleting a canvas on A deletes it on B', async () => {
+    const { a, b } = await pair();
+    await a.repo.setSetting('canvas:cvs0002', cv('cvs0002')); await a.repo.setSetting('canvasIds', ['cvs0002']); await a.sync(); await b.sync();
+    expect(await setting(b, 'canvas:cvs0002')).not.toBeNull();
+    await a.repo.setSetting('canvas:cvs0002', null); await a.repo.setSetting('canvasIds', []); await a.sync(); await b.sync();
+    expect(await setting(b, 'canvas:cvs0002')).toBeNull(); expect(await setting(b, 'canvasIds')).toEqual([]);
+  });
+  it('property definitions merge by id, and deleting one propagates', async () => {
+    const { a, b } = await pair();
+    const d1 = { id: 'prop001', name: 'Status', type: 'select', options: ['a'], updatedAt: 1 }; const d2 = { id: 'prop002', name: 'Due', type: 'date', options: [], updatedAt: 1 };
+    await a.repo.setSetting('propdefs', { defs: [d1], updatedAt: 1 }); await a.sync(); await b.sync();
+    await b.repo.setSetting('propdefs', { defs: [d1, d2], updatedAt: 2 }); await b.sync(); await a.sync();
+    expect((await setting(a, 'propdefs')).defs.map((d: any) => d.id).sort()).toEqual(['prop001', 'prop002']);
+    await a.repo.setSetting('propdefs', { defs: [d2], updatedAt: 3 }); await a.sync(); await b.sync();
+    expect((await setting(b, 'propdefs')).defs.map((d: any) => d.id)).toEqual(['prop002']);
+  });
+  it('smart folders sync', async () => {
+    const { a, b } = await pair();
+    const q = { id: 'qry0001', name: 'Due soon', kind: 'smart', query: { text: '', tags: [], notebookId: null, states: ['active'] }, createdAt: 1 };
+    await a.repo.setSetting('savedQueries', [q]); await a.sync(); await b.sync();
+    expect(((await setting(b, 'savedQueries')) as any[]).map((x) => x.id)).toEqual(['qry0001']);
+  });
+});
+
+describe('flashcards and attachments', () => {
+  it('card ids that contain ":" sync; the more recent review wins; reviews are a union', async () => {
+    const { a, b } = await pair(); const id = 'note0001:c:ab12';
+    await a.repo.putCardState(card(id) as any); await a.sync(); await b.sync();
+    expect((await b.repo.allCardStates()).map((c) => c.id)).toEqual([id]);
+    await a.repo.putCardState(card(id, { last: 2000, reps: 2 }) as any); await b.repo.putCardState(card(id, { last: 3000, reps: 2, interval: 4 }) as any);
+    await a.repo.addReview({ id: 'rv000001', cardId: id, at: 2000, grade: 3 } as any); await b.repo.addReview({ id: 'rv000002', cardId: id, at: 3000, grade: 4 } as any);
+    await a.sync(); await b.sync(); await a.sync();
+    for (const d of [a, b]) { expect((await d.repo.allCardStates())[0]).toMatchObject({ last: 3000, interval: 4 }); expect((await d.repo.allReviews()).map((r) => r.id).sort()).toEqual(['rv000001', 'rv000002']); }
+  });
+  it('an attachment arrives with its bytes, and is deleted everywhere when removed', async () => {
+    const { a, b } = await pair(); const bytes = new Blob(['hello attachment bytes'], { type: 'text/plain' });
+    await a.repo.putFile({ ...fileMeta('file0001', 'note0001', bytes.size), blob: bytes } as any); await a.sync(); await b.sync();
+    const got = await b.repo.getFile('file0001'); expect(got).toBeTruthy(); expect(await got!.blob.text()).toBe('hello attachment bytes');
+    await a.repo.deleteFiles(['file0001']); await a.sync(); await b.sync();
+    expect(await b.repo.getFile('file0001')).toBeUndefined();
+  });
+  it('the same bytes are stored once on the server', async () => {
+    const { a } = await pair(); const mk = (id: string) => ({ ...fileMeta(id, 'note0001', 5), blob: new Blob(['12345'], { type: 'text/plain' }) });
+    const before = store.db.prepare('SELECT COUNT(*) AS n FROM blobs').get().n;
+    await a.repo.putFile(mk('file0011') as any); await a.repo.putFile(mk('file0012') as any); await a.sync();
+    expect(store.db.prepare('SELECT COUNT(*) AS n FROM blobs').get().n).toBe(before + 1);
+  });
+  it('a file whose bytes the server lost is given up on, not retried forever, and later records still arrive', async () => {
+    const { a, b } = await pair(); const bytes = new Blob(['retry me'], { type: 'text/plain' });
+    await a.repo.putFile({ ...fileMeta('file0021', 'note0001', bytes.size), blob: bytes } as any); await a.sync();
+    store.db.prepare('DELETE FROM blobs').run(); // the server loses the bytes
+    await a.repo.putNote(mkNote({ title: 'After the lost file', doc: doc('x') })); await a.sync();
+    const r = await b.sync();
+    expect(await b.repo.getFile('file0021')).toBeUndefined();
+    expect((await b.repo.allNotes()).map((n) => n.title)).toContain('After the lost file');
+    expect(r.rounds).toBeLessThan(4); expect((await readActivity(b.repo)).some((x) => x.kind === 'skipped')).toBe(true);
+  });
+});
+
+describe('one refused record must not stop the rest', () => {
+  let LIMITS: any; beforeAll(async () => { LIMITS = (await ((p: string) => import(/* @vite-ignore */ p))('../server/app.mjs')).LIMITS; });
+  it('a file the server will not take is set aside with a message; the note beside it still syncs', async () => {
+    const { a, b } = await pair(); const old = LIMITS.blob; LIMITS.blob = 10;
+    try {
+      const big = new Blob(['0123456789abcdef'], { type: 'text/plain' });
+      await a.repo.putFile({ ...fileMeta('file0041', 'note0001', big.size), blob: big } as any);
+      const n = mkNote({ title: 'Beside the big file', doc: doc('ok') }); await a.repo.putNote(n);
+      await a.sync(); await b.sync();
+      expect((await b.repo.getNote(n.id))?.title).toBe('Beside the big file'); expect(await b.repo.getFile('file0041')).toBeUndefined();
+      expect((await readActivity(a.repo)).some((x) => x.kind === 'skipped' && x.recId === 'file0041')).toBe(true);
+      const again = await a.sync(); expect(again.rounds).toBeLessThan(3); // not retried every round
+      LIMITS.blob = old; await a.repo.putFile({ ...fileMeta('file0041', 'note0001', big.size, { name: 'b.txt' }), blob: big } as any); // an edit tries again
+      await a.sync(); await b.sync(); expect((await b.repo.getFile('file0041'))?.name).toBe('b.txt');
+    } finally { LIMITS.blob = old; }
+  });
+  it('a card with an id the server rejects is set aside; the note beside it still syncs', async () => {
+    const { a, b } = await pair(); const badId = `note0001:${'x'.repeat(150)}`;
+    await a.repo.putCardState(card(badId) as any); const n = mkNote({ title: 'Beside the bad card', doc: doc('ok') }); await a.repo.putNote(n);
+    await a.sync(); await b.sync();
+    expect((await b.repo.getNote(n.id))?.title).toBe('Beside the bad card'); expect(await b.repo.allCardStates()).toHaveLength(0);
+    expect((await readActivity(a.repo)).some((x) => x.kind === 'skipped')).toBe(true);
+  });
+});
+
+describe('blob endpoint and account deletion', () => {
+  const sha = async (t: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((x) => x.toString(16).padStart(2, '0')).join('');
+  it('refuses unsigned access and bytes that do not match their fingerprint', async () => {
+    const reg = await (await post('/api/register', { email: email(), password: 'correct horse battery' })).json(); const h = await sha('abc');
+    expect((await fetch(`${base}/api/blob/${h}`)).status).toBe(401);
+    expect((await fetch(`${base}/api/blob/${h}`, { method: 'PUT', headers: { authorization: `Bearer ${reg.token}` }, body: 'abd' })).status).toBe(400);
+    expect((await fetch(`${base}/api/blob/${h}`, { method: 'PUT', headers: { authorization: `Bearer ${reg.token}` }, body: 'abc' })).status).toBe(200);
+    expect(await (await fetch(`${base}/api/blob/${h}`, { headers: { authorization: `Bearer ${reg.token}` } })).text()).toBe('abc');
+  });
+  it("one user cannot read another user's bytes", async () => {
+    const x = await (await post('/api/register', { email: email(), password: 'correct horse battery' })).json(); const y = await (await post('/api/register', { email: email(), password: 'correct horse battery' })).json(); const h = await sha('mine');
+    await fetch(`${base}/api/blob/${h}`, { method: 'PUT', headers: { authorization: `Bearer ${x.token}` }, body: 'mine' });
+    expect((await fetch(`${base}/api/blob/${h}`, { headers: { authorization: `Bearer ${y.token}` } })).status).toBe(404);
+  });
+  it('deleting the account needs the password and erases everything', async () => {
+    const a = await device('A'); const e = email(); await signIn(a.deps, 'register', e, 'correct horse battery');
+    await a.repo.putNote(mkNote({ title: 'Gone soon', doc: doc('x') })); await a.repo.putFile({ ...fileMeta('file0031', 'note0001', 3), blob: new Blob(['abc'], { type: 'text/plain' }) } as any); await a.sync();
+    await expect(deleteAccount(a.deps, 'wrong password!!')).rejects.toBeInstanceOf(SyncError);
+    expect(await a.repo.sync.get('account')).toBeTruthy(); // still signed in after a wrong password
+    await deleteAccount(a.deps, 'correct horse battery');
+    expect(await a.repo.sync.get('account')).toBeUndefined(); expect((await a.repo.allNotes()).length).toBe(1); // local notes kept
+    expect((await post('/api/login', { email: e, password: 'correct horse battery' })).status).toBeGreaterThanOrEqual(400);
+    const left = (t: string) => store.db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id NOT IN (SELECT id FROM users)`).get().n;
+    for (const t of ['records', 'blobs', 'sessions', 'cids']) expect(left(t)).toBe(0);
   });
 });

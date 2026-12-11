@@ -144,6 +144,12 @@ Later versions add `revisions`, `attachments`, `links`, `cards`, `reviews`, `tas
 - **Storage**: settings records `canvas:<id>` (one per canvas) and `canvasIds` (list). No IndexedDB version change.
 - **Backup**: `canvases` is added; older backups without it still restore. A restored canvas replaces an existing one only if it is newer.
 
+## Additions in Stage 4.3b (sync of the other kinds)
+
+- Synced collections now: `notes`, `notebooks`, `canvases` (id = canvas id), `propdefs` (id = property id), `queries` (id = saved query id), `cards` (id = `<noteId>:...`, so ids may contain `:`), `revlog` (id = review id), `files` (metadata plus `blobHash`; bytes are not in the record). The server accepts ids of `[0-9A-Za-z_.:-]{3,128}`.
+- Server table `blobs(user_id, hash, size, data)` primary key `(user_id, hash)`.
+- Local data is unchanged apart from dirty marks and base snapshots in the `sync` store for the new collections.
+
 ## Additions in Stage 4.3a (sync)
 
 - **IndexedDB v6**: new store `sync` (`{ key, value }`). Keys: `dirty/<coll>/<id>` = `{ n }` (a counter, so a write during a request is not cleared by it), `base/<coll>/<id>` = `{ rev, deleted, data }` (what the server holds), `cursor`, `account` = `{ email, token, since }`, `lastSync`, `activity` (newest first, at most 200: `{ id, at, kind, recId, title, message }`). The token is a random session token for this device, kept in the browser's IndexedDB like all other data; signing out deletes the whole store.

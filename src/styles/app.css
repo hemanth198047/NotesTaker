@@ -1037,3 +1037,4 @@ html, body { overflow-x: clip; }
 /* the sidebar's glows need a positioned parent; the drawer is already fixed */
 @media (min-width: 1100px) { .sidebar { position: relative; } }
 @media (max-width: 699px) { .app[data-view='library'] .sidebar { position: relative; } }
+.danger-box { border: 1px solid var(--danger); border-radius: 14px; padding: 14px; margin: 8px 0 4px; background: color-mix(in srgb, var(--danger) 7%, transparent); }
