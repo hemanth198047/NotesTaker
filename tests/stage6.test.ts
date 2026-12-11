@@ -141,6 +141,19 @@ describe('API tokens, email-in and the public API', () => {
     expect(rec.data.title).toBe('From API'); expect(rec.data.tags).toEqual(['api']); expect(rec.data.doc.content[0].content[0].text).toBe('line one'); expect(rec.data.properties.source).toBe('api');
     const { cleanNote } = await import('../src/sync/clean'); expect(cleanNote(rec.data)).not.toBeNull();
   });
+  it('a note can carry pictures: real images only, stored as attachments that arrive through sync (J01)', async () => {
+    const u = await user(); const tk = (await mkToken(u, 'write')).token as string;
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    const r = await call('POST', '/api/v1/notes', tk, { title: 'Shot', images: [{ name: 'a b!.png', data: png.toString('base64') }, { name: 'evil.png', data: Buffer.from('<script>alert(1)</script>').toString('base64') }] });
+    expect(r.status).toBe(201);
+    const s = await call('POST', '/api/sync', u, { cursor: 0, changes: [] });
+    const files = s.json.changes.filter((c: any) => c.coll === 'files'); expect(files).toHaveLength(1);
+    const f = files[0].data; expect(f.kind).toBe('image'); expect(f.mime).toBe('image/png'); expect(f.name).toBe('a b.png'); expect(f.noteId).toBe(r.json.id);
+    const note = s.json.changes.find((c: any) => c.id === r.json.id).data;
+    expect(note.doc.content.at(-1)).toEqual({ type: 'image', attrs: { fileId: f.id, alt: 'a b.png' } });
+    const { cleanFileRec, cleanNote } = await import('../src/sync/clean'); expect(cleanFileRec(f)).not.toBeNull(); expect(cleanNote(note)).not.toBeNull();
+    const blob = await fetch(`${base}/api/blob/${f.blobHash}`, { headers: { authorization: `Bearer ${u}` } }); expect(blob.status).toBe(200); expect(Buffer.from(await blob.arrayBuffer()).equals(png)).toBe(true);
+  });
   it('the secret is stored only as a hash, shown once, and a deleted token stops working', async () => {
     const u = await user(); const t = await mkToken(u, 'inbox', 'mail');
     expect(JSON.stringify(store.db.prepare('SELECT * FROM api_tokens').all())).not.toContain(t.token);

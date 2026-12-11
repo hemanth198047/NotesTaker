@@ -12,6 +12,7 @@ import { SearchIndex } from '../domain/search';
 import { markdownToDoc } from '../domain/markdown';
 import { readZip } from '../domain/zip';
 import { parseEnex, planMarkdownFiles, trimCommonFolder, exportMarkdownZip, type ImportPlan, type ImportSource } from '../domain/importers';
+import { geoRemindOf, withGeoRemind, geoStep, armedGeo, type GeoRemind } from '../domain/geoRemind';
 import { withReminder, markReminded, dueReminders, reminderOf } from '../domain/reminders';
 import { makePlace, withPlace, type Place } from '../domain/place';
 import { buildIcs } from '../domain/ics';
@@ -19,7 +20,7 @@ import { doiLookup as doiLookupSync } from '../sync/engine';
 import { accentCss } from '../domain/accent';
 import { isLocale, setLocaleId, localeInfo, guessLocale, type LocaleId } from '../i18n';
 import { aiStatus as aiStatusSync, aiRun as aiRunSync, type AiRequest, type AiStatus } from '../sync/engine';
-import { aliasCall, tokenList as tokenListSync, tokenCreate as tokenCreateSync, tokenDelete as tokenDeleteSync, hookList as hookListSync, hookCreate as hookCreateSync, hookDelete as hookDeleteSync, type TokenRow } from '../sync/engine';
+import { feedCall, aliasCall, tokenList as tokenListSync, tokenCreate as tokenCreateSync, tokenDelete as tokenDeleteSync, hookList as hookListSync, hookCreate as hookCreateSync, hookDelete as hookDeleteSync, type TokenRow } from '../sync/engine';
 import { buildSample } from '../domain/sample';
 import { TEMPLATES } from '../domain/templates';
 import { makeBackup, parseBackup, planRestore } from '../domain/backup';
@@ -31,7 +32,7 @@ import { allowed as folderAllowed, folderSupported, pickFolder, readFolder as fo
 import { normalizeTag, normalizeTags, renameTagIn, removeTagIn } from '../domain/tags';
 import { formatCitation, parseBibtex, type CiteStyle } from '../domain/citation';
 import { newId } from '../domain/ids';
-import { canMoveNotebook, depthOf, MAX_NOTEBOOK_DEPTH } from '../domain/notebooks';
+import { subtreeIds, canMoveNotebook, depthOf, MAX_NOTEBOOK_DEPTH } from '../domain/notebooks';
 import { isSwatchId, cleanTagStyles, type TagStyle } from '../domain/colors';
 import { routeHref, type View, parseRoute } from '../app/route';
 import { LinkIndex, linkMention } from '../domain/links';
@@ -126,7 +127,7 @@ export async function init() {
   try {
     repo = watched(await openRepo());
     repo.setSyncOn(!!(await repo.sync.get('account'))); // before any write below, so nothing goes untracked
-    startSync(); startReminders();
+    startSync(); startReminders(); syncGeoWatch();
     // the roles we last saw, so a shared note stays read-only when the app opens offline or before the first sync
     const savedSpaces = await repo.sync.get<import('../sync/engine').SpaceRow[]>('spaces');
     if (Array.isArray(savedSpaces) && repo && (await repo.sync.get('account'))) store.set((st) => ({ sync: { ...st.sync, spaces: savedSpaces } }));
@@ -258,6 +259,8 @@ async function savePrefs(p: Partial<Prefs>) {
   try { await repo?.setSetting('prefs', next); } catch { toast("Couldn't save that setting.", 'error'); }
 }
 
+/** H05: which workspace the sidebar and list show: 'all', 'mine' or a shared notebook's space id. */
+export const setWorkspace = (w: string) => void savePrefs({ workspace: w === 'all' ? undefined : w });
 export const setWebEmbeds = (on: boolean) => void savePrefs({ webEmbeds: on });
 export function setTheme(t: Theme) { applyTheme(t); void savePrefs({ theme: t }); }
 export function setRetention(days: number) { void savePrefs({ retentionDays: days }); }
@@ -534,11 +537,30 @@ export function saveNotebook(id: string | null, name: string, hue: number, paren
   const nb: Notebook = existing
     ? { ...existing, name: clean, hue, parentId: parent, updatedAt: now }
     : { id: newId(), name: clean, emoji: null, hue, parentId: parent, sort: Object.keys(store.get().notebooks).length, examDate: null, createdAt: now, updatedAt: now, state: 'active' };
+  // H05: a notebook made or moved inside a shared notebook is shared with it, so its notes follow the same people
+  const pSpace = parent ? store.get().notebooks[parent]?.spaceId : undefined;
+  if (pSpace && nb.spaceId !== pSpace) {
+    const role = store.get().sync.spaces.find((x) => x.id === pSpace)?.role;
+    if (role === 'view') { toast('You can only read this shared notebook, so you cannot add notebooks to it.', 'error'); return existing?.id ?? ''; }
+    nb.spaceId = pSpace;
+    if (existing) void adoptScope([nb.id], pSpace);
+  }
   store.set((s) => ({ notebooks: { ...s.notebooks, [nb.id]: nb } }));
   repo.putNotebook(nb).catch(() => toast("Couldn't save the notebook. Try again.", 'error'));
   return nb.id;
 }
 
+/** Makes these notebooks (and their notes) part of a shared space, so they sync to the people who have it. */
+async function adoptScope(ids: string[], spaceId: string) {
+  if (!repo) return;
+  for (const id of ids) {
+    const nb = store.get().notebooks[id]; if (!nb) continue;
+    if (nb.spaceId !== spaceId) await repo.putNotebook({ ...nb, spaceId, updatedAt: Date.now() });
+    await repo.sync.dirtyForce('notebooks', id);
+    for (const n of Object.values(store.get().notes)) if (n.notebookId === id) await repo.sync.dirtyForce('notes', n.id);
+  }
+  await reloadFromStorage();
+}
 export function deleteNotebook(id: string) {
   const nb = store.get().notebooks[id];
   if (!nb || !repo) return;
@@ -1710,11 +1732,12 @@ export async function removeLock(id: string): Promise<void> {
 
 /** Asks the server which shared notebooks this person is in, and turns notebooks they are no longer in back into their own copies. */
 export async function refreshSpaces(): Promise<void> {
-  if (!repo || !store.get().sync.account) { store.set((s) => ({ sync: { ...s.sync, spaces: [] } })); await repo?.sync.del('spaces'); return; }
+  if (!repo || !store.get().sync.account) { store.set((s) => ({ sync: { ...s.sync, spaces: [] } })); if (store.get().prefs.workspace) setWorkspace('all'); await repo?.sync.del('spaces'); return; }
   let list: SpaceRow[];
   try { list = await spacesList(syncDeps()); } catch { return; } // keep what we knew; a failed look must not unshare anything
   const changed = await reconcileSpaces(syncDeps(), list);
   store.set((s) => ({ sync: { ...s.sync, spaces: list } }));
+  { const w = store.get().prefs.workspace; if (w && w !== 'mine' && !list.some((x) => x.id === w)) setWorkspace('all'); } // the workspace that was chosen is gone
   await repo.sync.set('spaces', list);
   if (changed.length) { await reloadFromStorage(); scheduleSync(200); toast('A shared notebook is no longer shared with you. You kept your own copy.', 'info'); }
 }
@@ -1730,8 +1753,7 @@ export const spaces = {
   async share(nbId: string) {
     const nb = store.get().notebooks[nbId]; if (!nb || !repo) throw new Error('No such notebook.');
     const id = await spaceCreate(syncDeps(), nb.name);
-    await repo.putNotebook({ ...nb, spaceId: id, updatedAt: Date.now() });
-    for (const n of Object.values(store.get().notes)) if (n.notebookId === nbId) await repo.sync.dirtyForce('notes', n.id);
+    await adoptScope([...subtreeIds(nbId, Object.values(store.get().notebooks))], id); // sub-notebooks are shared with it
     await reloadFromStorage(); await syncNow(); await refreshSpaces();
   },
   invite: (nbId: string, role: 'view' | 'edit', days: number, uses: number) => spaceInvite(syncDeps(), store.get().notebooks[nbId]?.spaceId ?? '', role, days, uses),
@@ -1900,14 +1922,43 @@ export function checkReminders(now = Date.now()): number {
 let reminderTimer: ReturnType<typeof setInterval> | null = null;
 export function startReminders() {
   if (reminderTimer) return;
-  reminderTimer = setInterval(() => checkReminders(), 20_000);
+  reminderTimer = setInterval(() => { checkReminders(); syncGeoWatch(); void connections.feed.push(); }, 20_000);
+  void connections.feed.get().then((f) => { feedOn = f.on; }, () => { /* not signed in */ });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
   setTimeout(() => checkReminders(), 1500);
+}
+/* ---- G05: reminders near a place. Only while the app is open: browsers cannot watch a place for a closed app. ---- */
+const geoInside = new Set<string>(); let geoWatch: number | null = null;
+export const geoRemindInfo = (id: string) => { const n = store.get().notes[id]; return n ? geoRemindOf(n) : null; };
+export function setGeoReminder(id: string, g: GeoRemind | null) {
+  const n = store.get().notes[id]; if (!n) return;
+  commit(touch(n, { properties: withGeoRemind(n, g) }));
+  if (g) { geoInside.delete(id); void askNotifyPermission(); toast(`You will be reminded within ${g.radius} m of ${g.label || 'that place'} while Marginalia is open.`, 'success'); }
+  syncGeoWatch();
+}
+/** Starts or stops following the device position, depending on whether any note is waiting for a place. */
+export function syncGeoWatch() {
+  if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return;
+  const want = armedGeo(Object.values(store.get().notes)) > 0;
+  if (want && geoWatch === null) {
+    geoWatch = navigator.geolocation.watchPosition((p) => onGeoPosition(p.coords.latitude, p.coords.longitude, p.coords.accuracy), () => { /* no permission or no fix: nothing to announce */ }, { enableHighAccuracy: false, maximumAge: 30_000, timeout: 60_000 });
+  } else if (!want && geoWatch !== null) { navigator.geolocation.clearWatch(geoWatch); geoWatch = null; geoInside.clear(); }
+}
+export function onGeoPosition(lat: number, lon: number, acc: number | null) {
+  for (const { id, g } of geoStep(Object.values(store.get().notes), lat, lon, acc, geoInside)) {
+    const n = store.get().notes[id]; const title = n?.title || 'Untitled note'; const where = g.label || 'a place you set';
+    toast(`Near ${where}: ${title}`, 'info', { label: 'Open', run: () => openNote(id) });
+    if (notifyPermission() === 'granted') {
+      const show = (reg?: ServiceWorkerRegistration) => { try { if (reg) void reg.showNotification(`Near ${where}`, { body: title, tag: `geo-${id}`, data: { id } }); else new Notification(`Near ${where}`, { body: title, tag: `geo-${id}` }); } catch { /* the toast already told them */ } };
+      if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(show, () => show()); else show();
+    }
+  }
 }
 export const reminderInfo = (id: string) => { const n = store.get().notes[id]; return n ? reminderOf(n) : null; };
 
 /* --------------------------------------------------------------- connections: tokens, email-in, webhooks (J02, J06) */
 
+let feedOn = false; let feedLast = '';
 export const connections = {
   tokens: () => tokenListSync(syncDeps()),
   createToken: (name: string, scope: TokenRow['scope']) => tokenCreateSync(syncDeps(), name, scope),
@@ -1915,6 +1966,19 @@ export const connections = {
   hooks: () => hookListSync(syncDeps()),
   createHook: (url: string) => hookCreateSync(syncDeps(), url),
   deleteHook: (id: string) => hookDeleteSync(syncDeps(), id),
+  /** J09: a private calendar address. The calendar text is made on this device and uploaded whenever it changes while the app is open. */
+  feed: {
+    get: () => feedCall(syncDeps(), 'get'),
+    async on() { await feedCall(syncDeps(), 'new'); feedLast = ''; feedOn = true; await connections.feed.push(true); return connections.feed.get(); },
+    async off() { const f = await feedCall(syncDeps(), 'off'); feedOn = false; return f; },
+    /** Uploads the calendar if it changed since the last upload (or if forced). Quiet on failure; it is tried again at the next tick. */
+    async push(force = false) {
+      if (!feedOn || !repo) return;
+      const s = store.get(); const { text } = buildIcs(Object.values(s.notes), Object.values(s.notebooks));
+      const key = text.replace(/^DTSTAMP:.*$/gm, ''); if (!force && key === feedLast) return;
+      try { await feedCall(syncDeps(), 'put', { text }); feedLast = key; } catch { /* offline or signed out */ }
+    },
+  },
   alias: (sub: 'get' | 'new' | 'off' | 'allow', body: object = {}) => aliasCall(syncDeps(), sub, body),
 };
 

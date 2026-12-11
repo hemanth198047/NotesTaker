@@ -46,6 +46,7 @@ export function installConnect(store) {
     CREATE INDEX IF NOT EXISTS api_tokens_user ON api_tokens (user_id);
     CREATE TABLE IF NOT EXISTS hooks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, url TEXT NOT NULL, secret TEXT NOT NULL, created_at INTEGER NOT NULL, last_status INTEGER, failures INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS hooks_user ON hooks (user_id);
+    CREATE TABLE IF NOT EXISTS cal_feed (user_id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, body TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS mail_alias (user_id TEXT PRIMARY KEY, alias TEXT UNIQUE NOT NULL, allow TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
   `);
   const db = store.db;
@@ -69,6 +70,11 @@ export function installConnect(store) {
     deleteHook: (u, id) => db.prepare('DELETE FROM hooks WHERE user_id = ? AND id = ?').run(u, id).changes > 0,
     liveHooks: (u) => db.prepare('SELECT id, url, secret FROM hooks WHERE user_id = ? AND failures < 10').all(u),
     hookResult(id, status) { db.prepare('UPDATE hooks SET last_status = ?, failures = CASE WHEN ? BETWEEN 200 AND 299 THEN 0 ELSE failures + 1 END WHERE id = ?').run(status, status, id); },
+    feedOf: (u) => { const r = db.prepare('SELECT token, updated_at, length(body) AS size FROM cal_feed WHERE user_id = ?').get(u); return r ? { token: r.token, updatedAt: r.updated_at, size: r.size } : null; },
+    newFeed(u) { const token = randomBytes(24).toString('base64url'); db.prepare('INSERT INTO cal_feed (user_id, token, created_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET token = excluded.token, body = \'\', updated_at = 0, created_at = excluded.created_at').run(u, token, Date.now()); return token; },
+    putFeed: (u, body) => db.prepare('UPDATE cal_feed SET body = ?, updated_at = ? WHERE user_id = ?').run(body, Date.now(), u).changes > 0,
+    dropFeed: (u) => db.prepare('DELETE FROM cal_feed WHERE user_id = ?').run(u),
+    feedByToken: (token) => db.prepare('SELECT body, updated_at FROM cal_feed WHERE token = ?').get(token) ?? null,
     aliasOf: (u) => { const r = db.prepare('SELECT alias, allow FROM mail_alias WHERE user_id = ?').get(u); return r ? { alias: r.alias, allow: r.allow ? r.allow.split(',') : [] } : null; },
     setAlias(u, alias) { db.prepare('INSERT INTO mail_alias (user_id, alias, created_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET alias = excluded.alias, created_at = excluded.created_at').run(u, alias, Date.now()); },
     setAllow: (u, list) => db.prepare('UPDATE mail_alias SET allow = ? WHERE user_id = ?').run(list.join(','), u),
@@ -116,6 +122,34 @@ export function noteRecord({ title, text, tags, source, markdown }) {
   let plain = String(text ?? '');
   if (markdown) { doc = markdownDoc(markdown); plain = String(markdown).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/^#{1,3}\s+/gm, '').replace(/^\s*[-*>]\s+/gm, '').replace(/\*\*|_/g, ''); }
   return { id, schemaVersion: 1, title: String(title ?? '').slice(0, 300), doc, text: plain.slice(0, 400_000), notebookId: null, tags: (tags ?? []).slice(0, 20).map((t) => String(t).slice(0, 60)), pinned: false, favorite: false, state: 'active', trashedAt: null, color: null, properties: { inlineTags: [], source }, createdAt: now, updatedAt: now, rev: 1, deviceId: 'api' };
+}
+
+const IMAGE_MAX = 5 * 1024 * 1024;
+/** Pictures sent with a note: [{name, data}] with base64 data. Only real PNG, JPEG or WebP bytes are kept, at most three, 5 MB each. Returns [{name, mime, bytes}]. */
+export function checkImages(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const it of list.slice(0, 3)) {
+    if (!it || typeof it.data !== 'string' || it.data.length > Math.ceil(IMAGE_MAX * 1.4)) continue;
+    const bytes = Buffer.from(it.data.replace(/^data:[^,]*,/, ''), 'base64'); if (bytes.length < 12 || bytes.length > IMAGE_MAX) continue;
+    const mime = bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'image/png' : bytes[0] === 0xff && bytes[1] === 0xd8 ? 'image/jpeg' : bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp' : null;
+    if (!mime) continue;
+    const ext = mime === 'image/png' ? 'png' : mime === 'image/jpeg' ? 'jpg' : 'webp';
+    out.push({ name: String(it.name ?? `screenshot.${ext}`).replace(/[^\w.\- ]/g, '').slice(0, 80) || `screenshot.${ext}`, mime, bytes });
+  }
+  return out;
+}
+/** Adds the pictures to a note record: one file record each plus an image block at the end of the note. Returns the file records and stores the bytes with putBlob. */
+export function attachImages(store, userId, rec, images) {
+  const files = [];
+  for (const im of images) {
+    const hash = createHash('sha256').update(im.bytes).digest('hex');
+    if (store.putBlob(userId, hash, im.bytes) === 'quota') continue;
+    const id = `${randomBytes(9).toString('hex')}`.toUpperCase();
+    files.push({ id, noteId: rec.id, name: im.name, mime: im.mime, size: im.bytes.length, kind: 'image', createdAt: Date.now(), blobHash: hash });
+    rec.doc.content.push({ type: 'image', attrs: { fileId: id, alt: im.name } });
+  }
+  return files;
 }
 
 export const isSlackHook = (url) => /^https:\/\/hooks\.slack\.com\/services\//.test(url);

@@ -5,7 +5,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize, sep } from 'node:path';
 import { COLLECTIONS, SHARE_MAX_PER_USER, SPACE_COLLECTIONS } from './store.mjs';
 import { aiConfig, buildPrompt, callProvider, extractJson } from './ai.mjs';
-import { installConnect, noteRecord, fireHooks, checkHookUrl, SCOPES, API_TEXT_MAX } from './connect.mjs';
+import { installConnect, noteRecord, checkImages, attachImages, fireHooks, checkHookUrl, SCOPES, API_TEXT_MAX } from './connect.mjs';
 import { newAlias } from './inbound.mjs';
 import { checkTotp, newTotpSecret, otpauth, base32, newRecoveryCodes, newChallenge, verifyRegistration, verifyAssertion } from './mfa.mjs';
 
@@ -171,6 +171,13 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
       }
       return json(res, 405, { error: 'method' });
     }
+    // Public calendar feed: the address itself is the secret (unguessable), read-only, and answers the same 404 for anything else.
+    const feed = /^\/api\/calendar\/feed\/([0-9A-Za-z_-]{20,64})\.ics$/.exec(url.pathname);
+    if (feed && (req.method === 'GET' || req.method === 'HEAD')) {
+      if (!shareRead.take(ip)) return json(res, 429, { error: 'Too many requests. Try again in a minute.' });
+      const f = store.feedByToken(feed[1]); if (!f || !f.body) return json(res, 404, { error: 'Not found.' });
+      res.writeHead(200, { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'private, max-age=300', 'x-content-type-options': 'nosniff' }); return res.end(req.method === 'HEAD' ? undefined : f.body);
+    }
     if (req.method !== 'POST' && !url.pathname.startsWith('/api/v1/')) return json(res, 405, { error: 'method' });
     // Public: what a visitor with a link may ask. Every answer for a missing or revoked share is the same 404.
     if (url.pathname === '/api/share/meta' || url.pathname === '/api/share/open') {
@@ -235,7 +242,7 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
       const notesPath = url.pathname === '/api/v1/notes';
       if ((url.pathname === '/api/inbox' || notesPath) && req.method === 'POST') {
         if (!can('inbox', 'write')) return json(res, 403, { error: 'This token cannot add notes.' });
-        const ctype = String(req.headers['content-type'] ?? ''); const raw = (await readRaw(req, 2 * 1024 * 1024)).toString('utf8'); let b = {};
+        const ctype = String(req.headers['content-type'] ?? ''); const raw = (await readRaw(req, notesPath ? 22 * 1024 * 1024 : 2 * 1024 * 1024)).toString('utf8'); let b = {};
         try { b = ctype.includes('application/json') ? JSON.parse(raw || '{}') : Object.fromEntries(new URLSearchParams(raw)); } catch { return json(res, 400, { error: 'Send JSON or a form.' }); }
         const pick = (...k) => { for (const x of k) if (typeof b[x] === 'string' && b[x]) return b[x]; return ''; };
         const markdown = notesPath ? pick('markdown').slice(0, API_TEXT_MAX) : ''; const text = pick('text', 'body', 'plain', 'body-plain', 'stripped-text', 'TextBody').slice(0, API_TEXT_MAX) || markdown; const title = pick('title', 'subject', 'Subject');
@@ -243,7 +250,8 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
         const email = url.pathname === '/api/inbox'; const from = pick('from', 'sender', 'From');
         const tags = tk.scope === 'write' && Array.isArray(b.tags) ? b.tags.filter((t) => typeof t === 'string') : [];
         const rec = noteRecord({ title: title || text.split('\n')[0].slice(0, 80), text: email && from ? `From: ${from.slice(0, 200)}\n\n${text}` : text, markdown: markdown || undefined, tags: email ? ['email', ...tags] : tags, source: email ? 'email' : (tk.scope === 'write' && typeof b.source === 'string' && /^https?:\/\//.test(b.source) ? b.source.slice(0, 500) : 'api') });
-        const r = store.applyChanges(tk.userId, [{ cid: `api-${rec.id}`, coll: 'notes', id: rec.id, baseRev: 0, deleted: false, data: rec }])[0];
+        const files = notesPath ? attachImages(store, tk.userId, rec, checkImages(b.images)) : [];
+        const r = store.applyChanges(tk.userId, [...files.map((f) => ({ cid: `api-${f.id}`, coll: 'files', id: f.id, baseRev: 0, deleted: false, data: f })), { cid: `api-${rec.id}`, coll: 'notes', id: rec.id, baseRev: 0, deleted: false, data: rec }]).at(-1);
         if (r.status !== 'ok') return json(res, 500, { error: 'Could not save the note.' });
         if (hookLimit.take(tk.userId)) fireHooks(store, tk.userId, { notes: [{ id: rec.id, title: rec.title, deleted: false }] });
         return json(res, 201, { id: rec.id });
@@ -364,6 +372,20 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
       const hashes = Array.isArray(b.hashes) ? b.hashes.filter((h) => typeof h === 'string' && HASH_RE.test(h)).slice(0, 200) : [];
       const enc = store.encOf(userId);
       return json(res, 200, { missing: store.missingBlobs(userId, hashes), enc: enc ? { on: true, kid: enc.kid } : { on: false } });
+    }
+    if (url.pathname.startsWith('/api/calendar/') && url.pathname !== '/api/calendar/feed') {
+      const sub = url.pathname.slice('/api/calendar/'.length); const f = store.feedOf(userId); const view = (x) => ({ on: !!x, ...(x ? { token: x.token, updatedAt: x.updatedAt } : {}) });
+      if (sub === 'get') return json(res, 200, view(f));
+      if (store.encOf(userId)) return json(res, 409, { error: 'This account is end-to-end encrypted, so the server cannot hold a calendar feed: it would have to read your notes.' });
+      if (sub === 'new') { store.newFeed(userId); return json(res, 200, view(store.feedOf(userId))); }
+      if (sub === 'off') { store.dropFeed(userId); return json(res, 200, view(null)); }
+      if (sub === 'put') {
+        if (!f) return json(res, 409, { error: 'Turn the calendar feed on first.' });
+        const b = await readBody(req); const text = typeof b.text === 'string' ? b.text : '';
+        if (!text.startsWith('BEGIN:VCALENDAR') || !text.trimEnd().endsWith('END:VCALENDAR') || text.length > 1_000_000) return json(res, 400, { error: 'That is not a calendar file.' });
+        store.putFeed(userId, text); return json(res, 200, view(store.feedOf(userId)));
+      }
+      return json(res, 404, { error: 'No such endpoint.' });
     }
     if (url.pathname === '/api/encryption/get') return json(res, 200, { enc: store.encOf(userId) });
     if (url.pathname === '/api/encryption/enable') {

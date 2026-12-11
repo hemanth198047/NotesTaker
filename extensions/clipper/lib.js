@@ -10,9 +10,9 @@ export async function saveSettings(server, token) {
 }
 
 /** Sends one note to the server's token API. Returns the new note id. */
-export async function sendNote({ title, markdown, text, tags = [], source }) {
+export async function sendNote({ title, markdown, text, tags = [], source, images }) {
   const { server, token } = await getSettings(); if (!server || !token) throw new Error('Set your server address and token first.');
-  const body = { title: (title || 'Untitled').slice(0, 300), tags, ...(markdown ? { markdown: markdown.slice(0, 190000) } : { text: (text || '').slice(0, 190000) }), ...(source ? { source } : {}) };
+  const body = { title: (title || 'Untitled').slice(0, 300), tags, ...(markdown ? { markdown: markdown.slice(0, 190000) } : { text: (text || '').slice(0, 190000) }), ...(source ? { source } : {}), ...(images?.length ? { images } : {}) };
   const r = await fetch(`${server}/api/v1/notes`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `The server answered ${r.status}.`);

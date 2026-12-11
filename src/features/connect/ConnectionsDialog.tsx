@@ -55,6 +55,7 @@ export function ConnectionsDialog() {
               <strong>Read:</strong> <code>GET {origin}/api/v1/notes?since=0&amp;limit=50</code> and <code>GET {origin}/api/v1/notes/ID</code> (read or write tokens). Locked and trashed notes are never returned. 60 requests a minute per token.</p></details>
 
           <hr /><MailIn />
+          <hr /><CalendarFeed />
           <hr /><h3 className="h-sub">Browser extensions</h3>
           <p className="muted">Two small extensions for Chrome, Edge and other Chromium browsers are in the project's <code>extensions</code> folder. Open <code>chrome://extensions</code>, turn on Developer mode, choose “Load unpacked” and pick the folder. <strong>Marginalia Clipper</strong> saves the selection, a simplified article or the page text (also from the right-click menu). <strong>Marginalia New Tab</strong> puts a quick note box on every new tab. Each asks for your server address and a token; a “Read and add notes” token is needed for the clipper, “Add to Inbox only” is enough for the new tab. The browser asks permission for your server only.</p>
           <h3 className="h-sub">Siri, Shortcuts and the iOS share sheet</h3>
@@ -79,6 +80,28 @@ export function ConnectionsDialog() {
 
 
 /** J02: the person's own address for mail-in. */
+function CalendarFeed() {
+  const [f, setF] = useState<{ on: boolean; token?: string; updatedAt?: number } | null>(null); const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { void connections.feed.get().then(setF, () => setF(null)); }, []);
+  const run = (p: Promise<{ on: boolean; token?: string; updatedAt?: number }>) => { setErr(null); p.then(setF, (e) => setErr(e instanceof Error ? e.message : 'Something went wrong.')); };
+  const url = f?.token ? `${location.origin}/api/calendar/feed/${f.token}.ics` : '';
+  return (
+    <div>
+      <h3 className="h-sub">Calendar subscription</h3>
+      <p className="muted">A private web address that Google Calendar, Apple Calendar or Outlook can subscribe to. It lists open tasks with due dates, waiting reminders and exam dates (titles only, never locked notes). This device uploads it whenever it changes while Marginalia is open, so the calendar is as fresh as the last time one of your devices was open. Anyone with the address can read the list: make a new one if it leaks.</p>
+      {f === null ? <p className="muted">{t('Checking…')}</p> : f.on ? (
+        <>
+          <div className="row-gap"><label className="sr-only" htmlFor="cal-url">Calendar address</label><input id="cal-url" className="field" readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => void navigator.clipboard?.writeText(url).then(() => toast('Address copied', 'success'))}>{t('Copy')}</button>
+            <button type="button" className="btn btn-quiet btn-sm" onClick={() => run(connections.feed.on())}>Make a new address</button>
+            <button type="button" className="btn btn-quiet btn-sm danger-text" onClick={() => run(connections.feed.off())}>{t('Turn off')}</button></div>
+          <p className="muted small">{f.updatedAt ? `Last uploaded ${new Date(f.updatedAt).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' })}.` : 'Not uploaded yet.'}</p>
+        </>
+      ) : <button type="button" className="btn btn-primary" onClick={() => run(connections.feed.on())}>Make my calendar address</button>}
+      {err && <p className="field-error" role="alert">{err}</p>}
+    </div>
+  );
+}
 function MailIn() {
   const [a, setA] = useState<AliasState | null>(null); const [allow, setAllow] = useState(''); const [err, setErr] = useState<string | null>(null);
   const load = () => connections.alias('get').then((x) => { setA(x); setAllow(x.allow.join('\n')); }, () => setA(null));

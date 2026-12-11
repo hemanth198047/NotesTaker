@@ -541,4 +541,6 @@ export const doiLookup = async (deps: SyncDeps, doi: string) => (await authed(de
 
 
 export interface AliasState { on: boolean; domain: string | null; alias: string | null; address: string | null; allow: string[]; encrypted: boolean }
+export interface FeedState { on: boolean; token?: string; updatedAt?: number }
+export const feedCall = async (deps: SyncDeps, sub: 'get' | 'new' | 'off' | 'put', body: object = {}) => (await authed(deps, `/api/calendar/${sub}`, body)) as unknown as FeedState;
 export const aliasCall = async (deps: SyncDeps, sub: 'get' | 'new' | 'off' | 'allow', body: object = {}) => (await authed(deps, `/api/alias/${sub}`, body)) as unknown as AliasState;

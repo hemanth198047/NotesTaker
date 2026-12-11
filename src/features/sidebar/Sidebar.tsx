@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../../state/store';
-import { countNotes, rolledNotebookCounts } from '../../state/selectors';
+import { countNotes, rolledNotebookCounts, scopeNotes, scopeNotebooks } from '../../state/selectors';
 import { buildNotebookTree, type NotebookNode } from '../../domain/notebooks';
 import { swatchById } from '../../domain/colors';
 import { buildTagTree, type TagNode } from '../../domain/tags';
@@ -16,7 +16,7 @@ import { allCards } from '../../state/cardsCache';
 import { buildQueue } from '../../domain/srs';
 import { newCardsLeftToday } from '../../state/actions';
 import { openToday } from '../../state/actions';
-import { deleteQuery, deleteNotebook, newNote, openDialog, setDrawer, setTheme, toggleNotebookCollapsed } from '../../state/actions';
+import { deleteQuery, deleteNotebook, newNote, openDialog, setDrawer, setTheme, setWorkspace, toggleNotebookCollapsed } from '../../state/actions';
 
 function NavLink({ view, icon, label, count, current, dot }: { view: View; icon?: IconName; label: string; count?: number; current: View; dot?: string }) {
   const active = sameView(view, current);
@@ -117,10 +117,11 @@ export function Sidebar() {
   const route = useStore((s) => s.route);
   const drawerOpen = useStore((s) => s.drawerOpen);
   const theme = useStore((s) => s.prefs.theme);
-  const all = useMemo(() => Object.values(notes), [notes]);
+  const workspace = useStore((s) => s.prefs.workspace); const spacesList = useStore((s) => s.sync.spaces);
+  const all = useMemo(() => scopeNotes(Object.values(notes), workspace, Object.values(notebooks)), [notes, workspace, notebooks]);
   const counts = useMemo(() => countNotes(all), [all]);
   const tags = useMemo(() => buildTagTree(all.filter((n) => n.state === 'active')), [all]);
-  const tree = useMemo(() => buildNotebookTree(Object.values(notebooks)), [notebooks]);
+  const tree = useMemo(() => buildNotebookTree(scopeNotebooks(Object.values(notebooks), workspace)), [notebooks, workspace]);
   const rolled = useMemo(() => rolledNotebookCounts(counts.byNotebook, Object.values(notebooks)), [counts, notebooks]);
   const savedCounts = useMemo(() => Object.fromEntries(saved.filter((q) => q.kind === 'smart').map((q) => [q.id, runSaved(q.query, all, Object.values(notebooks)).length])), [saved, all, notebooks]);
   const smartList = saved.filter((q) => q.kind === 'smart');
@@ -164,6 +165,15 @@ export function Sidebar() {
             <button type="button" className="nav-link nav-today" onClick={() => { openToday(); setDrawer(false); }}><Icon name="calendar" size={18} /><span className="nav-label">{t('Today')}</span></button>
           </div>
 
+          {(spacesList.length > 0 || Object.values(notebooks).some((b) => b.spaceId)) && (
+            <div className="workspace-switch">
+              <label className="label" htmlFor="workspace">Workspace</label>
+              <select id="workspace" className="field" value={workspace ?? 'all'} onChange={(e) => setWorkspace(e.target.value)}>
+                <option value="all">Everything</option><option value="mine">My notebooks</option>
+                {spacesList.map((s) => <option key={s.id} value={s.id}>{s.name} (shared, {s.role === 'owner' ? 'yours' : s.role === 'edit' ? 'you can edit' : 'read only'})</option>)}
+              </select>
+            </div>
+          )}
           <div className="nav-heading">
             <h2>{t('Notebooks')}</h2>
             <button type="button" className="icon-btn small" aria-label={t('New notebook')} title={t('New notebook')} onClick={() => openDialog({ kind: 'notebook', id: null })}><Icon name="plus" size={16} /></button>

@@ -1116,3 +1116,7 @@ html, body { overflow-x: clip; }
 .crash { display: grid; gap: 10px; justify-items: start; align-content: center; padding: 32px; max-width: 520px; margin: auto; }
 .crash-page { min-height: 100vh; }
 .crash h2 { margin: 0; }
+
+.workspace-switch { margin: 0 12px 10px; }
+.workspace-switch .label { display: block; font-size: 0.75rem; margin-bottom: 4px; }
+.workspace-switch .field { width: 100%; }

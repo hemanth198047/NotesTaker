@@ -6,7 +6,7 @@ import { MenuButton } from '../../ui/Menu';
 import { swatchById } from '../../domain/colors';
 import { useStore, type ListView } from '../../state/store';
 import { index, newNote, openDialog, setDrawer, emptyTrash, restoreNote, confirmDeleteForever, go, setListView, clearSelection, toggleSelected, selectRange, selectAll, bulkArchive, bulkTrash, bulkPin } from '../../state/actions';
-import { notesForView } from '../../state/selectors';
+import { notesForView, scopeNotes } from '../../state/selectors';
 import { runSaved } from '../../state/queryRun';
 import { describeQuery } from '../../domain/queries';
 import { displayTitle, previewText } from '../../domain/notes';
@@ -106,13 +106,14 @@ function NotesListInner() {
       note: n, segs: makeSnippet(n.text || n.title, h.terms.length ? h.terms : q.split(/\s+/)),
     }));
   }, [view, q, notes]);
+  const workspace = useStore((s) => s.prefs.workspace);
   const savedQueries = useStore((s) => s.savedQueries);
   const smart = view.kind === 'smart' ? savedQueries.find((x) => x.id === view.id) : undefined;
   const plain = useMemo(() => {
     if (view.kind === 'search') return [];
     if (view.kind === 'smart') return smart ? runSaved(smart.query, all, Object.values(notebooks)) : [];
-    return notesForView(all, view, Object.values(notebooks));
-  }, [all, view, notebooks, smart]);
+    return notesForView(scopeNotes(all, workspace, Object.values(notebooks)), view, Object.values(notebooks));
+  }, [all, view, notebooks, smart, workspace]);
   const alreadySaved = view.kind === 'search' && savedQueries.some((x) => x.kind === 'search' && x.query.text.toLowerCase() === q.trim().toLowerCase());
   const [filter, setFilter] = useState<ListFilter>(NO_FILTER);
   const [filterOpen, setFilterOpen] = useState(false);

@@ -19,6 +19,19 @@ export function notesForView(notes: Note[], view: View, notebooks: Notebook[] = 
   return out.sort(compareNotes);
 }
 
+/** H05: the workspace chosen in the sidebar. 'all' shows everything; 'mine' only what is not in a shared notebook; a space id only that shared notebook and the sub-notebooks inside it. */
+export function inWorkspace(workspace: string | undefined, notebookId: string | null, notebooks: Record<string, Notebook>): boolean {
+  if (!workspace || workspace === 'all') return true;
+  const space = notebookId ? notebooks[notebookId]?.spaceId ?? '' : '';
+  return workspace === 'mine' ? space === '' : space === workspace;
+}
+export const scopeNotes = (notes: Note[], workspace: string | undefined, notebooks: Notebook[]): Note[] => {
+  if (!workspace || workspace === 'all') return notes;
+  const by = Object.fromEntries(notebooks.map((b) => [b.id, b]));
+  return notes.filter((n) => inWorkspace(workspace, n.notebookId, by));
+};
+export const scopeNotebooks = (notebooks: Notebook[], workspace: string | undefined): Notebook[] => (!workspace || workspace === 'all' ? notebooks : notebooks.filter((b) => (workspace === 'mine' ? !b.spaceId : b.spaceId === workspace)));
+
 export interface Counts { all: number; inbox: number; favorites: number; archive: number; trash: number; byNotebook: Record<string, number> }
 
 export function countNotes(notes: Note[]): Counts {
