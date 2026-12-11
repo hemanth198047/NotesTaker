@@ -2,8 +2,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { Icon, type IconName } from '../../ui/Icon';
 import { useStore, type Theme } from '../../state/store';
+import { t } from '../../i18n';
+import { LOCALES, type LocaleId } from '../../i18n';
+import { ACCENTS } from '../../domain/accent';
 import {
-  closeDialog, openDialog, setSpeechOk, setSrsAlgo, setNewPerDay, setDesiredRetention, setVersionRetention, versionStats, resetReading, setReading, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme,
+  closeDialog, openDialog, setSpeechOk, setSrsAlgo, setNewPerDay, setDesiredRetention, setVersionRetention, versionStats, resetReading, setReading, bulkAddTags, bulkMove, exportBackup, setNoteColor, setTagStyle, importMarkdownFiles, newNote, removeSamples, requestPersistence, restoreBackupFile, saveNotebook, setRetention, setTheme, setAccent, setLocale,
 } from '../../state/actions';
 import { NOTEBOOK_HUES, BRAND } from '../../brand';
 import { SWATCHES, TAG_ICONS, type TagIcon } from '../../domain/colors';
@@ -20,6 +23,7 @@ const THEMES: { id: Theme; label: string; icon: IconName }[] = [
 
 export function SettingsDialog() {
   const prefs = useStore((s) => s.prefs);
+  const accentHue = useStore((s) => s.accentHue); const locale = useStore((s) => s.locale);
   const persisted = useStore((s) => s.persisted);
   const online = useStore((s) => s.online);
   const syncAccount = useStore((s) => s.sync.account);
@@ -32,16 +36,24 @@ export function SettingsDialog() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
   return (
-    <Dialog title="Settings" size="md" onClose={closeDialog}>
+    <Dialog title={t('Settings')} size="md" onClose={closeDialog}>
       <section className="set-sec" aria-labelledby="set-theme">
-        <h3 id="set-theme">Appearance</h3>
-        <div className="seg" role="radiogroup" aria-label="Theme">
-          {THEMES.map((t) => (
-            <button key={t.id} type="button" role="radio" aria-checked={prefs.theme === t.id} className={prefs.theme === t.id ? 'on' : ''} onClick={() => setTheme(t.id)}>
-              <Icon name={t.icon} size={18} /> {t.label}
+        <h3 id="set-theme">{t('Appearance')}</h3>
+        <div className="seg" role="radiogroup" aria-label={t('Theme')}>
+          {THEMES.map((th) => (
+            <button key={th.id} type="button" role="radio" aria-checked={prefs.theme === th.id} className={prefs.theme === th.id ? 'on' : ''} onClick={() => setTheme(th.id)}>
+              <Icon name={th.icon} size={18} /> {th.id === 'system' ? t('System') : th.id === 'light' ? t('Light') : t('Dark')}
             </button>
           ))}
         </div>
+        <div className="row-gap" role="radiogroup" aria-label={t('Accent colour')}>
+          {ACCENTS.map((a) => <button key={a.id} type="button" role="radio" aria-checked={accentHue === a.hue} className={`btn btn-sm ${accentHue === a.hue ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setAccent(a.hue)}>{a.label}</button>)}
+        </div>
+        <div className="row-gap"><label className="label" htmlFor="ui-lang">{t('Language')}</label>
+          <select id="ui-lang" className="field tb-select" value={locale} onChange={(e) => setLocale(e.target.value as LocaleId)}>{LOCALES.map((l) => <option key={l.id} value={l.id} lang={l.tag}>{l.label}</option>)}</select></div>
+        <div className="row-gap"><label className="label" htmlFor="accent-hue">{t('Custom colour')}</label>
+          <input id="accent-hue" type="range" min={0} max={359} value={accentHue ?? 258} onChange={(e) => setAccent(Number(e.target.value))} aria-valuetext={`Hue ${accentHue ?? 258} degrees`} />
+          <span className="muted">The shade is picked so text stays easy to read.</span></div>
       </section>
 
       <ReadingSection />
@@ -67,16 +79,16 @@ export function SettingsDialog() {
           <input ref={backupInput} type="file" accept="application/json,.json" hidden aria-label="Backup file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void restoreBackupFile(f); e.target.value = ''; }} />
         </div>
         <div className="set-row">
-          <div><strong>Import from other apps, or export as files</strong><p className="muted">Evernote, Notion, Obsidian and Markdown folders in; a zip of Markdown files out.</p></div>
-          <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'import' })}>Open</button>
+          <div><strong>{t('Import and export')}</strong><p className="muted">Evernote, Notion, Obsidian and Markdown folders in; a zip of Markdown files out.</p></div>
+          <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'import' })}>{t('Open')}</button>
         </div>
         <div className="set-row">
-          <div><strong>AI assistant</strong><p className="muted">Summarise, rewrite, translate, ask your notes, make flashcards. Needs a sync server with an AI key.</p></div>
-          <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'ai' })}>Open</button>
+          <div><strong>{t('AI assistant')}</strong><p className="muted">Summarise, rewrite, translate, ask your notes, make flashcards. Needs a sync server with an AI key.</p></div>
+          <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'ai' })}>{t('Open')}</button>
         </div>
         <div className="set-row">
-          <div><strong>Connections</strong><p className="muted">Web clipper, email-in, API tokens and webhooks.</p></div>
-          <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'connections' })}>Open</button>
+          <div><strong>{t('Connections')}</strong><p className="muted">Web clipper, email-in, API tokens and webhooks.</p></div>
+          <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'connections' })}>{t('Open')}</button>
         </div>
         <div className="set-row">
           <div><strong>Import Markdown files</strong><p className="muted">.md and .txt files become notes in your Inbox.</p></div>

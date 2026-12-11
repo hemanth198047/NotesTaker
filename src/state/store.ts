@@ -32,6 +32,8 @@ export type DialogState =
   | { kind: 'join' }
   | { kind: 'remind'; id: string }
   | { kind: 'import' }
+  | { kind: 'cite'; noteId: string }
+  | { kind: 'place'; noteId: string }
   | { kind: 'ai'; noteId?: string; selection?: string }
   | { kind: 'connections' }
   | { kind: 'shortcuts' }
@@ -79,6 +81,8 @@ export interface SyncState {
 }
 
 export interface AppState {
+  accentHue: number | null;
+  locale: import('../i18n').LocaleId;
   ready: boolean;
   loadError: string | null;
   notes: Record<string, Note>;
@@ -146,6 +150,8 @@ const initial: AppState = {
   storageWarning: null,
   toasts: [],
   dialog: null,
+  accentHue: null,
+  locale: 'en',
   route: { view: { kind: 'all' }, noteId: null, create: false },
   drawerOpen: false,
   lastBrowseHash: '#/all',

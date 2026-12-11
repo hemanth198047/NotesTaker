@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Dialog } from '../../ui/Dialog';
-import { closeDialog, planImportFiles, applyImportPlan, toast, exportMarkdownZipFile } from '../../state/actions';
+import { closeDialog, planImportFiles, applyImportPlan, toast, exportMarkdownZipFile, tools } from '../../state/actions';
 import type { ImportPlan, ImportSource } from '../../domain/importers';
 
 const SOURCES: { id: ImportSource; label: string; help: string; accept: string; folder?: boolean }[] = [
@@ -46,6 +46,9 @@ export function ImportDialog() {
       <h3 className="h-sub">Export as open files</h3>
       <p className="muted">One Markdown file per note, in folders named like your notebooks, with tags and dates in the front matter. Obsidian, Logseq and most editors open them. Locked notes are left out; pictures and files are not included.</p>
       <button type="button" className="btn btn-secondary" onClick={exportMarkdownZipFile}>Download Markdown (.zip)</button>
+      <h3 className="h-sub">Calendar file</h3>
+      <p className="muted">Open task due dates, waiting reminders and exam dates in any calendar app (.ics). It is a copy made now, not a live feed.</p>
+      <button type="button" className="btn btn-secondary" onClick={tools.downloadIcs}>Download calendar (.ics)</button>
     </Dialog>
   );
 }

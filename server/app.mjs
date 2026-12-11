@@ -258,6 +258,20 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
         return json(res, 200, { text });
       } catch (e) { return json(res, 502, { error: e instanceof Error ? e.message : 'The AI service failed.' }); }
     }
+    if (url.pathname === '/api/doi') {
+      if (!aiLimit.take(`doi-${userId}`)) return json(res, 429, { error: 'Slow down.' });
+      const b = await readBody(req); const doi = String(b.doi ?? '').trim().replace(/^(https?:\/\/(dx\.)?doi\.org\/|doi:)/i, '');
+      if (!/^10\.\d{4,9}\/[-._;()/:A-Za-z0-9]{1,200}$/.test(doi) || doi.includes('..')) return json(res, 400, { error: 'That does not look like a DOI. It starts with 10. and has a slash, like 10.1000/xyz123.' });
+      const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 10_000);
+      try {
+        const r = await fetch(`${process.env.CROSSREF_BASE || 'https://api.crossref.org'}/works/${encodeURIComponent(doi)}`, { signal: ctl.signal, headers: { 'user-agent': 'Marginalia/1 (study notes app)' } });
+        if (r.status === 404) return json(res, 404, { error: 'No work with that DOI was found.' });
+        if (!r.ok) return json(res, 502, { error: 'The DOI service did not answer well. Try again later.' });
+        const m = (await r.json()).message ?? {}; const part = (a) => (Array.isArray(a) ? a[0] : undefined);
+        const year = m.issued?.['date-parts']?.[0]?.[0] ?? m.published?.['date-parts']?.[0]?.[0] ?? null;
+        return json(res, 200, { doi, title: String(part(m.title) ?? '').slice(0, 400), authors: (m.author ?? []).slice(0, 20).map((a) => ({ family: String(a.family ?? a.name ?? '').slice(0, 80), given: String(a.given ?? '').slice(0, 80) })), year, journal: String(part(m['container-title']) ?? '').slice(0, 200), url: `https://doi.org/${doi}` });
+      } catch { return json(res, 502, { error: 'The DOI service could not be reached.' }); } finally { clearTimeout(timer); }
+    }
     if (/^\/api\/(tokens|hooks)\//.test(url.pathname)) {
       const b = await readBody(req); const sub = url.pathname.slice(5);
       if (sub === 'tokens/list') return json(res, 200, { tokens: store.tokensOf(userId) });

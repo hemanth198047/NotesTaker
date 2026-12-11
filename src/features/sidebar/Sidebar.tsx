@@ -7,6 +7,7 @@ import { buildTagTree, type TagNode } from '../../domain/tags';
 import { routeHref, sameView, type View } from '../../app/route';
 import { BRAND } from '../../brand';
 import type { SavedQuery } from '../../domain/queries';
+import { t } from '../../i18n';
 import { Icon, type IconName } from '../../ui/Icon';
 import { MenuButton } from '../../ui/Menu';
 import { runSaved } from '../../state/queryRun';
@@ -109,6 +110,7 @@ function SavedRow({ q, current, count }: { q: SavedQuery; current: View; count?:
 }
 
 export function Sidebar() {
+  useStore((st) => st.locale); // re-render when the language changes
   const saved = useStore((s) => s.savedQueries);
   const notes = useStore((s) => s.notes);
   const notebooks = useStore((s) => s.notebooks);
@@ -134,13 +136,13 @@ export function Sidebar() {
   return (
     <>
       {drawerOpen && <div className="drawer-scrim" onClick={() => setDrawer(false)} />}
-      <nav className={`sidebar${drawerOpen ? ' open' : ''}`} aria-label="Library">
+      <nav className={`sidebar${drawerOpen ? ' open' : ''}`} aria-label={t('Library')}>
         <div className="side-head">
           <a className="brand" href="#/all" aria-label={`${BRAND.name}, all notes`}>
             <img src="./icon.svg" alt="" width="28" height="28" />
             <span className="brand-name">{BRAND.name}</span>
           </a>
-          <button type="button" className="icon-btn drawer-close" aria-label="Close menu" onClick={() => setDrawer(false)}><Icon name="x" /></button>
+          <button type="button" className="icon-btn drawer-close" aria-label={t('Close menu')} onClick={() => setDrawer(false)}><Icon name="x" /></button>
         </div>
 
         <button type="button" className="btn btn-primary side-new" onClick={() => openDialog({ kind: 'templates' })}
@@ -150,21 +152,21 @@ export function Sidebar() {
 
         <div className="side-scroll">
           <div className="nav-group nav-main">
-            <NavLink view={{ kind: 'all' }} icon="notes" label="All notes" count={counts.all} current={cur.kind === 'library' ? { kind: 'all' } : cur} />
-            <NavLink view={{ kind: 'inbox' }} icon="inbox" label="Inbox" count={counts.inbox} current={cur} />
-            <NavLink view={{ kind: 'favorites' }} icon="star" label="Favourites" count={counts.favorites} current={cur} />
-            <NavLink view={{ kind: 'tasks' }} icon="checklist" label="Tasks" count={openTasks} current={cur} />
-            <NavLink view={{ kind: 'calendar' }} icon="calendar" label="Calendar" current={cur} />
-            <NavLink view={{ kind: 'courses' }} icon="school" label="Courses" current={cur} />
-            <NavLink view={{ kind: 'canvas', id: null }} icon="graph" label="Canvas" current={cur.kind === 'canvas' ? { kind: 'canvas', id: null } : cur} />
-            <NavLink view={{ kind: 'database' }} icon="table" label="Table and board" current={cur} />
-            <button type="button" className="nav-link nav-review" onClick={() => { openDialog({ kind: 'review' }); setDrawer(false); }}><Icon name="cards" size={18} /><span className="nav-label">Review</span>{dueCards > 0 && <span className="nav-count">{dueCards}</span>}</button>
-            <button type="button" className="nav-link nav-today" onClick={() => { openToday(); setDrawer(false); }}><Icon name="calendar" size={18} /><span className="nav-label">Today</span></button>
+            <NavLink view={{ kind: 'all' }} icon="notes" label={t('All notes')} count={counts.all} current={cur.kind === 'library' ? { kind: 'all' } : cur} />
+            <NavLink view={{ kind: 'inbox' }} icon="inbox" label={t('Inbox')} count={counts.inbox} current={cur} />
+            <NavLink view={{ kind: 'favorites' }} icon="star" label={t('Favourites')} count={counts.favorites} current={cur} />
+            <NavLink view={{ kind: 'tasks' }} icon="checklist" label={t('Tasks')} count={openTasks} current={cur} />
+            <NavLink view={{ kind: 'calendar' }} icon="calendar" label={t('Calendar')} current={cur} />
+            <NavLink view={{ kind: 'courses' }} icon="school" label={t('Courses')} current={cur} />
+            <NavLink view={{ kind: 'canvas', id: null }} icon="graph" label={t('Canvas')} current={cur.kind === 'canvas' ? { kind: 'canvas', id: null } : cur} />
+            <NavLink view={{ kind: 'database' }} icon="table" label={t('Table and board')} current={cur} />
+            <button type="button" className="nav-link nav-review" onClick={() => { openDialog({ kind: 'review' }); setDrawer(false); }}><Icon name="cards" size={18} /><span className="nav-label">{t('Review')}</span>{dueCards > 0 && <span className="nav-count">{dueCards}</span>}</button>
+            <button type="button" className="nav-link nav-today" onClick={() => { openToday(); setDrawer(false); }}><Icon name="calendar" size={18} /><span className="nav-label">{t('Today')}</span></button>
           </div>
 
           <div className="nav-heading">
-            <h2>Notebooks</h2>
-            <button type="button" className="icon-btn small" aria-label="New notebook" title="New notebook" onClick={() => openDialog({ kind: 'notebook', id: null })}><Icon name="plus" size={16} /></button>
+            <h2>{t('Notebooks')}</h2>
+            <button type="button" className="icon-btn small" aria-label={t('New notebook')} title={t('New notebook')} onClick={() => openDialog({ kind: 'notebook', id: null })}><Icon name="plus" size={16} /></button>
           </div>
           <div className="nav-group">
             {tree.length === 0 && <p className="side-hint">Make a notebook for each course or project.</p>}
@@ -172,8 +174,8 @@ export function Sidebar() {
           </div>
 
           <div className="nav-heading">
-            <h2>Smart folders</h2>
-            <button type="button" className="icon-btn small" aria-label="New smart folder" title="New smart folder" onClick={() => openDialog({ kind: 'savedQuery', id: null, qkind: 'smart' })}><Icon name="plus" size={16} /></button>
+            <h2>{t('Smart folders')}</h2>
+            <button type="button" className="icon-btn small" aria-label={t('New smart folder')} title={t('New smart folder')} onClick={() => openDialog({ kind: 'savedQuery', id: null, qkind: 'smart' })}><Icon name="plus" size={16} /></button>
           </div>
           <div className="nav-group">
             {smartList.length === 0 && <p className="side-hint">Save a rule, like “tagged exam, edited this week”, and it keeps itself up to date.</p>}
@@ -182,30 +184,30 @@ export function Sidebar() {
 
           {searchList.length > 0 && (
             <>
-              <div className="nav-heading"><h2>Saved searches</h2></div>
+              <div className="nav-heading"><h2>{t('Saved searches')}</h2></div>
               <ul className="nb-tree">{searchList.map((q) => <SavedRow key={q.id} q={q} current={cur} />)}</ul>
             </>
           )}
 
           {tags.length > 0 && (
             <>
-              <div className="nav-heading"><h2>Tags</h2></div>
+              <div className="nav-heading"><h2>{t('Tags')}</h2></div>
               <ul className="tag-tree">{tags.map((t) => <TagRow key={t.path} node={t} current={cur} depth={0} />)}</ul>
             </>
           )}
 
-          <div className="nav-heading"><h2>Cleanup</h2></div>
+          <div className="nav-heading"><h2>{t('Cleanup')}</h2></div>
           <div className="nav-group">
-            <NavLink view={{ kind: 'archive' }} icon="archive" label="Archive" count={counts.archive} current={cur} />
-            <NavLink view={{ kind: 'trash' }} icon="trash" label="Trash" count={counts.trash} current={cur} />
+            <NavLink view={{ kind: 'archive' }} icon="archive" label={t('Archive')} count={counts.archive} current={cur} />
+            <NavLink view={{ kind: 'trash' }} icon="trash" label={t('Trash')} count={counts.trash} current={cur} />
           </div>
         </div>
 
         <div className="side-foot">
           <button type="button" className="btn btn-quiet" onClick={() => openDialog({ kind: 'settings' })}><Icon name="settings" size={18} /> Settings</button>
-          <button type="button" className="icon-btn" aria-label="Study statistics" title="Study statistics" onClick={() => { openDialog({ kind: 'stats' }); setDrawer(false); }}><Icon name="chart" /></button>
-          <button type="button" className="icon-btn" aria-label="Study timer" title="Study timer" onClick={() => { openDialog({ kind: 'timer' }); setDrawer(false); }}><Icon name="timer" /></button>
-          <button type="button" className="icon-btn" aria-label="Graph of linked notes" title="Graph of linked notes" onClick={() => { openDialog({ kind: 'graph', noteId: route.noteId ?? undefined }); setDrawer(false); }}><Icon name="graph" /></button>
+          <button type="button" className="icon-btn" aria-label={t('Study statistics')} title={t('Study statistics')} onClick={() => { openDialog({ kind: 'stats' }); setDrawer(false); }}><Icon name="chart" /></button>
+          <button type="button" className="icon-btn" aria-label={t('Study timer')} title={t('Study timer')} onClick={() => { openDialog({ kind: 'timer' }); setDrawer(false); }}><Icon name="timer" /></button>
+          <button type="button" className="icon-btn" aria-label={t('Graph of linked notes')} title={t('Graph of linked notes')} onClick={() => { openDialog({ kind: 'graph', noteId: route.noteId ?? undefined }); setDrawer(false); }}><Icon name="graph" /></button>
           <button type="button" className="icon-btn" aria-label={`Theme: ${theme}. Switch to ${nextTheme}`} title={`Theme: ${theme}`} onClick={() => setTheme(nextTheme)}>
             <Icon name={theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'monitor'} />
           </button>

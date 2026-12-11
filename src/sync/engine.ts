@@ -472,3 +472,7 @@ export type AiRequest = { task: 'summarize' | 'explain' | 'meeting'; text: strin
   | { task: 'flashcards'; text: string } | { task: 'tags'; text: string; vocab: string[] } | { task: 'ask'; question: string; passages: { title: string; text: string }[] };
 export const aiStatus = async (deps: SyncDeps) => (await authed(deps, '/api/ai/status')) as unknown as AiStatus;
 export const aiRun = async (deps: SyncDeps, req: AiRequest) => (await authed(deps, '/api/ai/run', req)) as { text?: string; data?: unknown };
+
+/* ---------------------------------------------------------------- citations by DOI (G14) */
+export interface DoiInfo { doi: string; title: string; authors: { family: string; given: string }[]; year: number | null; journal: string; url: string }
+export const doiLookup = async (deps: SyncDeps, doi: string) => (await authed(deps, '/api/doi', { doi })) as unknown as DoiInfo;

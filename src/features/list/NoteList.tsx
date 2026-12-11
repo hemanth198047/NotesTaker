@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AGE_LABELS, KIND_LABELS, NO_FILTER, applyFilter, isFiltering, type Age, type ContentKind, type ListFilter } from '../../domain/listFilter';
 import { SWATCHES } from '../../domain/colors';
@@ -171,7 +172,7 @@ function NotesListInner() {
         {smart && <button type="button" className="btn btn-quiet btn-sm" onClick={() => openDialog({ kind: 'savedQuery', id: smart.id, qkind: 'smart' })}><Icon name="edit" size={16} /> Edit rule</button>}
         {view.kind === 'search' && q.trim() && !alreadySaved && <button type="button" className="btn btn-quiet btn-sm" onClick={() => openDialog({ kind: 'savedQuery', id: null, qkind: 'search', seed: { text: q.trim() } })}><Icon name="bookmark" size={16} /> Save search</button>}
         <MenuButton label="List layout" icon="list" items={(['comfortable', 'compact', 'cards'] as ListView[]).map((v) => ({ label: v === 'comfortable' ? 'Comfortable list' : v === 'compact' ? 'Compact list' : 'Cards', checked: listView === v, onSelect: () => setListView(v) }))} />
-        <button type="button" className="icon-btn new-btn" aria-label="New note" title="New note (N)" onClick={() => newNote()}><Icon name="plus" /></button>
+        <button type="button" className="icon-btn new-btn" aria-label={t('New note')} title={`${t('New note')} (N)`} onClick={() => newNote()}><Icon name="plus" /></button>
       </header>
       )}
 

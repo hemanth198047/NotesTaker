@@ -55,7 +55,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | B12 | Reading typography settings (font, size, line width, theme) | Bear S14 | settings sheet | stored per device | S2 | Done |
 | B13 | Focus mode (hides chrome) | Joplin distraction-free S8; own | `F` on D; M tap to hide bars | none | S2 | Done |
 | B14 | Presentation mode | Notion S1; Notability with laser pointer S12; Obsidian Slides S2 | D/T full-screen; M landscape | needs Fullscreen API; iOS Safari limits it to video, so M uses a fixed-viewport view | S3 | Done |
-| B15 | Spellcheck and RTL text | Bear RTL S14 | browser spellcheck; `dir="auto"` | RTL toolbar mirroring tested in S8 | S1 (spellcheck, dir auto) / S8 (full RTL UI) | In progress |
+| B15 | Spellcheck and RTL text | Bear RTL S14 | browser spellcheck; `dir="auto"` | RTL toolbar mirroring tested in S8. Stage 8: page direction follows the language (Arabic is right to left); style sheets moved to logical properties so layouts mirror; checked in Chrome for sidebar position, no sideways scrolling and accessibility. Not done: a few shorthand paddings and the phone drawer animation are not mirrored; a review by an Arabic reader is still needed | S1 (spellcheck, dir auto) / S8 (full RTL UI) | In progress |
 | B16 | Outline (table of contents) panel | Obsidian Outline S2 | D/T side panel; M sheet | derived from headings | S2 | Done |
 | B17 | Inline calculations ("math notes") | Apple Math Notes S6; Roam calc S10 | same | evaluate with a safe expression parser, never `eval` | S3 | Done |
 | B18 | Footnotes | Obsidian Footnotes view S2 | same | none | S3 | Done |
@@ -110,7 +110,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | E12 | PDF annotation: highlight and note on slides/textbooks | Notability S12; RemNote S11; Logseq S9 | D/T; M read + highlight | pdf.js (Apache-2.0); annotations stored separately, original untouched | S3 | Done |
 | E13 | Image annotation | Keep S7 | pen over image | non-destructive layer | S3 | Done |
 | E14 | Math solver / graphing | OneNote Math Assistant S5; Apple Math Notes S6 | needs C-level math engine | full CAS is out of scope; alternative: link out to user's tool, or JS algebra library in S7 | S7 | Backlog |
-| E15 | Location tagging | Joplin geo-location S8; Keep location reminders S7 | opt-in per note | Geolocation permission; location stored locally unless synced | S6 | Backlog |
+| E15 | Location tagging | Joplin geo-location S8; Keep location reminders S7 | opt-in per note | Geolocation permission; location stored locally unless synced. Stage 8: "Location…" in the note menu saves a position (rounded to about 11 m) on request, with an optional name and a map link; removable. No automatic tagging, no map shown inside the app | S6 | Done |
 
 ## F. History, sync and offline
 
@@ -142,7 +142,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | G11 | Image occlusion cards | Anki S16; RemNote S11 | mask rectangles on image | needs E01; "hide one, guess one" cards, one per box | S3 | Done |
 | G12 | Review statistics and streaks | Anki add-ons S16 | stats page | local only | S3 | Done |
 | G13 | Lecture mode (audio + notes + slides side by side) | Notability S12; OneNote S5 | D/T split; M tabs | depends on E03, E04, E12 | S3 | Done |
-| G14 | Citation and reference manager link | Logseq Zotero S9 | import `.bib` / DOI lookup | DOI lookup contacts a third party: opt-in | S6 | Backlog |
+| G14 | Citation and reference manager link | Logseq Zotero S9 | import `.bib` / DOI lookup | DOI lookup contacts a third party: opt-in. Stage 8: "Insert citation (DOI)…": Crossref lookup through the sync server (only the DOI leaves, on button press), formatted author-year reference added to the note. Not built: a reference library, other styles (APA-like only), import from Zotero or BibTeX | S6 | In progress |
 | G15 | Kanban board of tasks | Roam component S10 | D/T; M list | depends on C10 | S4 | In progress |
 | G16 | Study session timer | own | header | none | S3 | Done |
 
@@ -182,9 +182,9 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | J04 | Home-screen widgets | Notion mobile widgets S1; Apple widgets S6; Keep S7 | **Blocked-web** | alternative: PWA shortcuts (long-press icon) in S1, native widgets in S8 | S8 | Blocked-web |
 | J05 | Siri / Shortcuts / system automation | Bear S14 | **Blocked-web** | alternative: URL scheme `/new?title=` that Shortcuts can open | S6 | Blocked-web |
 | J06 | Public API and webhooks, Zapier/IFTTT | Notion API S1; Evernote Zapier S4 | settings | scoped tokens, rate limits. Stage 6: personal tokens (inbox, read, write; stored hashed, shown once, 20 per account), REST: add, list and read notes; signed webhooks on note changes (https and public addresses only, resolved-address check at send time, paused after 10 failures). Not built: ready-made Zapier or IFTTT apps (they can use the webhook and API), scoped tokens per notebook, updating or deleting notes through the API; unavailable on end-to-end encrypted accounts | S6 | Done |
-| J07 | Plugins and themes | Obsidian S2; Joplin S8; Logseq S9; Anki add-ons S16 | settings | sandbox plugins in iframes/workers; none ship until API is stable | S8 | Backlog |
+| J07 | Plugins and themes | Obsidian S2; Joplin S8; Logseq S9; Anki add-ons S16 | settings | sandbox plugins in iframes/workers; none ship until API is stable. Stage 8: accent colours (6 presets and any hue) with the shade chosen automatically so every text pair keeps AA contrast (tested for every third hue in both themes). Not built: plugins, and fully custom colour sets | S8 | In progress |
 | J08 | Browser new-tab quick entry | Notion New Tab extension S1 | extension | same package as J01 | S6 | Backlog |
-| J09 | Calendar, Slack and email integrations | Evernote Pro S4 | OAuth | tokens server-side only | S6 | Backlog |
+| J09 | Calendar, Slack and email integrations | Evernote Pro S4 | OAuth | tokens server-side only. Stage 8: calendar file (.ics) of open dated tasks, waiting reminders and exam dates. Not built: a live subscription feed, Slack, email | S6 | In progress |
 
 ## K. Security and privacy
 
@@ -205,7 +205,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | L01 | Light, dark and system themes | Notion S1; Bear S14 | same | both themes meet WCAG AA text contrast | S1 | Done |
 | L02 | Keyboard shortcuts with in-app cheat sheet | Evernote S4; Roam S10; Notability S12 | `?` opens sheet | no shortcut may conflict with browser/OS defaults | S1 | Done |
 | L03 | Accessibility: screen reader, focus, reduced motion, touch targets | Apple VoiceOver listing S6; own | all | audited with axe in S1; manual SR pass in S8 | S1 (baseline) / S8 (audit) | In progress |
-| L04 | Localisation | Joplin S8; Bear S14 | language setting | strings isolated from S1; translations in S8 | S8 | Backlog |
+| L04 | Localisation | Joplin S8; Bear S14 | language setting | strings isolated from S1; translations in S8. Stage 8: language setting (English, Spanish, Hindi, Arabic), chosen from the browser on first run, remembered; the navigation, settings headings and main buttons are translated (about 40 strings). Most of the interface (editor menus, dialogs, messages) is still English and falls back to English; dates still follow the browser. Translations are machine-quality and need review by native speakers | S8 | In progress |
 | L05 | Installable PWA with offline shell | baseline; limits S17 | install button (Chromium); iOS: Add to Home Screen instructions | no install prompt on iOS S17 | S1 | In progress |
 | L06 | Stylus-first input | Craft Apple Pencil S15; Notability S12 | T primary | web gets pressure and tilt, not squeeze/hover | S3 | Done |
 | L07 | Multi-window | Joplin 3.2 S8 | D: open note in new window via URL | BroadcastChannel keeps windows consistent | S2 | Done |

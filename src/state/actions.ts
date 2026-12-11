@@ -12,6 +12,11 @@ import { markdownToDoc } from '../domain/markdown';
 import { readZip } from '../domain/zip';
 import { parseEnex, planMarkdownFiles, trimCommonFolder, exportMarkdownZip, type ImportPlan, type ImportSource } from '../domain/importers';
 import { withReminder, markReminded, dueReminders, reminderOf } from '../domain/reminders';
+import { makePlace, withPlace, type Place } from '../domain/place';
+import { buildIcs } from '../domain/ics';
+import { doiLookup as doiLookupSync } from '../sync/engine';
+import { accentCss } from '../domain/accent';
+import { isLocale, setLocaleId, localeInfo, guessLocale, type LocaleId } from '../i18n';
 import { aiStatus as aiStatusSync, aiRun as aiRunSync, type AiRequest, type AiStatus } from '../sync/engine';
 import { tokenList as tokenListSync, tokenCreate as tokenCreateSync, tokenDelete as tokenDeleteSync, hookList as hookListSync, hookCreate as hookCreateSync, hookDelete as hookDeleteSync, type TokenRow } from '../sync/engine';
 import { buildSample } from '../domain/sample';
@@ -164,6 +169,8 @@ export async function init() {
       prefs: { ...store.get().prefs, ...prefs, tagStyles: cleanTagStyles(prefs.tagStyles), reading: cleanReading(prefs.reading), collapsedNotebooks: Array.isArray(prefs.collapsedNotebooks) ? prefs.collapsedNotebooks : [] },
     });
     applyTheme(prefs.theme);
+    { const saved = await repo.getSetting<string | null>('locale', null); applyLocale(isLocale(saved) ? saved : guessLocale(navigator.languages ?? [navigator.language])); }
+    { const saved = await repo.getSetting<number | null>('accent', null); const hue = typeof saved === 'number' && Number.isFinite(saved) ? saved : null; applyAccent(hue); store.set({ accentHue: hue }); }
     void startSyncIfSignedIn();
     setLinkResolver({
       titleOf: (id) => store.get().notes[id]?.title.trim() || null,
@@ -199,6 +206,22 @@ export async function requestPersistence() {
 
 /* ------------------------------------------------------------------ theme */
 
+/** Applies a custom accent hue (null = the original violet). Kept in localStorage too so the colour is right from the first paint. */
+export function applyAccent(hue: number | null) {
+  let el = document.getElementById('accent-style') as HTMLStyleElement | null;
+  const css = accentCss(hue);
+  if (!css) { el?.remove(); } else { if (!el) { el = document.createElement('style'); el.id = 'accent-style'; document.head.appendChild(el); } el.textContent = css; }
+  try { if (hue === null) localStorage.removeItem('marginalia-accent'); else localStorage.setItem('marginalia-accent', String(hue)); } catch { /* private mode */ }
+}
+export function setAccent(hue: number | null) { applyAccent(hue); void repo?.setSetting('accent', hue); store.set({ accentHue: hue }); }
+/** Sets the interface language, the page language and the reading direction (right to left for Arabic). */
+export function applyLocale(id: LocaleId) {
+  setLocaleId(id); const info = localeInfo(id); const root = document.documentElement;
+  root.setAttribute('lang', info.tag); root.setAttribute('dir', info.dir);
+  try { localStorage.setItem('marginalia-locale', id); } catch { /* private mode */ }
+  store.set({ locale: id });
+}
+export function setLocale(id: LocaleId) { applyLocale(id); void repo?.setSetting('locale', id); }
 export function applyTheme(t: Theme) {
   const root = document.documentElement;
   if (t === 'system') root.removeAttribute('data-theme');
@@ -1728,4 +1751,30 @@ export const ai = {
   vocab: (): string[] => [...new Set(Object.values(store.get().notes).flatMap((n) => n.tags))].slice(0, 60),
   insert(noteId: string, paragraphs: string[]) { window.dispatchEvent(new CustomEvent('marginalia:insert-text', { detail: { noteId, paragraphs } })); },
   addTags(noteId: string, tags: string[]) { bulkAddTags([noteId], tags); },
+};
+
+
+/* --------------------------------------------------------------- small tools: citation, location, calendar file (G14, E15, J09) */
+
+export const tools = {
+  doi: (doi: string) => doiLookupSync(syncDeps(), doi),
+  insert(noteId: string, paragraphs: string[]) { window.dispatchEvent(new CustomEvent('marginalia:insert-text', { detail: { noteId, paragraphs } })); },
+  setPlace(noteId: string, p: Place | null) { const n = store.get().notes[noteId]; if (n) commit(touch(n, { properties: withPlace(n, p) })); },
+  locate(label: string): Promise<Place> {
+    return new Promise((resolve, reject) => {
+      if (!('geolocation' in navigator)) return reject(new Error('This browser cannot find your location.'));
+      navigator.geolocation.getCurrentPosition(
+        (pos) => { const p = makePlace(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, Date.now(), label); p ? resolve(p) : reject(new Error('The position that came back was not usable.')); },
+        (e) => reject(new Error(e.code === 1 ? 'Location is blocked for this site. Allow it in the browser’s site settings and try again.' : e.code === 3 ? 'Finding your location took too long. Try again.' : 'Your location is not available right now.')),
+        { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 });
+    });
+  },
+  /** Downloads task due dates, waiting reminders and exam dates as a calendar file. */
+  downloadIcs() {
+    const s = store.get(); const { text, events } = buildIcs(Object.values(s.notes), Object.values(s.notebooks));
+    if (!events) { toast('Nothing to export yet: no tasks with due dates, reminders or exam dates.', 'info'); return; }
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar' })); const a = document.createElement('a');
+    a.href = url; a.download = 'marginalia.ics'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast(`Exported ${events} calendar item${events === 1 ? '' : 's'}. Locked notes are left out.`, 'success');
+  },
 };
