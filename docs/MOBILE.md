@@ -42,3 +42,9 @@ The parity table `docs/MOBILE_PARITY.md` lists every feature with its phone stat
 - Two-step sign-in is not on the phone yet; accounts that have it cannot sign in from the phone.
 - The sign-in token is stored in the app database, not yet in the system keychain.
 - Edits inside one adapter "transaction" are applied one after another, not atomically.
+
+## Batch 4: sharing, security, AI, import/export, connections (code written, not run on a device)
+
+New phone screens: Share (link, comments, shared notebooks), Security (locked notes, two-step sign-in, encryption, account and privacy), AI assistant, Import and export, Connections (email-to-note, calendar feed, tokens, webhooks), Reminders. All are reachable from Tools or the note menu. Logic is in plain modules (`mobile/src/transfer.ts`, `aiTasks.ts`, `sharing.ts`, `locks.ts`, `remindersPlan.ts`) and is unit tested in Node; the screens, native modules (secure store, biometrics, notifications, print, quick-crypto Argon2) have only been type-checked and bundled for Android and iOS. They need a development build (not Expo Go) and a real phone to verify.
+
+Not possible or not done on the phone: a folder kept in sync (I06), attachment sealing for locked notes (K04), passkeys, cursor-level live co-editing (H02), PDF annotation (E12), home-screen widgets (J04).

@@ -2,7 +2,7 @@
 
 Rule: every web feature gets a row here. A row is only "Verified" after a test or a run proved it, and "Written" means the code exists but nobody has run it on a phone yet.
 
-**138 features.** Verified: 11. Written: 68. Not started: 59.
+**138 features.** Verified: 11. Written: 99. Not started: 28.
 
 | ID | Feature | Web app | Phone app | Note |
 |---|---|---|---|---|
@@ -58,7 +58,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Done | Not started |  |
 | D06 | Handwriting search | Done | Written | Handwriting can be read into text and put in the note. Searching inside handwriting is not on the phone yet. |
 | D07 | Queries embedded in notes | Done | Not started |  |
-| D08 | Find within a note | Done | Not started |  |
+| D08 | Find within a note | Done | Written | Note tools > Find in note, with count and next/previous. |
 | E01 | Images in notes (paste, drop, camera) | Done | Written | Attach > Take a photo / Choose pictures; shrunk to 2048 px; shown in the note (editor page loads them as data addresses). Pasting is not applicable on a phone. |
 | E02 | File attachments and PDF viewing | Done | Written | Attach > Attach files; opening a PDF or any file hands it to another app. Reading a PDF inside Notecary is not on the phone yet. |
 | E03 | Audio recording inside a note | Done | Written | Attach > Record audio, with a recording bar; saved as an attachment. Needs a development build (microphone). |
@@ -85,7 +85,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | G01 | Templates (lecture, Cornell, reading, problem set) | Done | Written | Tools > New from template: the same templates as the web. |
 | G02 | Daily notes / journal | Done | Written | Today's daily note from Tools > New from template, or any day from the Calendar. |
 | G03 | Tasks with due date and recurrence | Done | Written | Tools > Tasks: all checklist items, set or clear a date, tick (repeating tasks move to their next date). Logic tested in Node. |
-| G04 | Reminders (time-based) | Done | Not started |  |
+| G04 | Reminders (time-based) | Done | Written | Remind me in the note menu; local notifications ring with the app closed, no server. Tested: which reminders get scheduled. |
 | G05 | Location reminders | Blocked-web | Not started |  |
 | G06 | Calendar view of notes, tasks and exams | Done | Written | Tools > Calendar: month grid with notes, tasks due and exams per day. Logic tested in Node. |
 | G07 | Flashcards written inside notes | Done | Written | Cards written in notes are found and reviewed (logic tested in Node). |
@@ -98,38 +98,38 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | G14 | Citation and reference manager link | Done | Written | More > Citation: DOI lookup (through your server, with a consent tap) or BibTeX, four styles. |
 | G15 | Kanban board of tasks | Done | Written | Tasks has a Board view with one column per group. Cards are moved by changing the date, not by dragging. |
 | G16 | Study session timer | Done | Written | Tools > Focus timer, with a daily total. Runs only while the screen is open. |
-| H01 | Share by link (read-only) and publish as web page | Done | Not started |  |
-| H02 | Real-time co-editing | Done | Not started |  |
-| H03 | Comments and @mentions | Done | Not started |  |
-| H04 | Per-person permissions (view / edit) | Done | Not started |  |
-| H05 | Shared notebooks / team workspaces | Done | Not started |  |
-| H06 | Password-protected links and view analytics | Done | Not started |  |
-| H07 | Teacher distributes pages to students | Done | Not started |  |
-| H08 | Custom domain for published notes | Done | Not started |  |
-| I01 | Export a note as Markdown | Done | Not started |  |
-| I02 | Export to HTML and PDF; print | Done | Not started |  |
-| I03 | Full backup and restore (JSON) | Done | Not started |  |
-| I04 | Import Markdown files | Done | Not started |  |
-| I05 | Import Evernote ENEX, Notion, Obsidian vaults | Done | Not started |  |
-| I06 | Open file formats, optional local folder storage | Done | Not started |  |
-| I07 | Scheduled encrypted email backup | Done | Not started |  |
-| I08 | Anki deck export (cloze-compatible) | Done | Not started |  |
+| H01 | Share by link (read-only) and publish as web page | Done | Written | Note menu > Share a link: read-only link, optional password, expiry, view count, publish as a page. |
+| H02 | Real-time co-editing | Done | Not started | Near-live only: sync plus a presence list. No cursor-level co-editing on the phone yet. |
+| H03 | Comments and @mentions | Done | Written | Note menu > Comments, with @mentions. |
+| H04 | Per-person permissions (view / edit) | Done | Written | Invite people as viewer or editor from Shared notebooks. |
+| H05 | Shared notebooks / team workspaces | Done | Written | Tools > Shared notebooks: create, invite, join with a link, roles, leave, delete. |
+| H06 | Password-protected links and view analytics | Done | Written | Password and view counts in the share sheet. |
+| H07 | Teacher distributes pages to students | Done | Written | Class links, one per student, in a shared notebook. |
+| H08 | Custom domain for published notes | Done | Written | Shows the publishing address the server uses; custom domains are set on the server. |
+| I01 | Export a note as Markdown | Done | Written | Note menu > Export or print > Markdown, through the share sheet. |
+| I02 | Export to HTML and PDF; print | Done | Written | HTML with pictures, PDF and print through the phone's own print service. Logic tested. |
+| I03 | Full backup and restore (JSON) | Done | Written | Tools > Import and export: JSON backup with files, and restore that keeps newer notes. Logic tested. |
+| I04 | Import Markdown files | Done | Written | Markdown and text files, many at once, via the document picker. Logic tested. |
+| I05 | Import Evernote ENEX, Notion, Obsidian vaults | Done | Written | Evernote .enex, Notion and Obsidian zips, with a preview before importing. Logic tested. |
+| I06 | Open file formats, optional local folder storage | Done | Written | Markdown zip with notebook folders. A folder that stays in sync is not possible on phones; use the zip. |
+| I07 | Scheduled encrypted email backup | Done | Written | Backup by email: address, every N days, send now. Needs a server with mail set up and an unencrypted account. |
+| I08 | Anki deck export (cloze-compatible) | Done | Written | Basic and cloze files for Anki through the share sheet. Logic tested. |
 | J01 | Web clipper (article, simplified, full page, screenshot) | Done | Not started |  |
-| J02 | Email-to-note | Done | Not started |  |
+| J02 | Email-to-note | Done | Written | Tools > Connections: private address and allowed senders. |
 | J03 | Share into the app from other apps | Blocked-web | Not started |  |
 | J04 | Home-screen widgets | Blocked-web | Not started |  |
 | J05 | Siri / Shortcuts / system automation | Blocked-web | Not started |  |
-| J06 | Public API and webhooks, Zapier/IFTTT | Done | Not started |  |
+| J06 | Public API and webhooks, Zapier/IFTTT | Done | Written | Tools > Connections: access tokens and webhooks. |
 | J07 | Plugins and themes | Done | Not started |  |
 | J08 | Browser new-tab quick entry | Done | Not started |  |
-| J09 | Calendar, Slack and email integrations | Done | Not started |  |
-| K01 | End-to-end encryption of synced content | Done | Not started |  |
-| K02 | Locked notes (passcode / biometric) | Done | Not started |  |
-| K03 | 2FA and passkeys | Done | Not started |  |
-| K04 | Encrypted attachments | Done | Not started |  |
-| K05 | No third-party trackers; data-use disclosure screen | Done | Not started |  |
-| K06 | Account export and deletion | Done | Not started |  |
-| K07 | Local-only mode with no account | Done | Not started |  |
+| J09 | Calendar, Slack and email integrations | Done | Written | Tools > Connections: calendar feed address and a .ics file. Updated when the button is pressed, not in the background. |
+| K01 | End-to-end encryption of synced content | Done | Written | Tools > End-to-end encryption. Needs a development build because the key derivation is native. Not run. |
+| K02 | Locked notes (passcode / biometric) | Done | Written | Passcode lock per note, optional fingerprint or face, relocks after a minute in the background. Not run on a phone. |
+| K03 | 2FA and passkeys | Done | Written | Authenticator app and recovery codes. Passkeys are not offered on the phone. |
+| K04 | Encrypted attachments | Done | Not started | Attachments of locked notes are not sealed on the phone yet. |
+| K05 | No third-party trackers; data-use disclosure screen | Done | Written | Account and privacy screen says what is sent where; no trackers are included. |
+| K06 | Account export and deletion | Done | Written | Download a copy of the server data, and delete the account. |
+| K07 | Local-only mode with no account | Done | Written | "Use without an account" at first start. |
 | L01 | Light, dark and system themes | Done | Written | Follows the phone's light or dark setting. |
 | L02 | Keyboard shortcuts with in-app cheat sheet | Done | Not started |  |
 | L03 | Accessibility: screen reader, focus, reduced motion, touch targets | In progress | Not started |  |
@@ -139,8 +139,8 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | L07 | Multi-window | Done | Not started |  |
 | L08 | Onboarding with realistic sample content | Done | Not started |  |
 | L09 | Empty, loading, offline and error states for every screen | Done | Not started |  |
-| M01 | Summarise, rewrite, translate selection | Done | Not started |  |
-| M02 | Ask questions across your notes | Done | Not started |  |
-| M03 | Meeting/lecture summary from transcript | Done | Not started |  |
-| M04 | Generate flashcards and quizzes from a note | Done | Not started |  |
-| M05 | Auto-fill properties and tags | Done | Not started |  |
+| M01 | Summarise, rewrite, translate selection | Done | Written | Note menu > AI assistant: summarise, rewrite, translate, on the selection or the note. Asks for consent first. |
+| M02 | Ask questions across your notes | Done | Written | AI assistant > Ask your notes; shows which notes the answer came from. Locked notes are never sent. |
+| M03 | Meeting/lecture summary from transcript | Done | Written | AI assistant > meeting summary with tasks. Logic tested. |
+| M04 | Generate flashcards and quizzes from a note | Done | Written | AI assistant > flashcards you can edit before they are added. Logic tested. |
+| M05 | Auto-fill properties and tags | Done | Written | AI assistant > suggested tags. Auto-filling other properties is not done on the phone. |

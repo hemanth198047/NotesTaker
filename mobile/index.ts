@@ -1,3 +1,5 @@
+import { installCrypto } from './src/crypto';
+installCrypto();
 import { registerRootComponent } from 'expo';
 
 import App from './App';

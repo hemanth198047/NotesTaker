@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { openPhoneRepo, makeDeps } from './src/boot';
+import { signInMfa } from '../src/sync/engine';
 import { THEME } from './src/theme';
 import { EditorView, type EditorHandle } from './src/EditorView';
 import type { Repo } from '../src/data/repo';
@@ -11,7 +12,11 @@ import { SearchIndex } from '../src/domain/search';
 import { cleanSavedQueries, type SavedQuery } from '../src/domain/queries';
 import { cleanDefs, withField, type PropDef } from '../src/domain/props';
 import { LibrarySheet, type LibraryActions } from './src/LibrarySheet';
+import * as reminders from './src/reminders';
 import { MoreSheet } from './src/screens/More';
+import { AiSheet } from './src/screens/Ai';
+import { ExportNoteSheet } from './src/screens/Transfer';
+import { RemindSheet } from './src/screens/Connections';
 import type { Ctx } from './src/ctx';
 import { Row, Sheet, Ask, Confirm } from './src/ui';
 import { FindBar, FootnotesSheet, HistorySheet, InsertSheet, OutlineSheet, PresentSheet, ReadingSheet, SourceSheet } from './src/screens/NoteTools';
@@ -20,6 +25,9 @@ import { AudioTools, LectureSheet, type AudioHandle } from './src/screens/Audio'
 import { CiteSheet, MathSheet, PlaceSheet } from './src/screens/Extras';
 import { dataUrlOf } from './src/files';
 import type { FileMeta } from '../src/domain/files';
+import * as locks from './src/locks';
+import { LockSheet, UnlockPane, TwoStepSheet, EncryptionSheet, AccountSheet } from './src/screens/Security';
+import { ShareSheet, CommentsSheet, SpacesSheet } from './src/screens/Share';
 import { GraphSheet, FilterSheet } from './src/screens/Organise';
 import { applyBulk, cleanDensity, type Density, type Bulk } from './src/organise';
 import { applyFilter, NO_FILTER, isFiltering, type ListFilter } from '../src/domain/listFilter';
@@ -47,6 +55,10 @@ export default function App() {
   const index = useMemo(() => { const i = new SearchIndex(); i.rebuild(notes); return i; }, [notes]);
 
   const reload = useCallback(async () => { const r = repoRef.current; if (!r) return; setNotes(await r.allNotes()); setNotebooks(await r.allNotebooks()); setSaved(cleanSavedQueries(await r.getSetting<unknown>('savedQueries', []))); setDefs(cleanDefs((await r.getSetting<{ defs?: unknown }>('propdefs', {}))?.defs)); }, []);
+  // Locked notes close again after a minute in the background (L), reminders are rescheduled whenever notes change (G04).
+  useEffect(() => { let left = 0; const sub = AppState.addEventListener('change', (st) => { if (st !== 'active') left = Date.now(); else if (left && Date.now() - left > 60_000) { locks.forgetAll(); setRev((r) => r + 1); left = 0; } }); return () => sub.remove(); }, []);
+  useEffect(() => { reminders.setup(); const sub = reminders.onTap((id) => setScreen({ name: 'note', id } as never)); return () => sub.remove(); }, []);
+  useEffect(() => { if (screen.name !== 'loading' && screen.name !== 'setup') void reminders.syncReminders(notes).catch(() => 0); }, [notes]); // eslint-disable-line react-hooks/exhaustive-deps
   const sync = useCallback(async () => {
     const d = depsRef.current; if (!d) return; setBusy(true); setStatus('Syncing…');
     try { const r = await syncOnce(d); await reload(); setStatus(r && typeof r === 'object' && 'conflicts' in r && (r as { conflicts: number }).conflicts ? 'Synced; some edits were kept as copies' : 'Up to date'); }
@@ -56,7 +68,8 @@ export default function App() {
   useEffect(() => { (async () => {
     const repo = await openPhoneRepo(); repoRef.current = repo; deviceRef.current = await deviceIdOf(repo);
     const server = await repo.getSetting<string>('serverUrl', ''); const acc = await repo.sync.get('account');
-    if (server && acc) { depsRef.current = makeDeps(repo, server); repo.setSyncOn(true); await reload(); setScreen({ name: 'list' }); void sync(); } else setScreen({ name: 'setup' });
+    if (server && acc) { depsRef.current = makeDeps(repo, server); repo.setSyncOn(true); await reload(); setScreen({ name: 'list' }); void sync(); }
+    else if (await repo.getSetting<boolean>('localOnly', false)) { await reload(); setScreen({ name: 'list' }); } else setScreen({ name: 'setup' });
   })(); }, [reload, sync]);
 
   const libraryActions: LibraryActions = {
@@ -72,28 +85,35 @@ export default function App() {
     async renameTag(from, to) { await repoRef.current!.putNotes(planRenameTag(notes, from, to, deviceRef.current)); await reload(); },
     async removeTag(path) { await repoRef.current!.putNotes(planRemoveTag(notes, path, deviceRef.current)); await reload(); },
   };
-  const ctx = (): Ctx => ({ repo: repoRef.current!, deps: depsRef.current, device: deviceRef.current, server: '', notes, notebooks, saved, defs, reload, sync,
+  const ctx = (): Ctx => ({ repo: repoRef.current!, deps: depsRef.current, device: deviceRef.current, server: depsRef.current?.base ?? '', notes, notebooks, saved, defs, reload, sync,
     open: (id) => setScreen({ name: 'note', id }), say: setStatus, save: async (n) => { await repoRef.current!.putNote(n); await reload(); } });
   if (screen.name === 'loading') return <SafeAreaView style={st.root}><ActivityIndicator color={THEME.accent} style={{ marginTop: 80 }} accessibilityLabel="Loading" /></SafeAreaView>;
-  if (screen.name === 'setup') return <Setup onDone={async (server) => { const repo = repoRef.current!; await repo.setSetting('serverUrl', server); depsRef.current = makeDeps(repo, server); repo.setSyncOn(true); await repo.markAllDirty(); await reload(); setScreen({ name: 'list' }); void sync(); }} repo={() => repoRef.current!} />;
+  if (screen.name === 'setup') return <Setup onLocal={async () => { await repoRef.current!.setSetting('localOnly', true); await reload(); setScreen({ name: 'list' }); }} onDone={async (server) => { const repo = repoRef.current!; await repo.setSetting('serverUrl', server); depsRef.current = makeDeps(repo, server); repo.setSyncOn(true); await repo.markAllDirty(); await reload(); setScreen({ name: 'list' }); void sync(); }} repo={() => repoRef.current!} />;
   if (screen.name === 'note') return <NoteScreen key={`${screen.id}:${rev}`} remount={() => setRev((r) => r + 1)} id={screen.id} repo={repoRef.current!} device={deviceRef.current} notes={notes} notebooks={notebooks} defs={defs} reload={reload} ctx={ctx} onOpen={async (nid) => { await reload(); setScreen({ name: 'note', id: nid }); }} onBack={async () => { await reload(); setScreen({ name: 'list' }); void sync(); }} />;
   return <ListScreen notes={notes} notebooks={notebooks} saved={saved} index={index} filter={filter} setFilter={setFilter} actions={libraryActions} status={status} busy={busy} onSync={sync} ctx={ctx}
     onOpen={(id) => setScreen({ name: 'note', id })}
     onNew={async (nb) => { const n = createNote({ deviceId: deviceRef.current, notebookId: nb }); await repoRef.current!.putNote(n); await reload(); setScreen({ name: 'note', id: n.id }); }}
-    onSignOut={async () => { const r = repoRef.current!; r.setSyncOn(false); await r.sync.del('account'); depsRef.current = null; setScreen({ name: 'setup' }); }} />;
+    onSignOut={async () => { const r = repoRef.current!; await r.setSetting('localOnly', false); r.setSyncOn(false); await r.sync.del('account'); depsRef.current = null; setScreen({ name: 'setup' }); }} />;
 }
 
-function Setup({ onDone, repo }: { onDone: (server: string) => Promise<void>; repo: () => Repo }) {
+function Setup({ onDone, onLocal, repo }: { onDone: (server: string) => Promise<void>; onLocal: () => Promise<void>; repo: () => Repo }) {
+  const [mfa, setMfa] = useState<null | { ticket: string; url: string; methods: { totp: boolean; recovery: boolean } }>(null); const [code, setCode] = useState(''); const [useRec, setUseRec] = useState(false);
   const [server, setServer] = useState('https://'); const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [mode, setMode] = useState<'login' | 'register'>('login'); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const go = async () => {
     setErr(''); setBusy(true);
     try {
       const url = server.trim().replace(/\/+$/, ''); if (!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1|10\.|192\.168\.)/.test(url)) throw new Error('Use the https:// address of your Notecary server.');
       const ch = await signIn(makeDeps(repo(), url), mode, email.trim(), pw);
-      if (ch) throw new Error('This account uses two-step sign-in. That screen is not on the phone yet; turn it off on the web app for now.');
+      if (ch) { setMfa({ ticket: ch.ticket, url, methods: ch.methods }); return; }
       await onDone(url);
     } catch (e) { setErr(e instanceof Error ? e.message : 'Could not sign in.'); } finally { setBusy(false); }
   };
+  const finish = async () => { if (!mfa) return; setErr(''); setBusy(true); try { await signInMfa(makeDeps(repo(), mfa.url), mfa.ticket, useRec ? { recovery: code.trim() } : { totp: code.trim() }); await onDone(mfa.url); } catch (e) { setErr(e instanceof Error ? e.message : 'That code did not work.'); } finally { setBusy(false); } };
+  if (mfa) return <SafeAreaView style={st.root}><ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled"><Text style={st.brand} accessibilityRole="header">Two-step sign-in</Text>
+    <Text style={st.muted}>{useRec ? 'Enter one of your recovery codes.' : 'Enter the 6-digit code from your authenticator app.'}</Text>
+    <TextInput style={st.input} value={code} onChangeText={setCode} autoCapitalize="none" keyboardType={useRec ? 'default' : 'number-pad'} accessibilityLabel={useRec ? 'Recovery code' : 'Code from the app'} />
+    {err ? <Text style={st.error} accessibilityRole="alert">{err}</Text> : null}
+    <View style={{ gap: 10, marginTop: 16 }}><Button label={busy ? 'Checking…' : 'Continue'} onPress={finish} disabled={busy || !code.trim()} />{mfa.methods.recovery && <Button kind="quiet" label={useRec ? 'Use the app code instead' : 'Use a recovery code'} onPress={() => { setUseRec(!useRec); setCode(''); }} />}<Button kind="quiet" label="Back" onPress={() => { setMfa(null); setCode(''); }} /></View></ScrollView></SafeAreaView>;
   return <SafeAreaView style={st.root}><KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}><ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
     <Text style={st.brand} accessibilityRole="header">Notecary</Text><Text style={st.muted}>Sign in to the same account you use on the web, and your notes appear here.</Text>
     <Text style={st.label}>Server address</Text><TextInput style={st.input} value={server} onChangeText={setServer} autoCapitalize="none" autoCorrect={false} keyboardType="url" accessibilityLabel="Server address" />
@@ -101,7 +121,7 @@ function Setup({ onDone, repo }: { onDone: (server: string) => Promise<void>; re
     <Text style={st.label}>Password</Text><TextInput style={st.input} value={pw} onChangeText={setPw} secureTextEntry autoComplete="password" accessibilityLabel="Password" />
     {err ? <Text style={st.error} accessibilityRole="alert">{err}</Text> : null}
     <View style={{ gap: 10, marginTop: 16 }}><Button label={busy ? 'Working…' : mode === 'login' ? 'Sign in and sync' : 'Create account and sync'} onPress={go} disabled={busy || !email || !pw} />
-      <Button kind="quiet" label={mode === 'login' ? 'I need an account' : 'I already have an account'} onPress={() => setMode(mode === 'login' ? 'register' : 'login')} /></View>
+      <Button kind="quiet" label={mode === 'login' ? 'I need an account' : 'I already have an account'} onPress={() => setMode(mode === 'login' ? 'register' : 'login')} /><Button kind="quiet" label="Use without an account" onPress={onLocal} /></View><Text style={[st.muted, { marginTop: 12 }]}>Without an account everything stays on this phone. You can sign in later from Tools, then Account, and your notes will sync up.</Text>
   </ScrollView></KeyboardAvoidingView></SafeAreaView>;
 }
 
@@ -142,17 +162,17 @@ function ListScreen({ notes, notebooks, saved, index, filter, setFilter, actions
     {bulkAsk === 'tag' && <Ask title="Add which tag to the selected notes?" action="Add tag" placeholder="e.g. exam/biology" onDone={(v) => doBulk({ kind: 'tag', tag: v.trim().replace(/^#/, '') })} onCancel={() => setBulkAsk(null)} />}
     {bulkAsk === 'trash' && sel && <Confirm title={`Move ${sel.size} notes to trash?`} body="They stay in Trash for 30 days and can be restored." action="Move to trash" onDone={() => doBulk({ kind: 'trash' })} onCancel={() => setBulkAsk(null)} />}
     {bulkAsk === 'move' && <Sheet title="Move to notebook" onClose={() => setBulkAsk(null)}><Row label="No notebook" onPress={() => doBulk({ kind: 'move', notebookId: null })}><Text style={{ color: THEME.ink }}>No notebook</Text></Row>{notebooks.filter((b) => b.state === 'active').map((b) => <Row key={b.id} label={b.name} onPress={() => doBulk({ kind: 'move', notebookId: b.id })}><Text style={{ color: THEME.ink, fontSize: 16 }}>{b.name}</Text></Row>)}</Sheet>}
-    {more && <MoreSheet c={ctx()} onClose={() => setMore(false)} />}
+    {more && <MoreSheet c={ctx()} signOut={onSignOut} onClose={() => setMore(false)} />}
     <StatusBar style="auto" />
   </SafeAreaView>;
 }
 
 function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload, onBack, onOpen, ctx }: { remount: () => void; ctx: () => Ctx; id: string; repo: Repo; device: string; notes: Note[]; notebooks: Notebook[]; defs: PropDef[]; reload: () => Promise<void>; onBack: () => void; onOpen: (id: string) => void }) {
   const note = notes.find((n) => n.id === id);
-  const [title, setTitle] = useState(note?.title ?? ''); const docRef = useRef<PMNode | null>(note?.doc ?? null); const [dirty, setDirty] = useState(false); const [saved, setSaved] = useState(''); const [words, setWords] = useState(0);
+  const opened = note?.lock ? locks.contentOf(note.id) : null; const [title, setTitle] = useState(opened?.title ?? note?.title ?? ''); const docRef = useRef<PMNode | null>(opened?.doc ?? note?.doc ?? null); const [dirty, setDirty] = useState(false); const [saved, setSaved] = useState(''); const [words, setWords] = useState(0);
   const noteRef = useRef(note); noteRef.current = note ?? noteRef.current; const titleRef = useRef(title); titleRef.current = title;
   const editor = useRef<EditorHandle>(null); const [details, setDetails] = useState(false);
-  const [panel, setPanel] = useState<null | 'attach' | 'sketch' | 'scan' | 'math' | 'place' | 'cite' | 'lecture' | 'insert' | 'menu' | 'outline' | 'footnotes' | 'source' | 'reading' | 'present' | 'history' | 'graph'>(null); const [find, setFind] = useState<{ on: boolean; count: number; index: number }>({ on: false, count: 0, index: -1 });
+  const [panel, setPanel] = useState<null | 'share' | 'comments' | 'lock' | 'attach' | 'sketch' | 'scan' | 'math' | 'place' | 'cite' | 'lecture' | 'insert' | 'menu' | 'outline' | 'footnotes' | 'source' | 'reading' | 'present' | 'history' | 'graph' | 'ai' | 'export' | 'remind'>(null); const [sel, setSel] = useState(''); const [find, setFind] = useState<{ on: boolean; count: number; index: number }>({ on: false, count: 0, index: -1 });
   const [fns, setFns] = useState<{ pos: number; text: string }[]>([]); const [focus, setFocus] = useState(false); const [reading, setReading] = useState<Reading>(DEFAULT_READING); const [retention, setRetention] = useState(30); const lastSnap = useRef<number | null | undefined>(undefined);
   const audio = useRef<AudioHandle>(null); const [fileMeta, setFileMeta] = useState<Record<string, FileMeta>>({}); const startFlag = useRef(true);
   const loadFiles = useCallback(async () => { const ids = new Set(await repo.fileIdsOfNote(id)); const m: Record<string, FileMeta> = {}; for (const f of await repo.allFileMetas()) if (ids.has(f.id)) m[f.id] = f; setFileMeta(m); editor.current?.files(m); }, [repo, id]);
@@ -163,6 +183,7 @@ function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload,
   const known = useMemo(() => Object.fromEntries(notes.map((n) => [n.id, { id: n.id, title: n.title, state: n.state }])), [notes]);
   const save = useCallback(async (patch?: Partial<Note>) => {
     const n = noteRef.current; const doc = docRef.current; if (!n || !doc) return;
+    if (n.lock) { const r = await locks.reseal(n, { title: titleRef.current, doc }, device); if (r) { await repo.putNote(r); noteRef.current = r; setDirty(false); setSaved('Saved (locked)'); } else setSaved('Could not save: unlock the note again.'); return; }
     let next: Note; try { next = touch(withDoc(n, doc, device, titleRef.current), patch ?? {}, device); } catch (e) { setSaved(e instanceof Error ? e.message : 'Could not save'); return; }
     try { // history keeps the text from before this burst of editing, at most once per five minutes
       if (lastSnap.current === undefined) lastSnap.current = await repo.latestVersionAt(n.id).catch(() => null);
@@ -172,7 +193,7 @@ function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload,
   }, [repo, device]);
   useEffect(() => { if (!dirty) return; const t = setTimeout(() => { void save(); }, 900); return () => clearTimeout(t); }, [dirty, save]);
   if (!note || !docRef.current) return <SafeAreaView style={st.root}><Text style={st.muted}>This note is not here any more.</Text><Button label="Back" onPress={onBack} /></SafeAreaView>;
-  const locked = !!note.lock; const trashed = note.state === 'trashed';
+  const locked = !!note.lock && !locks.isOpen(note.id); const trashed = note.state === 'trashed';
   const leave = async (then: () => void) => { if (dirty) await save(); then(); };
   return <SafeAreaView style={st.root}><KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
     {!focus && <View style={st.bar}><Button kind="quiet" label="Back" onPress={() => leave(onBack)} /><Text style={st.muted} accessibilityLiveRegion="polite">{dirty ? 'Editing…' : saved ? `${saved} · ${words || wordCountOf(note.text)} words` : `${wordCountOf(note.text)} words`}</Text>
@@ -181,9 +202,9 @@ function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload,
     {focus && <View style={{ alignItems: 'flex-end', paddingHorizontal: 12 }}><Button kind="quiet" label="Exit focus mode" onPress={() => setFocus(false)} /></View>}
     <AudioTools ref={audio} c={ctx()} noteId={id} getDoc={() => docRef.current!} insert={insertNode} insertText={insertText} onSaved={() => void loadFiles()} atSentenceStart={() => startFlag.current} />
     {find.on && <FindBar ed={editor} count={find.count} index={find.index} onClose={() => setFind({ on: false, count: 0, index: -1 })} />}
-    {locked ? <Text style={[st.muted, { padding: 16 }]}>This note is locked with a passcode. Unlocking is not on the phone yet.</Text> : <>
+    {locked && !locks.isOpen(id) ? <UnlockPane note={note} onOpened={remount} /> : <>
       <TextInput style={[st.titleInput, { paddingHorizontal: 16 }]} value={title} editable={!trashed} onChangeText={(t) => { setTitle(t); setDirty(true); }} placeholder="Title" placeholderTextColor={THEME.muted} accessibilityLabel="Note title" />
-      <View style={{ flex: 1, paddingHorizontal: 12 }}><EditorView ref={editor} doc={docRef.current} editable={!trashed} notes={known} fileMeta={fileMeta} onNeedFile={async (fid) => { const u = await dataUrlOf(repo, fid); if (u) editor.current?.file(fid, u); }} onCursor={(st0) => { startFlag.current = st0; }} reading={reading} hideBar={focus} onFind={(count, index) => setFind((f) => ({ ...f, count, index }))} onFootnotes={setFns}
+      <View style={{ flex: 1, paddingHorizontal: 12 }}><EditorView ref={editor} doc={docRef.current} editable={!trashed} notes={known} fileMeta={fileMeta} onNeedFile={async (fid) => { const u = await dataUrlOf(repo, fid); if (u) editor.current?.file(fid, u); }} onCursor={(st0) => { startFlag.current = st0; }} reading={reading} hideBar={focus} onFind={(count, index) => setFind((f) => ({ ...f, count, index }))} onFootnotes={setFns} onSelection={setSel}
         onDoc={(d, _t, w) => { docRef.current = d; setWords(w); setDirty(true); audio.current?.onDoc(d); }} onOpenNote={(nid) => leave(() => onOpen(nid))} /></View></>}
   </KeyboardAvoidingView>
 
@@ -194,8 +215,14 @@ function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload,
     {panel === 'place' && <PlaceSheet c={ctx()} note={note} onSaved={(n) => { noteRef.current = n; }} onClose={() => setPanel(null)} />}
     {panel === 'cite' && <CiteSheet c={ctx()} insertText={insertText} onClose={() => setPanel(null)} />}
     {panel === 'lecture' && <LectureSheet c={ctx()} noteId={id} note={{ doc: docRef.current! }} onClose={() => setPanel(null)} />}
+    {panel === 'ai' && <AiSheet c={ctx()} note={{ ...note, doc: docRef.current!, title }} selection={sel} insertParagraphs={(ps) => ps.forEach((p) => insertNode({ type: 'paragraph', content: [{ type: 'text', text: p }] } as PMNode))} onSaved={(n) => { noteRef.current = n; void reload().then(remount); }} onClose={() => { setPanel(null); setSel(''); }} />}
+    {panel === 'export' && <ExportNoteSheet c={ctx()} note={{ ...note, doc: docRef.current!, title }} onClose={() => setPanel(null)} />}
+    {panel === 'remind' && <RemindSheet c={ctx()} note={note} onClose={() => { setPanel(null); void reload(); }} />}
+    {panel === 'share' && <ShareSheet c={ctx()} note={note} onClose={() => setPanel(null)} />}
+    {panel === 'comments' && <CommentsSheet c={ctx()} note={note} onSaved={(n) => { noteRef.current = n; }} onClose={() => setPanel(null)} />}
+    {panel === 'lock' && <LockSheet c={ctx()} note={{ ...note, doc: docRef.current!, title }} onLocked={(n) => { noteRef.current = n; setPanel(null); void reload().then(remount); }} onClose={() => setPanel(null)} />}
     {panel === 'insert' && <InsertSheet ed={editor} notes={notes} onClose={() => setPanel(null)} />}
-    {panel === 'menu' && <Sheet title="Note tools" onClose={() => setPanel(null)}>{([['find', 'Find in note'], ['outline', 'Outline'], ['footnotes', 'Footnotes'], ['source', 'Markdown source'], ['reading', 'Reading settings'], ['present', 'Present as slides'], ['focus', 'Focus mode'], ['history', 'Version history'], ['graph', 'Links and graph'], ['lecture', 'Lecture recordings'], ['dictate', 'Dictate into the note'], ['place', 'Place'], ['cite', 'Citation'], ['math', 'Maths']] as const).map(([k, l]) => <Row key={k} label={l} onPress={() => { if (k === 'find') { setFind({ on: true, count: 0, index: -1 }); setPanel(null); } else if (k === 'focus') { setFocus(true); setPanel(null); } else if (k === 'dictate') { setPanel(null); void audio.current?.toggleDictation(); } else setPanel(k); }}><Text style={{ color: THEME.ink, fontSize: 17 }}>{l}</Text></Row>)}</Sheet>}
+    {panel === 'menu' && <Sheet title="Note tools" onClose={() => setPanel(null)}>{([['find', 'Find in note'], ['outline', 'Outline'], ['footnotes', 'Footnotes'], ['source', 'Markdown source'], ['reading', 'Reading settings'], ['present', 'Present as slides'], ['focus', 'Focus mode'], ['history', 'Version history'], ['graph', 'Links and graph'], ['lecture', 'Lecture recordings'], ['dictate', 'Dictate into the note'], ['place', 'Place'], ['cite', 'Citation'], ['math', 'Maths'], ['ai', 'AI assistant'], ['export', 'Export or print'], ['remind', 'Remind me'], ['share', 'Share a link'], ['comments', 'Comments'], ['lock', note.lock ? 'Remove the lock' : 'Lock this note']] as const).map(([k, l]) => <Row key={k} label={l} onPress={() => { if (k === 'find') { setFind({ on: true, count: 0, index: -1 }); setPanel(null); } else if (k === 'focus') { setFocus(true); setPanel(null); } else if (k === 'lock' && note.lock) { const p = locks.unlocked(note, device); setPanel(null); if (p) { void repo.putNote(p).then(() => { noteRef.current = p; return reload(); }).then(remount); } } else if (k === 'ai') { editor.current?.cmd('selection'); setTimeout(() => setPanel('ai'), 120); } else if (k === 'dictate') { setPanel(null); void audio.current?.toggleDictation(); } else setPanel(k); }}><Text style={{ color: THEME.ink, fontSize: 17 }}>{l}</Text></Row>)}</Sheet>}
     {panel === 'outline' && <OutlineSheet note={note} ed={editor} onClose={() => setPanel(null)} />}
     {panel === 'footnotes' && <FootnotesSheet list={fns} ed={editor} onClose={() => setPanel(null)} />}
     {panel === 'source' && <SourceSheet note={{ ...note, doc: docRef.current! }} ed={editor} onClose={() => setPanel(null)} />}

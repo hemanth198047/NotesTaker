@@ -2,8 +2,8 @@
 import type { Ctx } from './ctx';
 import { aiRun, aiStatus, type AiRequest } from '../../src/sync/engine';
 
-export const aiAgreed = async (c: Ctx) => (await c.repo.getSetting<boolean>('aiConsent', false)) === true;
-export const agreeAi = (c: Ctx) => c.repo.setSetting('aiConsent', true);
+export const aiAgreed = async (c: Ctx) => (await c.repo.sync.get<boolean>('aiConsent')) === true;
+export const agreeAi = (c: Ctx) => c.repo.sync.set('aiConsent', true);
 export async function aiReady(c: Ctx): Promise<string | null> {
   if (!c.deps) return 'Sign in first.'; try { const s = await aiStatus(c.deps); return s.on ? null : 'The AI assistant is not turned on for your server.'; } catch (e) { return e instanceof Error ? e.message : 'Could not reach the server.'; }
 }

@@ -55,7 +55,15 @@
       ],
       "expo-video",
       "expo-document-picker",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-notifications",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Notecary uses Face ID to open your locked notes."
+        }
+      ],
+      "expo-secure-store"
     ]
   }
 }

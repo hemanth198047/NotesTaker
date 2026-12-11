@@ -5,10 +5,15 @@ import { THEME } from '../theme';
 import { Row, Sheet, s } from '../ui';
 import { DashboardSheet, ReviewSheet, StatsSheet, TimerSheet } from './Study';
 import { CanvasSheet, GraphSheet, SwitcherSheet } from './Organise';
+import { AiSheet } from './Ai';
+import { SpacesSheet } from './Share';
+import { ConnectionsSheet, RemindSheet } from './Connections';
+import { TransferSheet } from './Transfer';
+import { EncryptionSheet, AccountSheet, TwoStepSheet } from './Security';
 import { CalendarSheet, TasksSheet, TemplatesSheet } from './Plan';
 
 /** The tool list. Later batches add their screens here, so every feature has one obvious door. */
-export interface Tool { id: string; name: string; hint: string; render: (c: Ctx, close: () => void) => ReactNode }
+export interface Tool { id: string; name: string; hint: string; render: (c: Ctx, close: () => void, signOut: () => void) => ReactNode }
 export const TOOLS: Tool[] = [
   { id: 'review', name: 'Review flashcards', hint: 'Cards from your notes, scheduled by FSRS or SM-2', render: (c, close) => <ReviewSheet c={c} onClose={close} /> },
   { id: 'stats', name: 'Study statistics', hint: 'Streak, retention, forecast and scheduler settings', render: (c, close) => <StatsSheet c={c} onClose={close} /> },
@@ -20,10 +25,18 @@ export const TOOLS: Tool[] = [
   { id: 'switch', name: 'Go to note', hint: 'Jump to any note by title', render: (c, close) => <SwitcherSheet c={c} onClose={close} /> },
   { id: 'graph', name: 'Note graph', hint: 'Links between notes, list first, with an optional map', render: (c, close) => <GraphSheet c={c} start={c.notes.find((n) => n.state === 'active')?.id ?? null} onClose={close} /> },
   { id: 'canvas', name: 'Canvases', hint: 'Boards of notes made on the web', render: (c, close) => <CanvasSheet c={c} onClose={close} /> },
+  { id: 'ai', name: 'AI assistant', hint: 'Summaries, flashcards, tags, and questions across your notes', render: (c, close) => <AiSheet c={c} note={null} onClose={close} /> },
+  { id: 'remind', name: 'Reminders', hint: 'What is coming up; set one from a note\'s menu', render: (c, close) => <RemindSheet c={c} note={null} onClose={close} /> },
+  { id: 'spaces', name: 'Shared notebooks', hint: 'Spaces, members, roles and who is here now', render: (c, close) => <SpacesSheet c={c} onClose={close} /> },
+  { id: 'transfer', name: 'Import and export', hint: 'Markdown, Obsidian, Notion, Evernote, backups, Anki', render: (c, close) => <TransferSheet c={c} onClose={close} /> },
+  { id: 'connect', name: 'Connections', hint: 'Email to note, calendar feed, access tokens, webhooks', render: (c, close) => <ConnectionsSheet c={c} onClose={close} /> },
+  { id: 'twostep', name: 'Two-step sign-in', hint: 'Authenticator app and recovery codes', render: (c, close) => <TwoStepSheet c={c} onClose={close} /> },
+  { id: 'encrypt', name: 'End-to-end encryption', hint: 'Passphrase, recovery key, unlock this phone', render: (c, close) => <EncryptionSheet c={c} onClose={close} /> },
+  { id: 'account', name: 'Account and privacy', hint: 'What is sent where, download or delete your data, sign out', render: (c, close, out) => <AccountSheet c={c} signOut={out} onClose={close} /> },
 ];
 
-export function MoreSheet({ c, onClose }: { c: Ctx; onClose: () => void }) {
+export function MoreSheet({ c, signOut, onClose }: { c: Ctx; signOut: () => void; onClose: () => void }) {
   const [tool, setTool] = useState<Tool | null>(null);
-  if (tool) return <>{tool.render(c, () => setTool(null))}</>;
+  if (tool) return <>{tool.render(c, () => setTool(null), signOut)}</>;
   return <Sheet title="Tools" onClose={onClose}>{TOOLS.map((t) => <Row key={t.id} label={`${t.name}. ${t.hint}`} onPress={() => setTool(t)}><View style={{ flex: 1 }}><Text style={{ color: THEME.ink, fontSize: 17, fontWeight: '700' }}>{t.name}</Text><Text style={s.muted}>{t.hint}</Text></View></Row>)}</Sheet>;
 }

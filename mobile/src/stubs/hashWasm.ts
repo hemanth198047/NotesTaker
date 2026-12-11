@@ -1,3 +1,8 @@
-/** Argon2 needs WebAssembly, which the phone's JavaScript engine does not have. End-to-end encrypted accounts are a later stage
- *  (they will use a native Argon2). Until then the app says so plainly instead of failing obscurely. */
-export async function argon2id(): Promise<Uint8Array> { throw new Error('End-to-end encrypted accounts are not supported on the phone yet. Use the web app, or turn encryption off there.'); }
+/** Argon2id for the phone: the native implementation from react-native-quick-crypto, with the same call shape as hash-wasm (which needs WebAssembly). */
+import { argon2Sync } from 'react-native-quick-crypto';
+interface Opts { password: string | Uint8Array; salt: Uint8Array; parallelism: number; iterations: number; memorySize: number; hashLength: number; outputType?: 'binary' | 'hex' }
+export async function argon2id(o: Opts): Promise<Uint8Array> {
+  await new Promise((r) => setTimeout(r, 0)); // let the "working" message paint before the heavy part
+  const out = argon2Sync('argon2id', { message: o.password, nonce: o.salt, parallelism: o.parallelism, tagLength: o.hashLength, memory: o.memorySize, passes: o.iterations, version: 0x13 } as never);
+  return new Uint8Array(out);
+}

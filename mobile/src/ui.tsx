@@ -32,6 +32,7 @@ export function Confirm({ title, body, action, onDone, onCancel }: { title: stri
   </View></View></Modal>;
 }
 export const s = StyleSheet.create({
+  rowText: { color: THEME.ink, fontSize: 17, fontWeight: '600' }, text: { color: THEME.ink, fontSize: 16, lineHeight: 22 },
   root: { flex: 1, backgroundColor: THEME.bg }, head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12, borderBottomWidth: 1, borderBottomColor: THEME.line },
   title: { fontSize: 20, fontWeight: '800', color: THEME.ink }, h: { fontSize: 13, fontWeight: '800', color: THEME.muted, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 20, marginBottom: 6 }, muted: { color: THEME.muted, fontSize: 14, lineHeight: 20 },
   btn: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: THEME.line }, btnPrimary: { backgroundColor: THEME.accent, borderColor: THEME.accent }, btnText: { color: THEME.ink, fontWeight: '600', fontSize: 15 },
