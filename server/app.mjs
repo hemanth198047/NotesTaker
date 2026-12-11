@@ -1,9 +1,10 @@
 // The sync server: one origin that serves the built app (dist/) and the /api. Node built-ins only.
 import { createServer } from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize, sep } from 'node:path';
 import { COLLECTIONS } from './store.mjs';
+import { checkTotp, newTotpSecret, otpauth, base32, newRecoveryCodes, newChallenge, verifyRegistration, verifyAssertion } from './mfa.mjs';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm', '.txt': 'text/plain', '.map': 'application/json', '.gz': 'application/gzip' };
 const ID_RE = /^[0-9A-Za-z_.:-]{3,128}$/;
@@ -61,6 +62,11 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
   const authLimit = new Limiter(rate.auth, 60_000); const syncLimit = new Limiter(rate.sync, 60_000); const scrubLimit = new Limiter(3, 60_000);
   const bearer = (req) => { const m = /^Bearer\s+([\w-]{20,100})$/.exec(req.headers.authorization ?? ''); return m ? m[1] : null; };
 
+  const tickets = new Map(); const regChallenges = new Map();
+  const hostOf = (req) => String(req.headers.host ?? 'localhost');
+  const rpIdOf = (req) => hostOf(req).replace(/:\d+$/, '');
+  const originOf = (req) => process.env.PUBLIC_ORIGIN || `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${hostOf(req)}`;
+
   async function api(req, res, url) {
     const ip = req.socket.remoteAddress ?? 'x';
     if (url.pathname === '/api/health') return json(res, 200, { ok: true });
@@ -95,10 +101,69 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
       }
       const id = store.checkLogin(email, password);
       if (!id) return json(res, 401, { error: 'Wrong email or password.' });
+      if (store.mfaOn(id)) { // password is right, but a second step is required before a session exists
+        const ticket = base32(randomBytes(20)); const st = store.mfaStatus(id); const challenge = newChallenge();
+        tickets.set(ticket, { userId: id, email: email.toLowerCase(), exp: Date.now() + 5 * 60_000, tries: 0, challenge });
+        const pk = store.passkeys(id);
+        return json(res, 200, { mfa: true, ticket, methods: { totp: st.totp, passkey: pk.length > 0, recovery: true }, passkey: pk.length ? { challenge, rpId: rpIdOf(req), allowCredentials: pk.map((p) => p.cred_id) } : null });
+      }
       return json(res, 200, { token: store.newSession(id), email: email.toLowerCase() });
+    }
+    if (url.pathname === '/api/login/mfa') {
+      if (!authLimit.take(ip)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' });
+      const b = await readBody(req); const t = tickets.get(String(b.ticket));
+      if (!t || t.exp < Date.now()) return json(res, 401, { error: 'That sign-in expired. Start again.' });
+      if (++t.tries > 6) { tickets.delete(String(b.ticket)); return json(res, 429, { error: 'Too many wrong codes. Start again.' }); }
+      let good = false;
+      try {
+        if (typeof b.totp === 'string') { const r = store.mfaRow(t.userId); const step = r?.totp ? checkTotp(r.totp, b.totp.trim(), Date.now(), r.last_step) : null; if (step !== null) { store.setLastStep(t.userId, step); good = true; } }
+        else if (typeof b.recovery === 'string') good = store.useRecovery(t.userId, b.recovery);
+        else if (b.passkey && typeof b.passkey === 'object') {
+          const c = store.passkeys(t.userId).find((p) => p.cred_id === b.passkey.id);
+          if (c) { const n = verifyAssertion(b.passkey, { jwk: JSON.parse(c.jwk), counter: c.counter }, t.challenge, originOf(req), rpIdOf(req)); store.setPasskeyCounter(t.userId, c.cred_id, n); good = true; }
+        }
+      } catch { good = false; }
+      if (!good) return json(res, 401, { error: 'That code is not right.' });
+      tickets.delete(String(b.ticket));
+      return json(res, 200, { token: store.newSession(t.userId), email: t.email });
     }
     const token = bearer(req); const userId = store.userForToken(token);
     if (!userId) return json(res, 401, { error: 'Not signed in.' });
+    if (url.pathname.startsWith('/api/mfa/')) {
+      const b = await readBody(req); const sub = url.pathname.slice(9);
+      if (/^(totp\/confirm|totp\/disable|recovery\/new|passkey\/delete)$/.test(sub) && !authLimit.take(ip)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' }); // anything that checks a secret is rate limited
+      const pw = typeof b.password === 'string' ? b.password : '';
+      if (sub === 'status') return json(res, 200, store.mfaStatus(userId));
+      if (sub === 'totp/begin') { const s = newTotpSecret(); store.setPending(userId, s); return json(res, 200, { secret: base32(s), uri: otpauth(store.emailOf(userId), s) }); }
+      if (sub === 'totp/confirm') {
+        const r = store.mfaRow(userId); const step = r?.pending ? checkTotp(r.pending, String(b.code ?? '').trim()) : null;
+        if (step === null) return json(res, 400, { error: 'That code is not right. Check the time on your phone and try the next code.' });
+        const first = !store.mfaOn(userId); const codes = newRecoveryCodes(); store.confirmTotp(userId, step, codes); return json(res, 200, { ...store.mfaStatus(userId), recoveryCodes: first ? codes : null });
+      }
+      if (sub === 'totp/disable') { if (!store.checkPassword(userId, pw)) return json(res, 403, { error: 'Wrong password.' }); store.disableTotp(userId); return json(res, 200, store.mfaStatus(userId)); }
+      if (sub === 'recovery/new') {
+        if (!store.checkPassword(userId, pw)) return json(res, 403, { error: 'Wrong password.' });
+        if (!store.mfaOn(userId)) return json(res, 400, { error: 'Turn on two-step sign-in first.' });
+        const codes = newRecoveryCodes(); store.setRecovery(userId, codes); return json(res, 200, { recoveryCodes: codes });
+      }
+      if (sub === 'passkey/begin') {
+        const challenge = newChallenge(); regChallenges.set(userId, { challenge, exp: Date.now() + 5 * 60_000 });
+        return json(res, 200, { challenge, rp: { id: rpIdOf(req), name: 'Marginalia' }, user: { id: base32(Buffer.from(userId)), name: store.emailOf(userId), displayName: store.emailOf(userId) }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }], authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' }, attestation: 'none', excludeCredentials: store.passkeys(userId).map((p) => p.cred_id) });
+      }
+      if (sub === 'passkey/finish') {
+        const c = regChallenges.get(userId); regChallenges.delete(userId);
+        if (!c || c.exp < Date.now()) return json(res, 400, { error: 'That took too long. Try again.' });
+        try {
+          const first = !store.mfaOn(userId);
+          const k = verifyRegistration(b.credential ?? {}, c.challenge, originOf(req), rpIdOf(req));
+          store.addPasskey(userId, k.credId, k.jwk, k.counter, String(b.name || 'Passkey').slice(0, 60));
+          const codes = first ? newRecoveryCodes() : null; if (codes) store.setRecovery(userId, codes);
+          return json(res, 200, { ...store.mfaStatus(userId), recoveryCodes: codes });
+        } catch { return json(res, 400, { error: 'That passkey could not be verified.' }); }
+      }
+      if (sub === 'passkey/delete') { if (!store.checkPassword(userId, pw)) return json(res, 403, { error: 'Wrong password.' }); store.deletePasskey(userId, String(b.id)); return json(res, 200, store.mfaStatus(userId)); }
+      return json(res, 404, { error: 'No such endpoint.' });
+    }
     if (url.pathname === '/api/logout') { store.endSession(token); return json(res, 200, { ok: true }); }
     if (url.pathname === '/api/blobs/missing') {
       const b = await readBody(req);

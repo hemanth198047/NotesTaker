@@ -1,6 +1,6 @@
 import { store, type AppState } from '../state/store';
 import {
-  archiveNote, startPresenting, duplicate, openToday, closeSplit, openInNewWindow, exportNoteHtml, printNote, exportBackup, toggleLecture, editorCommand, exportNoteMarkdown, goView, newNote, openDialog, setTheme, toggleFavorite, toggleFocus, togglePin, trashNote,
+  relockNote, archiveNote, startPresenting, duplicate, openToday, closeSplit, openInNewWindow, exportNoteHtml, printNote, exportBackup, toggleLecture, editorCommand, exportNoteMarkdown, goView, newNote, openDialog, setTheme, toggleFavorite, toggleFocus, togglePin, trashNote,
 } from '../state/actions';
 import type { IconName } from '../ui/Icon';
 
@@ -60,6 +60,7 @@ export function getCommands(s: AppState = store.get()): Command[] {
       { id: 'note.find', title: 'Find in this note', icon: 'search', shortcut: 'Ctrl+F', keywords: 'search within', run: () => editorCommand('find') },
       { id: 'note.outline', title: 'Show or hide the outline', icon: 'outline', keywords: 'headings contents toc', run: () => editorCommand('outline') },
       { id: 'note.focus', title: 'Focus mode', icon: 'focus', shortcut: 'F', keywords: 'distraction free zen', run: () => toggleFocus(true) },
+      { id: 'note.lock', title: note.lock ? 'Lock this note now' : 'Lock this note…', icon: 'lock', keywords: 'passcode private secure', run: () => (note.lock ? relockNote(note.id) : openDialog({ kind: 'lockNote', id: note.id })) },
       { id: 'note.archive', title: 'Archive this note', icon: 'archive', run: () => archiveNote(note.id) },
       { id: 'note.trash', title: 'Move this note to Trash', icon: 'trash', keywords: 'delete remove', run: () => trashNote(note.id) },
     );

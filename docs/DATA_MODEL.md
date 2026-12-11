@@ -163,3 +163,8 @@ Later versions add `revisions`, `attachments`, `links`, `cards`, `reviews`, `tas
 - **Server table** `enc(user_id, kid, bundle, created_at)`; `bundle` = `{ v, kdf: { name: 'argon2id', salt, m, t, p }, pass: { iv, ct }, recovery: { iv, ct } }`.
 - **Local `sync` store keys:** `key` (the device's non-extractable CryptoKeys and `kid`), `encOn`, `reseal`, `bm/<kid>/<plain sha256>` (cached ciphertext address), `parked/<coll>/<id>`.
 - File records carry `blobHash`: the plaintext hash when not encrypted, the ciphertext hash when encrypted.
+
+## Additions in Stage 4.5
+
+- **Note** gains an optional `lock` envelope `{ v: 1, salt, m, t, p, iv, ct }` (see ARCHITECTURE 5b). When present, `title` is "Locked note", `doc` is an empty document and `text` is empty. It is carried through sync, backups and merges.
+- **Server tables:** `mfa(user_id, totp, pending, last_step, recovery)` (recovery holds SHA-256 hashes) and `passkeys(user_id, cred_id, jwk, counter, name, created_at)`. Both are deleted with the account.

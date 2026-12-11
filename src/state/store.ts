@@ -1,3 +1,4 @@
+import type { PMNode } from '../domain/types';
 import type { PropDef } from '../domain/props';
 import type { Canvas } from '../domain/canvas';
 import { useSyncExternalStore } from 'react';
@@ -25,6 +26,7 @@ export type DialogState =
   | null
   | { kind: 'settings' }
   | { kind: 'sync' }
+  | { kind: 'lockNote'; id: string }
   | { kind: 'shortcuts' }
   | { kind: 'palette' }
   | { kind: 'templates' }
@@ -98,6 +100,8 @@ export interface AppState {
   /** Bumped to make open editors reload their note from the store (after a restore or an edit made elsewhere). */
   editorEpoch: number;
   sync: SyncState;
+  /** Locked notes that are open right now: their real title and body, kept in memory only. */
+  unlocked: Record<string, { title: string; doc: PMNode; iv: string }>;
   cardStates: Record<string, CardState>;
   /** How many new cards have been started today, so the daily allowance holds across sessions. */
   newToday: { date: string; count: number };
@@ -144,6 +148,7 @@ const initial: AppState = {
   dbView: { mode: 'table', groupBy: null, sortBy: 'updated', sortDir: 'desc', filter: '', notebookId: null },
   splitId: null,
   editorEpoch: 0,
+  unlocked: {},
   sync: { account: null, encryption: 'off', status: 'off', last: null, error: null, pending: 0, activity: [] },
   cardStates: {},
   newToday: { date: '', count: 0 },

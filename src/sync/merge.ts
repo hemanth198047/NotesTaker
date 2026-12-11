@@ -63,9 +63,11 @@ export function mergeNote(base: Note | null, local: Note, remote: Note, newId: (
   merged.properties = props;
   // body
   const d = pick3(base?.doc, local.doc, remote.doc);
+  const lk = pick3(base?.lock, local.lock, remote.lock); // a locked note's body is its sealed envelope
+  merged.lock = lk.value as Note['lock']; if (merged.lock === undefined) delete merged.lock;
   let copy: Note | null = null;
-  if (d.conflict) {
-    merged.doc = local.doc; merged.text = local.text;
+  if (d.conflict || lk.conflict) {
+    merged.doc = local.doc; merged.text = local.text; if (local.lock) merged.lock = local.lock; else delete merged.lock;
     copy = { ...remote, id: newId(), title: `${remote.title || 'Untitled'} (conflict copy)`, pinned: false, favorite: false, rev: 1, deviceId: local.deviceId, createdAt: remote.updatedAt, updatedAt: Math.max(local.updatedAt, remote.updatedAt) + 1 };
     activity.push({ kind: 'conflict-copy', recId: copy.id, title: label, message: 'The text was edited on two devices. Both versions are kept: yours here, the other as a “conflict copy” note.' });
   } else {

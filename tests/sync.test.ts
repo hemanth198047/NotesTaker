@@ -482,3 +482,136 @@ describe('encryption: leftovers', () => {
     expect((await post('/api/encryption/scrub', {}, reg.token)).status).toBe(429);
   });
 });
+
+// ---- Stage 4.5: two-step sign-in ----------------------------------------------------------
+import { createHmac, generateKeyPairSync, createSign, createHash as nodeHash, randomBytes } from 'node:crypto';
+const mfaDyn = (p: string) => import(/* @vite-ignore */ p);
+const authed = (path: string, body: unknown, token: string) => post(path, body, token).then(async (r) => ({ status: r.status, json: await r.json().catch(() => ({})) as any }));
+
+describe('two-step sign-in', () => {
+  let M: any; beforeAll(async () => { M = await mfaDyn('../server/mfa.mjs'); });
+  it('TOTP matches the RFC 6238 test vector and base32 round-trips', () => {
+    const secret = Buffer.from('12345678901234567890'); // RFC 6238 appendix B, SHA-1
+    expect(M.totpAt(secret, 59_000, 30, 8)).toBe('94287082'); expect(M.totpAt(secret, 1111111109_000, 30, 8)).toBe('07081804');
+    const r = randomBytes(20); expect(M.unbase32(M.base32(r)).equals(r)).toBe(true);
+  });
+  it('a code works once, one step of drift is allowed, two is not', () => {
+    const secret = randomBytes(20); const now = 1_700_000_000_000; const code = M.totpAt(secret, now);
+    const step = M.checkTotp(secret, code, now, -1); expect(step).toBe(Math.floor(now / 30000));
+    expect(M.checkTotp(secret, code, now, step)).toBeNull(); // replay
+    expect(M.checkTotp(secret, M.totpAt(secret, now - 30000), now, -1)).not.toBeNull();
+    expect(M.checkTotp(secret, M.totpAt(secret, now - 90000), now, -1)).toBeNull(); expect(M.checkTotp(secret, 'abcdef', now)).toBeNull();
+  });
+  async function user() {
+    const e = email(); const reg = await (await post('/api/register', { email: e, password: 'correct horse battery' })).json();
+    return { e, token: reg.token as string };
+  }
+  const login = async (e: string) => (await post('/api/login', { email: e, password: 'correct horse battery' })).json() as Promise<any>;
+  it('authenticator app: setup needs a right code, then login needs a second step, wrong codes fail, recovery codes work once', async () => {
+    const { e, token } = await user(); expect((await login(e)).token).toBeTruthy(); // no second step yet
+    const b = await authed('/api/mfa/totp/begin', {}, token); const secret = M.unbase32(b.json.secret);
+    expect((await authed('/api/mfa/totp/confirm', { code: '000000' }, token)).status).toBe(400);
+    const ok = await authed('/api/mfa/totp/confirm', { code: M.totpAt(secret, Date.now()) }, token); expect(ok.json.recoveryCodes).toHaveLength(10);
+    const l = await login(e); expect(l.mfa).toBe(true); expect(l.token).toBeUndefined();
+    expect((await post('/api/login/mfa', { ticket: l.ticket, totp: '123456' })).status).toBe(401);
+    // the code used to confirm cannot be replayed to sign in
+    expect((await post('/api/login/mfa', { ticket: l.ticket, totp: M.totpAt(secret, Date.now()) })).status).toBe(401);
+    const l2 = await login(e); const good = await post('/api/login/mfa', { ticket: l2.ticket, totp: M.totpAt(secret, Date.now() + 30000) });
+    expect(good.status).toBe(200); expect((await good.json()).token).toBeTruthy();
+    const l3 = await login(e); expect((await post('/api/login/mfa', { ticket: l3.ticket, recovery: ok.json.recoveryCodes[0] })).status).toBe(200);
+    const l4 = await login(e); expect((await post('/api/login/mfa', { ticket: l4.ticket, recovery: ok.json.recoveryCodes[0] })).status).toBe(401); // used already
+  });
+  it('a ticket stops accepting guesses after a few tries and expires', async () => {
+    const { e, token } = await user(); const sec = M.unbase32((await authed('/api/mfa/totp/begin', {}, token)).json.secret); await authed('/api/mfa/totp/confirm', { code: M.totpAt(sec, Date.now()) }, token);
+    const l = await login(e); for (let i = 0; i < 6; i++) await post('/api/login/mfa', { ticket: l.ticket, totp: '111111' });
+    expect((await post('/api/login/mfa', { ticket: l.ticket, totp: M.totpAt(sec, Date.now() + 30000) })).status).toBeGreaterThanOrEqual(401);
+  });
+  it('turning it off needs the password', async () => {
+    const { e, token } = await user(); const sec = M.unbase32((await authed('/api/mfa/totp/begin', {}, token)).json.secret); await authed('/api/mfa/totp/confirm', { code: M.totpAt(sec, Date.now()) }, token);
+    expect((await authed('/api/mfa/totp/disable', { password: 'nope nope nope' }, token)).status).toBe(403);
+    expect((await authed('/api/mfa/totp/disable', { password: 'correct horse battery' }, token)).json.totp).toBe(false);
+    expect((await login(e)).token).toBeTruthy();
+  });
+  // a software passkey that behaves like an authenticator, to test the server's WebAuthn checks
+  function cborEnc(v: any): Buffer {
+    const head = (maj: number, n: number) => (n < 24 ? Buffer.from([(maj << 5) | n]) : n < 256 ? Buffer.from([(maj << 5) | 24, n]) : Buffer.from([(maj << 5) | 25, n >> 8, n & 255]));
+    if (typeof v === 'number') return v >= 0 ? head(0, v) : head(1, -1 - v);
+    if (typeof v === 'string') { const b = Buffer.from(v); return Buffer.concat([head(3, b.length), b]); }
+    if (Buffer.isBuffer(v)) return Buffer.concat([head(2, v.length), v]);
+    if (v instanceof Map) return Buffer.concat([head(5, v.size), ...[...v].flatMap(([k, x]) => [cborEnc(k), cborEnc(x)])]);
+    throw new Error('cbor');
+  }
+  function authenticator(origin: string, rpId: string) {
+    const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' }); const jwk = publicKey.export({ format: 'jwk' }) as any; const credId = randomBytes(16); let counter = 0;
+    const sha = (b: Buffer | string) => nodeHash('sha256').update(b).digest();
+    const cd = (type: string, challenge: string) => Buffer.from(JSON.stringify({ type, challenge, origin }));
+    return {
+      credId: credId.toString('base64url'),
+      create(challenge: string) {
+        const coseKey = cborEnc(new Map<number, any>([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(jwk.x, 'base64url')], [-3, Buffer.from(jwk.y, 'base64url')]]));
+        const idLen = Buffer.alloc(2); idLen.writeUInt16BE(credId.length); const ctr = Buffer.alloc(4);
+        const authData = Buffer.concat([sha(rpId), Buffer.from([0x41]), ctr, Buffer.alloc(16), idLen, credId, coseKey]);
+        return { clientDataJSON: cd('webauthn.create', challenge).toString('base64url'), attestationObject: cborEnc(new Map<string, any>([['fmt', 'none'], ['attStmt', new Map()], ['authData', authData]])).toString('base64url') };
+      },
+      get(challenge: string, o: { badSig?: boolean; sameCounter?: boolean } = {}) {
+        if (!o.sameCounter) counter++; const ctr = Buffer.alloc(4); ctr.writeUInt32BE(counter);
+        const authData = Buffer.concat([sha(rpId), Buffer.from([0x01]), ctr]); const client = cd('webauthn.get', challenge);
+        const sig = createSign('sha256').update(Buffer.concat([authData, sha(client)])).sign(privateKey); if (o.badSig) sig[sig.length - 1] ^= 1;
+        return { id: credId.toString('base64url'), clientDataJSON: client.toString('base64url'), authenticatorData: authData.toString('base64url'), signature: sig.toString('base64url') };
+      },
+    };
+  }
+  it('passkeys: register, sign in, and the server rejects a bad signature, a wrong origin and a repeated counter', async () => {
+    const { e, token } = await user(); const host = new URL(base).host; const origin = `http://${host}`; const rp = new URL(base).hostname;
+    const au = authenticator(origin, rp); const opt = await authed('/api/mfa/passkey/begin', {}, token);
+    const bad = authenticator('http://evil.example', rp); expect((await authed('/api/mfa/passkey/finish', { name: 'x', credential: bad.create(opt.json.challenge) }, token)).status).toBe(400);
+    const opt2 = await authed('/api/mfa/passkey/begin', {}, token);
+    const fin = await authed('/api/mfa/passkey/finish', { name: 'Laptop', credential: au.create(opt2.json.challenge) }, token); expect(fin.status).toBe(200); expect(fin.json.passkeys).toHaveLength(1); expect(fin.json.recoveryCodes).toHaveLength(10);
+    const l = await login(e); expect(l.mfa).toBe(true); expect(l.methods.passkey).toBe(true); expect(l.passkey.allowCredentials).toEqual([au.credId]);
+    expect((await post('/api/login/mfa', { ticket: l.ticket, passkey: au.get(l.passkey.challenge, { badSig: true }) })).status).toBe(401);
+    const ok = await post('/api/login/mfa', { ticket: l.ticket, passkey: au.get(l.passkey.challenge) }); expect(ok.status).toBe(200);
+    const l2 = await login(e); expect((await post('/api/login/mfa', { ticket: l2.ticket, passkey: au.get(l2.passkey.challenge, { sameCounter: true }) })).status).toBe(401); // counter did not increase
+    const l3 = await login(e); expect((await post('/api/login/mfa', { ticket: l3.ticket, passkey: au.get(l.passkey.challenge) })).status).toBe(401); // answer to a different challenge
+    expect((await authed('/api/mfa/passkey/delete', { id: au.credId, password: 'wrong wrong wrong' }, token)).status).toBe(403);
+    expect((await authed('/api/mfa/passkey/delete', { id: au.credId, password: 'correct horse battery' }, token)).json.passkeys).toHaveLength(0);
+    expect((await login(e)).token).toBeTruthy();
+  });
+  it('deleting the account removes the second-step data too', async () => {
+    const { e, token } = await user(); const sec = M.unbase32((await authed('/api/mfa/totp/begin', {}, token)).json.secret); await authed('/api/mfa/totp/confirm', { code: M.totpAt(sec, Date.now()) }, token);
+    const l = await login(e); const r = await (await post('/api/login/mfa', { ticket: l.ticket, totp: M.totpAt(sec, Date.now() + 30000) })).json();
+    expect((await authed('/api/account/delete', { password: 'correct horse battery' }, r.token)).status).toBe(200);
+    expect(store.db.prepare('SELECT COUNT(*) AS n FROM mfa WHERE user_id NOT IN (SELECT id FROM users)').get().n).toBe(0);
+  });
+});
+void createHmac; 
+
+// ---- Stage 4.5: locked notes ---------------------------------------------------------------
+import { deriveLockKey, sealContent, openContent, newSalt, cleanLock, LOCK_KDF } from '../src/domain/lock';
+describe('locked notes', () => {
+  const FASTK = { m: 1024, t: 1, p: 1 };
+  it('seals and opens; a wrong passcode, a moved envelope and a flipped byte fail; the plaintext is not in the envelope', async () => {
+    const salt = newSalt(); const key = await deriveLockKey('my passcode', salt, FASTK); const content = { title: 'SECRET-TITLE', doc: doc('SECRET-BODY') as any };
+    const env = await sealContent(key, { salt, ...FASTK }, 'note0001', content);
+    expect(JSON.stringify(env)).not.toContain('SECRET'); expect(await openContent(key, env, 'note0001')).toEqual(content);
+    expect(await openContent(await deriveLockKey('other passcode', salt, FASTK), env, 'note0001')).toBeNull();
+    expect(await openContent(key, env, 'note0002')).toBeNull();
+    expect(await openContent(key, { ...env, ct: (env.ct[0] === 'A' ? 'B' : 'A') + env.ct.slice(1) }, 'note0001')).toBeNull();
+  });
+  it('envelopes from outside are validated', () => {
+    expect(cleanLock({ v: 1, salt: 'abc', ...LOCK_KDF, iv: 'x', ct: 'y' })).toBeTruthy();
+    expect(cleanLock({ v: 1, salt: 'abc', m: 99999999, t: 2, p: 1, iv: 'x', ct: 'y' })).toBeUndefined(); // absurd memory cost
+    expect(cleanLock({ v: 2 })).toBeUndefined(); expect(cleanLock(null)).toBeUndefined();
+  });
+  it('a locked note syncs as sealed data and the other device cannot read it', async () => {
+    const { a, b } = await pair(); const salt = newSalt(); const key = await deriveLockKey('my passcode', salt, FASTK);
+    const n = mkNote({ title: 'Locked note', doc: doc('') }); const lock = await sealContent(key, { salt, ...FASTK }, n.id, { title: 'REAL-TITLE', doc: doc('REAL-BODY') as any });
+    await a.repo.putNote({ ...n, lock }); await a.sync(); await b.sync();
+    const got = await b.repo.getNote(n.id); expect(got?.lock?.ct).toBe(lock.ct); expect(JSON.stringify(got)).not.toContain('REAL-');
+    expect((await openContent(await deriveLockKey('my passcode', got!.lock!.salt, FASTK), got!.lock!, n.id))?.title).toBe('REAL-TITLE');
+  });
+  it('a lock changed on two devices keeps both sealed versions (conflict copy), never merges ciphertext', () => {
+    const b0 = { ...mkNote({ title: 'Locked note', now: 1000 }), id: 'note0001', lock: { v: 1 as const, salt: 's', ...FASTK, iv: 'i0', ct: 'c0' } };
+    const m = mergeNote(b0, { ...b0, lock: { ...b0.lock, iv: 'i1', ct: 'c1' } }, { ...b0, lock: { ...b0.lock, iv: 'i2', ct: 'c2' } }, () => 'copy0001');
+    expect(m.merged.lock?.ct).toBe('c1'); expect(m.copy?.lock?.ct).toBe('c2');
+  });
+});

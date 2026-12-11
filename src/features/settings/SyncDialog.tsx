@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Dialog } from '../../ui/Dialog';
+import { SecuritySection } from './SecuritySection';
 import { Icon } from '../../ui/Icon';
 import { useStore, store } from '../../state/store';
-import { closeDialog, syncNow, syncSignIn, syncSignOut, syncDeleteAccount, syncEnableEncryption, syncUnlock } from '../../state/actions';
+import { closeDialog, syncNow, syncSignIn, syncSignOut, syncDeleteAccount, syncEnableEncryption, syncUnlock, syncSignInMfa, type MfaChallenge } from '../../state/actions';
 
 const when = (t: number | null) => (t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 const STATUS: Record<string, string> = { off: 'Not signed in', idle: 'Up to date', syncing: 'Syncing…', error: 'Problem', offline: 'Offline: changes are saved here and will sync when you are back online' };
@@ -15,12 +16,19 @@ export function SyncDialog() {
   const [pp1, setPp1] = useState(''); const [pp2, setPp2] = useState(''); const [encErr, setEncErr] = useState<string | null>(null);
   const [recovery, setRecovery] = useState<string | null>(null); const [saved, setSaved] = useState(false);
   const [unlockKind, setUnlockKind] = useState<'passphrase' | 'recovery'>('passphrase'); const [secret, setSecret] = useState('');
+  const [mfa, setMfa] = useState<MfaChallenge | null>(null); const [mfaKind, setMfaKind] = useState<'totp' | 'recovery'>('totp'); const [mfaCode, setMfaCode] = useState('');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null);
     const bad = await syncSignIn(mode, email, password);
-    setBusy(false); if (bad) setErr(bad); else setPassword('');
+    setBusy(false);
+    if (bad && typeof bad === 'object') { setMfa(bad); setMfaKind(bad.methods.totp ? 'totp' : 'recovery'); setPassword(''); } else if (bad) setErr(bad); else setPassword('');
+  };
+  const submitMfa = async (e: React.FormEvent | null, how?: 'passkey') => {
+    e?.preventDefault(); setBusy(true); setErr(null);
+    const bad = await syncSignInMfa(mfa!, how ?? (mfaKind === 'totp' ? { totp: mfaCode.trim() } : { recovery: mfaCode.trim() }));
+    setBusy(false); if (bad) setErr(bad); else { setMfa(null); setMfaCode(''); }
   };
 
   const turnOn = async (e: React.FormEvent) => {
@@ -42,7 +50,20 @@ export function SyncDialog() {
 
   return (
     <Dialog title="Sync across devices" size="md" onClose={closeDialog}>
-      {!sync.account ? (
+      {!sync.account && mfa ? (
+        <form onSubmit={(e) => void submitMfa(e)} aria-label="Second step">
+          <p><strong>One more step.</strong> {mfaKind === 'totp' ? 'Enter the 6-digit code from your authenticator app.' : 'Enter one of your recovery codes. Each works once.'}</p>
+          <label className="field-label" htmlFor="mfa-code">{mfaKind === 'totp' ? '6-digit code' : 'Recovery code'}</label>
+          <input id="mfa-code" className="field" autoComplete="one-time-code" inputMode={mfaKind === 'totp' ? 'numeric' : 'text'} value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} aria-invalid={!!err || undefined} />
+          {err && <p className="field-error" role="alert">{err}</p>}
+          <div className="row" style={{ gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+            <button type="submit" className="btn btn-primary" disabled={busy || !mfaCode}>{busy ? 'Checking…' : 'Continue'}</button>
+            {mfa.methods.passkey && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void submitMfa(null, 'passkey')}>Use a passkey</button>}
+            {mfa.methods.totp && <button type="button" className="btn btn-quiet" onClick={() => { setMfaKind(mfaKind === 'totp' ? 'recovery' : 'totp'); setMfaCode(''); setErr(null); }}>{mfaKind === 'totp' ? 'Use a recovery code' : 'Use my authenticator app'}</button>}
+            <button type="button" className="btn btn-quiet" onClick={() => { setMfa(null); setErr(null); }}>Back</button>
+          </div>
+        </form>
+      ) : !sync.account ? (
         <form onSubmit={submit} noValidate>
           <p className="muted">Keep your notes and notebooks in step on every device where you sign in. Notes stay on this device either way, and work offline. This needs the Marginalia sync server (<code>npm run server</code>), which also serves this app.</p>
           <div className="seg" role="radiogroup" aria-label="Account">
@@ -75,6 +96,7 @@ export function SyncDialog() {
             <div><strong>Sign out of sync</strong><p className="muted">Stops syncing on this device. Your notes stay here and on the server.</p></div>
             <button type="button" className="btn btn-secondary" onClick={() => void syncSignOut()}>Sign out</button>
           </div>
+          <SecuritySection />
           <div className="set-row">
             <div><strong>Delete my sync account</strong><p className="muted">Permanently erases your account and every note, notebook, canvas, flashcard and attachment stored on the server. Notes on this device are kept.</p></div>
             {!del && <button type="button" className="btn btn-danger" onClick={() => setDel(true)}>Delete account…</button>}

@@ -34,6 +34,8 @@ python3 tests/e2e/flow_stage4_3.py   # sync: two browser profiles and a real ser
 python3 tests/e2e/flow_stage4_3b.py  # sync of canvases, attachments (bytes) and account deletion, two browser profiles (starts its own server on 4180)
 python3 tests/e2e/flow_stage4_4.py  # end-to-end encryption: three browser profiles, passphrase and recovery-key unlock, raw server file searched for readable text
 python3 tests/e2e/axe_stage4_4.py   # axe on the unlock form states
+python3 tests/e2e/flow_stage4_5.py  # locked notes, authenticator codes, recovery codes, passkeys with a virtual authenticator (uses http://localhost:4180)
+python3 tests/e2e/axe_stage4_5.py   # axe on the lock and two-step screens
 python3 tests/e2e/axe_stage4_3.py    # axe on the sync dialog (also starts its own server)
 python3 tests/e2e/screenshots.py     # writes screenshots/ (git-ignored)
 ```

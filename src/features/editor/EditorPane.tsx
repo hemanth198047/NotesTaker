@@ -22,9 +22,11 @@ import { toggleFocus, toggleOutline, closeSplit, openInNewWindow, openDay, expor
 import type { Note } from '../../domain/types';
 import type { FileMeta } from '../../domain/files';
 import { useStore, store } from '../../state/store';
+import { LockedNotePane } from './LockedNotePane';
+import { docToText } from '../../domain/notes';
 import {
   archiveNote, closeNote, confirmDeleteForever, duplicate, editNote, exportNoteMarkdown, markDirty, moveToNotebook,
-  openDialog, restoreNote, retrySaveNow, setTags, toggleFavorite, togglePin, trashNote, unarchiveNote,
+  openDialog, removeLock, relockNote, restoreNote, retrySaveNow, setTags, toggleFavorite, togglePin, trashNote, unarchiveNote,
 } from '../../state/actions';
 import { isSafeUrl } from '../../domain/sanitize';
 import { readingMinutes, wordCount } from '../../domain/notes';
@@ -233,7 +235,15 @@ function TagBar({ note }: { note: Note }) {
 
 /* ------------------------------------------------------------------ the pane */
 
+/** Shows a locked note's editor only while it is unlocked; otherwise a passcode prompt. */
 export function EditorPane({ note, secondary = false }: { note: Note; secondary?: boolean }) {
+  const open = useStore((s) => s.unlocked[note.id]);
+  if (!note.lock) return <EditorPaneInner note={note} secondary={secondary} />;
+  if (!open) return <LockedNotePane note={note} />;
+  return <EditorPaneInner note={{ ...note, title: open.title, doc: open.doc as never, text: docToText(open.doc as never) }} secondary={secondary} />;
+}
+
+function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: boolean }) {
   const retention = useStore((s) => s.prefs.retentionDays);
   const nbHue = useStore((s) => (note.notebookId ? s.notebooks[note.notebookId]?.hue : undefined));
   const trashed = note.state === 'trashed';
@@ -462,6 +472,10 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
     note.state === 'archived'
       ? { label: 'Unarchive', icon: 'archive' as const, onSelect: () => unarchiveNote(note.id) }
       : { label: 'Archive', icon: 'archive' as const, onSelect: () => { flush(); archiveNote(note.id); }, disabled: trashed },
+    note.lock
+      ? { label: 'Remove the lock', icon: 'lock' as const, onSelect: () => { flush(); void removeLock(note.id); } }
+      : { label: 'Lock this note…', icon: 'lock' as const, onSelect: () => { flush(); openDialog({ kind: 'lockNote', id: note.id }); }, disabled: trashed },
+    ...(note.lock ? [{ label: 'Lock now', icon: 'lock' as const, onSelect: () => { flush(); relockNote(note.id); } }] : []),
     { label: 'Move to Trash', icon: 'trash' as const, danger: true, onSelect: () => { flush(); trashNote(note.id); }, disabled: trashed },
   ];
 

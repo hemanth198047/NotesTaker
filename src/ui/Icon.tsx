@@ -47,6 +47,7 @@ const P = {
   notes: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7',
   dots: 'M5 12h.01M12 12h.01M19 12h.01',
   keyboard: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10',
+  lock: 'M7 11V8a5 5 0 0110 0v3M6 11h12v9H6zM12 15v2',
   shield: 'M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z',
   table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
   sigma: 'M18 5H7l6 7-6 7h11',

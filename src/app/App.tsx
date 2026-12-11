@@ -5,6 +5,7 @@ import {
 } from '../state/actions';
 import { Sidebar } from '../features/sidebar/Sidebar';
 import { NoteList, listIds } from '../features/list/NoteList';
+import { LockDialog } from '../features/editor/LockDialog';
 import { EditorPane } from '../features/editor/EditorPane';
 import { Palette } from '../features/palette/Palette';
 import { ReviewDialog } from '../features/review/ReviewDialog';
@@ -107,6 +108,7 @@ function DialogHost() {
   switch (d.kind) {
     case 'settings': return <SettingsDialog />;
     case 'sync': return <SyncDialog />;
+    case 'lockNote': return <LockDialog id={d.id} />;
     case 'shortcuts': return <ShortcutsDialog />;
     case 'palette': return <Palette />;
     case 'templates': return <TemplatesDialog />;

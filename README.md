@@ -56,6 +56,8 @@ npm run build && npm run server      # http://127.0.0.1:8787 serves the app and 
 
 Environment variables: `PORT` (default 8787), `HOST` (default 127.0.0.1; set `0.0.0.0` only behind HTTPS), `SYNC_DB` (default `server/data/sync.sqlite`, git-ignored). Then open the app from that address, Settings → Sync across devices, and create an account. The app and API must share one origin because the Content Security Policy only allows `connect-src 'self'`. Put it behind an HTTPS reverse proxy for real use; passwords are stored as scrypt hashes and session tokens as SHA-256 hashes, and note content can be **end-to-end encrypted** (Sync settings → Turn on encryption; your passphrase never leaves the device, and if you lose it and the recovery key the data cannot be recovered). Back up the SQLite file to back up the accounts. There is no password reset or email yet. Attachments are stored on the server too (512 MB per account); Settings → Sync → Delete account erases everything the server holds for you. Only SQLite is implemented behind the `SyncStore` shape; a Postgres adapter is not written.
 
+Two-step sign-in (authenticator app, recovery codes, passkeys) is set up in Settings → Sync → Two-step sign-in. Passkeys need the app to be opened from `localhost` or an `https` address. Behind a proxy, set `PUBLIC_ORIGIN` (for example `https://notes.example.com`) so passkeys check the right origin.
+
 ## Backup
 
 Settings → Your data → Download. This writes one JSON file with all notes and notebooks. It is not encrypted. Restore adds missing notes and keeps whichever copy is newer; it never deletes. Browsers can clear site data under storage pressure, so keep a recent backup; Settings also offers a request to protect the storage.

@@ -7,6 +7,7 @@ import { normalizeTags } from './tags';
 import { cleanSavedQueries, type SavedQuery } from './queries';
 import { cleanCardStates, type CardState } from './srs';
 import { cleanMeta } from './files';
+import { cleanLock } from './lock';
 import { cleanCanvas, type Canvas } from './canvas';
 import { cleanDefs, cleanFields, type PropDef } from './props';
 import { cleanReviewLog, cleanFocusLog, type ReviewLog, type FocusLog } from './stats';
@@ -52,6 +53,7 @@ export function parseBackup(json: string): Backup {
         updatedAt: num(n.updatedAt, created),
         rev: Math.max(1, num(n.rev, 1)),
         deviceId: str(n.deviceId, 'imported'),
+        ...(cleanLock(n.lock) ? { lock: cleanLock(n.lock) } : {}),
       }));
     } catch { /* skip a bad note, keep the rest */ }
   }

@@ -1,4 +1,4 @@
-import { syncOnce, signIn as signInSync, signOut as signOutSync, enableEncryption as enableEncryptionSync, unlockEncryption as unlockEncryptionSync, deleteAccount as deleteAccountSync, readActivity, SyncError, type SyncDeps } from '../sync/engine';
+import { syncOnce, signIn as signInSync, signInMfa, mfaStatus as mfaStatusSync, totpBegin as totpBeginSync, totpConfirm as totpConfirmSync, totpDisable as totpDisableSync, newRecoveryCodes as newRecoveryCodesSync, passkeyAdd as passkeyAddSync, passkeyDelete as passkeyDeleteSync, passkeyAssert, type MfaChallenge, type MfaStatus, signOut as signOutSync, enableEncryption as enableEncryptionSync, unlockEncryption as unlockEncryptionSync, deleteAccount as deleteAccountSync, readActivity, SyncError, type SyncDeps } from '../sync/engine';
 import type { SyncState } from './store';
 import { store, DEFAULT_READING, type DbView, type Prefs, type Theme, type ListView, type Reading } from './store';
 import { openRepo, type Repo } from '../data/repo';
@@ -27,6 +27,7 @@ import { ankiExport } from '../domain/anki';
 import { checkFile, cleanMeta, kindOf, safeName, searchableText, type FileMeta } from '../domain/files';
 import type { Card } from '../domain/cards';
 import { syncInlineTags } from '../domain/inlineTags';
+import { deriveLockKey, sealContent, openContent, newSalt, LOCK_KDF, LOCKED_TITLE, MIN_PASSCODE, type LockContent } from '../domain/lock';
 import { cleanCanvas, addEdge, moveNode, resizeNode, removeNode, freeSpot, type Canvas, type CanvasNode } from '../domain/canvas';
 import { cleanDefs, cleanValue, fieldsOf, withField, MAX_PROPS, type PropDef, type PropType, type PropValue } from '../domain/props';
 import { cleanSavedQueries, cleanQuery, type SavedQuery, type SmartQuery } from '../domain/queries';
@@ -311,6 +312,7 @@ function touch(n: Note, patch: Partial<Note>): Note {
 export function editNote(id: string, patch: { title?: string; doc?: PMNode }) {
   const n = store.get().notes[id];
   if (!n) return;
+  if (n.lock) { editLocked(n, patch); return; }
   const next: Partial<Note> = {};
   if (patch.title !== undefined) next.title = patch.title.slice(0, 300);
   if (patch.doc) {
@@ -625,6 +627,7 @@ const lastTaken = new Map<string, number | null>();
 
 /** Keeps the content a note had before the current burst of editing, at most once per five minutes. */
 async function snapshotBefore(n: Note, force = false) {
+  if (n.lock) return; // a locked note keeps no readable history
   if (!repo || n.state === 'trashed' || !n.text.trim()) return; // a title alone is not worth keeping
   const now = Date.now();
   let last = lastTaken.get(n.id);
@@ -848,6 +851,8 @@ export async function reloadFromStorage() {
     for (const id of Object.keys(cur)) if (!ids.has(id) && !pending.has(id)) { delete next[id]; index.remove(id); links.remove(id); }
     const p = { ...store.get().prefs, ...prefs, tagStyles: cleanTagStyles(prefs.tagStyles), reading: cleanReading(prefs.reading), collapsedNotebooks: Array.isArray(prefs.collapsedNotebooks) ? prefs.collapsedNotebooks : [] };
     store.set((s) => ({ notes: next, notebooks: Object.fromEntries(dbBooks.map((b) => [b.id, b])), prefs: p, savedQueries: cleanSavedQueries(queries), cardStates: Object.fromEntries(cardList.map((c) => [c.id, c])), newToday, reviewLog, editorEpoch: reopen ? s.editorEpoch + 1 : s.editorEpoch }));
+    const stale = Object.keys(store.get().unlocked).filter((id) => store.get().notes[id]?.lock?.iv !== store.get().unlocked[id].iv);
+    if (stale.length) store.set((s) => { const u = { ...s.unlocked }; for (const id of stale) delete u[id]; return { unlocked: u, editorEpoch: s.editorEpoch + 1 }; }); // changed on another device: ask for the passcode again
     if (p.theme !== prefs.theme) applyTheme(p.theme);
   } catch (e) { void e; /* the next change will try again */ }
 }
@@ -1319,17 +1324,31 @@ export function scheduleSync(delay = 2500) {
   syncTimer = setTimeout(() => { syncTimer = null; void syncNow(); }, delay);
 }
 
-export async function syncSignIn(mode: 'login' | 'register', email: string, password: string): Promise<string | null> {
+export async function syncSignIn(mode: 'login' | 'register', email: string, password: string): Promise<string | MfaChallenge | null> {
   if (!repo) return 'The app is still starting.';
   try {
     await settleWrites();
-    await signInSync(syncDeps(), mode, email, password);
+    const ch = await signInSync(syncDeps(), mode, email, password);
+    if (ch) return ch; // a second step is needed first
   } catch (e) { return e instanceof Error ? e.message : 'Could not sign in.'; }
-  await refreshSyncState({ status: 'idle', error: null });
-  void startSyncIfSignedIn();
-  void syncNow();
+  await afterSignIn();
   return null;
 }
+async function afterSignIn() { await refreshSyncState({ status: 'idle', error: null }); void startSyncIfSignedIn(); void syncNow(); }
+/** Second step of sign-in. `proof` is a code, a recovery code, or 'passkey' (then the device is asked for it). */
+export async function syncSignInMfa(ch: MfaChallenge, proof: { totp: string } | { recovery: string } | 'passkey'): Promise<string | null> {
+  if (!repo) return 'The app is still starting.';
+  try {
+    const p = proof === 'passkey' ? { passkey: await passkeyAssert(ch.passkey!) } : proof;
+    await signInMfa(syncDeps(), ch.ticket, p);
+  } catch (e) { return e instanceof Error ? (e.name === 'NotAllowedError' ? 'The passkey was not used.' : e.message) : 'Could not sign in.'; }
+  await afterSignIn(); return null;
+}
+export const security = {
+  status: () => mfaStatusSync(syncDeps()), totpBegin: () => totpBeginSync(syncDeps()), totpConfirm: (c: string) => totpConfirmSync(syncDeps(), c), totpDisable: (pw: string) => totpDisableSync(syncDeps(), pw),
+  newCodes: (pw: string) => newRecoveryCodesSync(syncDeps(), pw), passkeyAdd: (name: string) => passkeyAddSync(syncDeps(), name), passkeyDelete: (id: string, pw: string) => passkeyDeleteSync(syncDeps(), id, pw),
+};
+export type { MfaChallenge, MfaStatus };
 
 export async function syncDeleteAccount(password: string): Promise<boolean> {
   if (!repo) return false;
@@ -1363,4 +1382,92 @@ export async function syncSignOut() {
   await signOutSync(syncDeps());
   store.set((s) => ({ sync: { ...s.sync, account: null, encryption: 'off', status: 'off', last: null, error: null, pending: 0, activity: [] } }));
   toast('Signed out. Your notes stay on this device.', 'success');
+}
+
+
+/* ---- locked notes (K02) ---- */
+const lockKeys = new Map<string, CryptoKey>();      // derived keys by salt, in memory only
+const sealTokens = new Map<string, number>();        // latest write per note wins
+let lockTimer: ReturnType<typeof setTimeout> | null = null;
+const AUTO_LOCK_MS = 5 * 60_000;
+
+function armAutoLock() {
+  if (lockTimer) clearTimeout(lockTimer);
+  if (Object.keys(store.get().unlocked).length === 0) return;
+  lockTimer = setTimeout(() => relockAll(), AUTO_LOCK_MS);
+}
+/** Forgets every open locked note and every derived key. */
+export function relockAll() {
+  if (lockTimer) clearTimeout(lockTimer); lockTimer = null; lockKeys.clear();
+  if (Object.keys(store.get().unlocked).length) store.set((s) => ({ unlocked: {}, editorEpoch: s.editorEpoch + 1 }));
+}
+export function relockNote(id: string) {
+  if (!store.get().unlocked[id]) return;
+  store.set((s) => { const u = { ...s.unlocked }; delete u[id]; return { unlocked: u, editorEpoch: s.editorEpoch + 1 }; });
+  if (!Object.keys(store.get().unlocked).length) { lockKeys.clear(); if (lockTimer) clearTimeout(lockTimer); }
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (hiddenAt && Date.now() - hiddenAt > 60_000) relockAll(); });
+let hiddenAt = 0;
+
+const emptyDoc = (): PMNode => ({ type: 'doc', content: [{ type: 'paragraph' }] });
+async function keyFor(pass: string, env: { salt: string; m: number; t: number; p: number }) {
+  const k = await deriveLockKey(pass, env.salt, { m: env.m, t: env.t, p: env.p }); lockKeys.set(env.salt, k); return k;
+}
+/** Locks a note with a passcode. The first locked note chooses the passcode; later ones must use the same one. */
+export async function lockNote(id: string, pass: string, confirm: string): Promise<string | null> {
+  const n = store.get().notes[id]; if (!n || n.lock) return 'This note is already locked.';
+  if (pass.length < MIN_PASSCODE) return `Use at least ${MIN_PASSCODE} characters.`;
+  const existing = Object.values(store.get().notes).find((x) => x.lock);
+  if (!existing && pass !== confirm) return 'The two passcodes do not match.';
+  try {
+    let base = { salt: newSalt(), ...LOCK_KDF };
+    if (existing?.lock) { // later notes share the passcode: prove it is the same one
+      const k = await keyFor(pass, existing.lock);
+      if (!(await openContent(k, existing.lock, existing.id))) return 'That is not the passcode you used for your other locked notes.';
+      base = { salt: existing.lock.salt, m: existing.lock.m, t: existing.lock.t, p: existing.lock.p };
+    }
+    const key = lockKeys.get(base.salt) ?? (await keyFor(pass, base));
+    const content: LockContent = { title: n.title, doc: n.doc };
+    const lock = await sealContent(key, base, id, content);
+    await flushEditorIfOpen(id);
+    const cur = store.get().notes[id]; if (!cur) return 'The note is gone.';
+    const sealed = touch(cur, { title: LOCKED_TITLE, doc: emptyDoc(), text: '', lock });
+    commit(sealed);
+    await repo?.deleteVersionsForNotes([id]); // earlier readable history goes too
+    store.set((s) => ({ unlocked: { ...s.unlocked, [id]: { ...content, iv: lock.iv } }, editorEpoch: s.editorEpoch + 1 })); armAutoLock();
+    return null;
+  } catch { return 'Could not lock the note.'; }
+}
+async function flushEditorIfOpen(_id: string) { document.dispatchEvent(new Event('marginalia:flush')); await new Promise((r) => setTimeout(r, 50)); }
+export async function unlockNote(id: string, pass: string): Promise<string | null> {
+  const n = store.get().notes[id]; if (!n?.lock) return 'This note is not locked.';
+  try {
+    const key = await keyFor(pass, n.lock); const c = await openContent(key, n.lock, id);
+    if (!c) { lockKeys.delete(n.lock.salt); return 'That passcode is not right.'; }
+    store.set((s) => ({ unlocked: { ...s.unlocked, [id]: { ...c, iv: n.lock!.iv } }, editorEpoch: s.editorEpoch + 1 })); armAutoLock();
+    return null;
+  } catch { return 'Could not unlock the note.'; }
+}
+function editLocked(n: Note, patch: { title?: string; doc?: PMNode }) {
+  const open = store.get().unlocked[n.id]; const key = n.lock ? lockKeys.get(n.lock.salt) : undefined;
+  if (!open || !key || !n.lock) return;
+  const next: LockContent = { title: patch.title !== undefined ? patch.title.slice(0, 300) : open.title, doc: patch.doc ?? open.doc };
+  try { validateNote({ ...n, title: next.title, doc: next.doc }); } catch (e) { store.set({ save: 'error', saveError: e instanceof Error ? e.message : 'Invalid note' }); return; }
+  armAutoLock();
+  const token = (sealTokens.get(n.id) ?? 0) + 1; sealTokens.set(n.id, token);
+  store.set({ save: 'saving' });
+  void sealContent(key, n.lock, n.id, next).then((lock) => {
+    if (sealTokens.get(n.id) !== token) return;
+    const cur = store.get().notes[n.id]; if (!cur) return;
+    store.set((s) => ({ unlocked: { ...s.unlocked, [n.id]: { ...next, iv: lock.iv } } }));
+    commit(touch(cur, { lock }));
+  }).catch(() => store.set({ save: 'error', saveError: 'Could not save the locked note.' }));
+}
+/** Takes the lock off (the note must be open). Its content goes back into the normal fields. */
+export async function removeLock(id: string): Promise<void> {
+  const n = store.get().notes[id]; const open = store.get().unlocked[id]; if (!n?.lock || !open) return;
+  const plain = touch(n, { title: open.title, doc: open.doc, text: docToText(open.doc), lock: undefined }); delete plain.lock;
+  commit(plain);
+  store.set((s) => { const u = { ...s.unlocked }; delete u[id]; return { unlocked: u, editorEpoch: s.editorEpoch + 1 }; });
+  toast('The lock was removed.', 'success');
 }

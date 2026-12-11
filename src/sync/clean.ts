@@ -7,6 +7,7 @@ const str = (v: unknown, max: number, fallback = '') => (typeof v === 'string' ?
 const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 const idOrNull = (v: unknown) => (typeof v === 'string' && /^[0-9A-Za-z_-]{3,64}$/.test(v) ? v : null);
 
+import { cleanLock } from '../domain/lock';
 export function cleanNote(d: unknown): Note | null {
   const r = d as Record<string, unknown> | null;
   if (!r || typeof r !== 'object' || !idOrNull(r.id)) return null;
@@ -23,6 +24,7 @@ export function cleanNote(d: unknown): Note | null {
     pinned: r.pinned === true, favorite: r.favorite === true, state, trashedAt: state === 'trashed' ? num(r.trashedAt, Date.now()) : (typeof r.trashedAt === 'number' ? r.trashedAt : null),
     color: typeof r.color === 'string' && isSwatchId(r.color) ? r.color : null, properties: props,
     createdAt: num(r.createdAt, Date.now()), updatedAt: num(r.updatedAt, Date.now()), rev: Math.max(1, Math.trunc(num(r.rev, 1))), deviceId: str(r.deviceId, 64, 'remote'),
+    ...(cleanLock(r.lock) ? { lock: cleanLock(r.lock) } : {}),
   };
 }
 

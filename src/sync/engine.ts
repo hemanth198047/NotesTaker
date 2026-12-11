@@ -48,14 +48,56 @@ async function call(deps: SyncDeps, path: string, token: string | null, body: un
   return json;
 }
 
-export async function signIn(deps: SyncDeps, mode: 'login' | 'register', email: string, password: string) {
+/** What the server asks for after a correct password when two-step sign-in is on. */
+export interface MfaChallenge { ticket: string; methods: { totp: boolean; passkey: boolean; recovery: boolean }; passkey: { challenge: string; rpId: string; allowCredentials: string[] } | null }
+export async function signIn(deps: SyncDeps, mode: 'login' | 'register', email: string, password: string): Promise<MfaChallenge | null> {
   const j = await call(deps, mode === 'register' ? '/api/register' : '/api/login', null, { email, password });
+  if (j.mfa) return { ticket: String(j.ticket), methods: j.methods as MfaChallenge['methods'], passkey: (j.passkey as MfaChallenge['passkey']) ?? null };
+  await finishSignIn(deps, j); return null;
+}
+/** Second step: a 6-digit code, a recovery code, or a passkey assertion. */
+export async function signInMfa(deps: SyncDeps, ticket: string, proof: { totp: string } | { recovery: string } | { passkey: unknown }) {
+  await finishSignIn(deps, await call(deps, '/api/login/mfa', null, { ticket, ...proof }));
+}
+async function finishSignIn(deps: SyncDeps, j: Record<string, unknown>) {
   // Start from a clean slate for this account: everything on this device is offered to it (merged by id).
   await deps.repo.sync.clearAll();
   await deps.repo.sync.set('account', { email: String(j.email), token: String(j.token), since: (deps.now ?? Date.now)() });
   await deps.repo.sync.set('cursor', 0);
   deps.repo.setSyncOn(true);
   await deps.repo.markAllDirty();
+}
+
+// ---- two-step sign-in settings (K03)
+export interface MfaStatus { totp: boolean; passkeys: { id: string; name: string; created: number }[]; recoveryLeft: number; recoveryCodes?: string[] | null }
+async function authed(deps: SyncDeps, path: string, body: unknown = {}) {
+  const acc = await deps.repo.sync.get<{ token: string }>('account'); if (!acc) throw new SyncError('Not signed in to sync.', 'auth');
+  return call(deps, path, acc.token, body);
+}
+export const mfaStatus = async (deps: SyncDeps) => (await authed(deps, '/api/mfa/status')) as unknown as MfaStatus;
+export const totpBegin = async (deps: SyncDeps) => (await authed(deps, '/api/mfa/totp/begin')) as { secret: string; uri: string };
+export const totpConfirm = async (deps: SyncDeps, code: string) => (await authed(deps, '/api/mfa/totp/confirm', { code })) as unknown as MfaStatus;
+export const totpDisable = async (deps: SyncDeps, password: string) => (await authed(deps, '/api/mfa/totp/disable', { password })) as unknown as MfaStatus;
+export const newRecoveryCodes = async (deps: SyncDeps, password: string) => ((await authed(deps, '/api/mfa/recovery/new', { password })).recoveryCodes as string[]);
+export const passkeyDelete = async (deps: SyncDeps, id: string, password: string) => (await authed(deps, '/api/mfa/passkey/delete', { id, password })) as unknown as MfaStatus;
+
+const bin = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const b64url = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export const passkeysSupported = () => typeof navigator !== 'undefined' && !!navigator.credentials && typeof PublicKeyCredential !== 'undefined';
+/** Creates a passkey on this device and registers it. Returns the new status (with recovery codes the first time). */
+export async function passkeyAdd(deps: SyncDeps, name: string): Promise<MfaStatus> {
+  const o = (await authed(deps, '/api/mfa/passkey/begin')) as unknown as { challenge: string; rp: { id: string; name: string }; user: { id: string; name: string; displayName: string }; pubKeyCredParams: PublicKeyCredentialParameters[]; authenticatorSelection: AuthenticatorSelectionCriteria; attestation: AttestationConveyancePreference; excludeCredentials: string[] };
+  const cred = (await navigator.credentials.create({ publicKey: { challenge: bin(o.challenge), rp: o.rp, user: { id: new TextEncoder().encode(o.user.id), name: o.user.name, displayName: o.user.displayName }, pubKeyCredParams: o.pubKeyCredParams, authenticatorSelection: o.authenticatorSelection, attestation: o.attestation, excludeCredentials: o.excludeCredentials.map((id) => ({ type: 'public-key' as const, id: bin(id) })), timeout: 60000 } })) as PublicKeyCredential | null;
+  if (!cred) throw new SyncError('No passkey was created.', 'auth');
+  const r = cred.response as AuthenticatorAttestationResponse;
+  return (await authed(deps, '/api/mfa/passkey/finish', { name, credential: { clientDataJSON: b64url(r.clientDataJSON), attestationObject: b64url(r.attestationObject) } })) as unknown as MfaStatus;
+}
+/** Proves possession of a passkey for the sign-in challenge. */
+export async function passkeyAssert(ch: NonNullable<MfaChallenge['passkey']>) {
+  const cred = (await navigator.credentials.get({ publicKey: { challenge: bin(ch.challenge), rpId: ch.rpId, allowCredentials: ch.allowCredentials.map((id) => ({ type: 'public-key' as const, id: bin(id) })), userVerification: 'preferred', timeout: 60000 } })) as PublicKeyCredential | null;
+  if (!cred) throw new SyncError('No passkey was used.', 'auth');
+  const r = cred.response as AuthenticatorAssertionResponse;
+  return { id: b64url(cred.rawId), clientDataJSON: b64url(r.clientDataJSON), authenticatorData: b64url(r.authenticatorData), signature: b64url(r.signature) };
 }
 /** Deletes the account and all its data on the server, then signs out here. Notes on this device are untouched. */
 export async function deleteAccount(deps: SyncDeps, password: string) {

@@ -23,19 +23,19 @@ export const KDF_DEFAULT = { m: 65536, t: 3, p: 1 }; // 64 MiB, 3 passes
 export const b64 = (u: Uint8Array): string => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 export const unb64 = (s: string): Uint8Array => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const hex = (u: Uint8Array) => [...u].map((x) => x.toString(16).padStart(2, '0')).join('');
-const rnd = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+export const rnd = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const buf = (u: Uint8Array): ArrayBuffer => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
 
-async function argon(pass: string, salt: Uint8Array, p: { m: number; t: number; p: number }): Promise<Uint8Array> {
+export async function argon(pass: string, salt: Uint8Array, p: { m: number; t: number; p: number }): Promise<Uint8Array> {
   const { argon2id } = await import('hash-wasm'); // loaded only when needed, so the main bundle stays small
   return argon2id({ password: pass.normalize('NFKC'), salt, parallelism: p.p, iterations: p.t, memorySize: p.m, hashLength: 32, outputType: 'binary' });
 }
-const aesKey = (raw: Uint8Array, usages: KeyUsage[], extractable = false) => crypto.subtle.importKey('raw', buf(raw), 'AES-GCM', extractable, usages);
-async function seal(key: CryptoKey, data: Uint8Array, aad: string): Promise<{ iv: string; ct: string }> {
+export const aesKey = (raw: Uint8Array, usages: KeyUsage[], extractable = false) => crypto.subtle.importKey('raw', buf(raw), 'AES-GCM', extractable, usages);
+export async function seal(key: CryptoKey, data: Uint8Array, aad: string): Promise<{ iv: string; ct: string }> {
   const iv = rnd(12);
   return { iv: b64(iv), ct: b64(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: buf(iv), additionalData: enc.encode(aad) }, key, buf(data)))) };
 }
-async function open(key: CryptoKey, e: { iv: string; ct: string }, aad: string): Promise<Uint8Array> {
+export async function open(key: CryptoKey, e: { iv: string; ct: string }, aad: string): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf(unb64(e.iv)), additionalData: enc.encode(aad) }, key, buf(unb64(e.ct))));
 }
 

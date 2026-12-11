@@ -1,6 +1,7 @@
 // SyncStore: the storage behind the sync server. This is the SQLite adapter (node:sqlite, built into
 // Node 22). Every query is scoped by user id. A Postgres adapter would implement the same methods.
 import { DatabaseSync } from 'node:sqlite';
+import { hashCode } from './mfa.mjs';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
@@ -23,6 +24,8 @@ export class SqliteStore {
       CREATE INDEX IF NOT EXISTS records_seq ON records (user_id, seq);
       CREATE TABLE IF NOT EXISTS blobs (user_id TEXT NOT NULL, hash TEXT NOT NULL, size INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (user_id, hash));
       CREATE TABLE IF NOT EXISTS enc (user_id TEXT PRIMARY KEY, kid TEXT NOT NULL, bundle TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS mfa (user_id TEXT PRIMARY KEY, totp BLOB, pending BLOB, last_step INTEGER NOT NULL DEFAULT -1, recovery TEXT NOT NULL DEFAULT '[]');
+      CREATE TABLE IF NOT EXISTS passkeys (user_id TEXT NOT NULL, cred_id TEXT NOT NULL, jwk TEXT NOT NULL, counter INTEGER NOT NULL, name TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, cred_id));
       CREATE TABLE IF NOT EXISTS cids (user_id TEXT NOT NULL, cid TEXT NOT NULL, coll TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY (user_id, cid));
     `);
   }
@@ -55,10 +58,35 @@ export class SqliteStore {
     const u = this.db.prepare('SELECT email, salt, hash FROM users WHERE id = ?').get(userId);
     if (!u || !timingSafeEqual(scryptSync(password, u.salt, 64), Buffer.from(u.hash, 'hex'))) return false;
     this.db.exec('BEGIN IMMEDIATE');
-    try { for (const t of ['blobs', 'cids', 'records', 'sessions', 'enc']) this.db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(userId); this.db.prepare('DELETE FROM users WHERE id = ?').run(userId); this.db.exec('COMMIT'); }
+    try { for (const t of ['blobs', 'cids', 'records', 'sessions', 'enc', 'mfa', 'passkeys']) this.db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(userId); this.db.prepare('DELETE FROM users WHERE id = ?').run(userId); this.db.exec('COMMIT'); }
     catch (e) { this.db.exec('ROLLBACK'); throw e; }
     return true;
   }
+
+  // ---- two-step sign-in
+  emailOf(userId) { return this.db.prepare('SELECT email FROM users WHERE id = ?').get(userId)?.email ?? null; }
+  checkPassword(userId, password) { const u = this.db.prepare('SELECT salt, hash FROM users WHERE id = ?').get(userId); return !!u && timingSafeEqual(scryptSync(password, u.salt, 64), Buffer.from(u.hash, 'hex')); }
+  mfaRow(userId) { return this.db.prepare('SELECT totp, pending, last_step, recovery FROM mfa WHERE user_id = ?').get(userId) ?? null; }
+  passkeys(userId) { return this.db.prepare('SELECT cred_id, jwk, counter, name, created_at FROM passkeys WHERE user_id = ? ORDER BY created_at').all(userId); }
+  mfaStatus(userId) { const r = this.mfaRow(userId); const pk = this.passkeys(userId); return { totp: !!r?.totp, passkeys: pk.map((p) => ({ id: p.cred_id, name: p.name, created: p.created_at })), recoveryLeft: r?.totp || pk.length ? JSON.parse(r?.recovery ?? '[]').length : 0 }; }
+  mfaOn(userId) { const s = this.mfaStatus(userId); return s.totp || s.passkeys.length > 0; }
+  setPending(userId, secret) { this.db.prepare('INSERT INTO mfa (user_id, pending) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET pending = excluded.pending').run(userId, secret); }
+  /** Moves the pending TOTP secret into use. Creates recovery codes the first time two-step is switched on. */
+  confirmTotp(userId, step, newCodes) {
+    const r = this.mfaRow(userId); if (!r?.pending) return false;
+    const rec = newCodes && !this.mfaOn(userId) ? JSON.stringify(newCodes.map(hashCode)) : r.recovery;
+    this.db.prepare('UPDATE mfa SET totp = pending, pending = NULL, last_step = ?, recovery = ? WHERE user_id = ?').run(step, rec, userId); return true;
+  }
+  setLastStep(userId, step) { this.db.prepare('UPDATE mfa SET last_step = ? WHERE user_id = ?').run(step, userId); }
+  disableTotp(userId) { this.db.prepare('UPDATE mfa SET totp = NULL, pending = NULL WHERE user_id = ?').run(userId); if (!this.mfaOn(userId)) this.db.prepare("UPDATE mfa SET recovery = '[]' WHERE user_id = ?").run(userId); }
+  setRecovery(userId, codes) { this.db.prepare('INSERT INTO mfa (user_id, recovery) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET recovery = excluded.recovery').run(userId, JSON.stringify(codes.map(hashCode))); }
+  useRecovery(userId, code) {
+    const r = this.mfaRow(userId); if (!r) return false; const list = JSON.parse(r.recovery); const h = hashCode(code); const i = list.indexOf(h); if (i < 0) return false;
+    list.splice(i, 1); this.db.prepare('UPDATE mfa SET recovery = ? WHERE user_id = ?').run(JSON.stringify(list), userId); return true;
+  }
+  addPasskey(userId, credId, jwk, counter, name) { this.db.prepare('INSERT OR REPLACE INTO passkeys (user_id, cred_id, jwk, counter, name, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(userId, credId, JSON.stringify(jwk), counter, name, Date.now()); }
+  deletePasskey(userId, credId) { this.db.prepare('DELETE FROM passkeys WHERE user_id = ? AND cred_id = ?').run(userId, credId); if (!this.mfaOn(userId)) this.db.prepare("UPDATE mfa SET recovery = '[]' WHERE user_id = ?").run(userId); }
+  setPasskeyCounter(userId, credId, n) { this.db.prepare('UPDATE passkeys SET counter = ? WHERE user_id = ? AND cred_id = ?').run(n, userId, credId); }
 
   // ---- end-to-end encryption. The server only keeps the wrapped key bundle (opaque to it) and a fingerprint.
   encOf(userId) { const r = this.db.prepare('SELECT kid, bundle FROM enc WHERE user_id = ?').get(userId); return r ? { kid: r.kid, bundle: JSON.parse(r.bundle) } : null; }

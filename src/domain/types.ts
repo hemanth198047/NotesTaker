@@ -29,6 +29,8 @@ export interface Note {
   updatedAt: number;
   rev: number;
   deviceId: ID;
+  /** Present on a locked note (K02): its real title and body are inside this envelope, sealed with a passcode. */
+  lock?: import('./lock').LockEnv;
 }
 
 export interface Notebook {
