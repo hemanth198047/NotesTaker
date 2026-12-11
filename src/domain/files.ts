@@ -1,6 +1,6 @@
 /** Files kept with notes: images, PDFs and other attachments. The bytes live in IndexedDB; this describes them. */
 
-export type FileKind = 'image' | 'pdf' | 'audio' | 'file';
+export type FileKind = 'image' | 'pdf' | 'audio' | 'video' | 'file';
 export interface Rect { x: number; y: number; w: number; h: number } // all 0..1, relative to the image or page
 export interface PdfHighlight { id: string; page: number; rects: Rect[]; color: 'yellow' | 'green' | 'pink' | 'blue'; note: string; quote: string }
 /** A point on a stroke: x and y in 0..1, and pen pressure 0..1 when a pen reported it. */
@@ -48,6 +48,7 @@ export const INK_COLORS = ['#B42318', '#1D5FA8', '#1F7A4D', '#1F2A44'];
 
 export function kindOf(mime: string, name: string): FileKind {
   if (IMAGE_MIMES.includes(mime)) return 'image';
+  if (/^video\/(webm|mp4|ogg|quicktime)$/.test(mime)) return 'video';
   if (/^audio\//.test(mime) || /\.(m4a|mp3|wav|ogg|oga|opus|webm|aac|flac)$/i.test(name) && !mime) return 'audio';
   if (mime === 'application/pdf' || (!mime && /\.pdf$/i.test(name))) return 'pdf';
   return 'file';

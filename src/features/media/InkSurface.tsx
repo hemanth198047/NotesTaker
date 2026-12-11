@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { INK_COLORS, MAX_STROKES, MAX_STROKE_POINTS, type InkPoint, type Stroke } from '../../domain/files';
 import { eraseAt, paintStrokes, simplify } from '../../media/ink';
+import { snapShape } from '../../domain/shapes';
 
 const SIZES = [{ id: 'Thin', w: 0.003 }, { id: 'Medium', w: 0.006 }, { id: 'Thick', w: 0.012 }];
 const ERASER_RADIUS = 0.02;
@@ -32,6 +33,7 @@ export function InkSurface({ initial, onChange, background, aspect, label = 'Dra
   const [size, setSize] = useState(SIZES[1].w);
   const [, bump] = useState(0);
   const [note, setNote] = useState('');
+  const [snap, setSnap] = useState(false);
 
   const redraw = useCallback(() => {
     const c = canvas.current; const b = box.current; if (!c || !b) return;
@@ -81,11 +83,12 @@ export function InkSurface({ initial, onChange, background, aspect, label = 'Dra
       return;
     }
     const s = live.current; live.current = null; if (!s) return;
-    commit([...strokes.current, { ...s, points: simplify(s.points) }]); setNote('');
+    const snapped = snap ? snapShape(s.points, aspect) : null;
+    commit([...strokes.current, { ...s, points: snapped ? snapped.points : simplify(s.points) }]); setNote(snapped ? `Made it a clean ${snapped.kind}. Undo stroke brings back what you drew.` : '');
   };
 
   const canUndo = undo.current.length > 0; const canRedo = redo.current.length > 0;
-  const doUndo = () => { const p = undo.current.pop(); if (!p) return; redo.current.push(strokes.current); strokes.current = p; redraw(); bump((n) => n + 1); onChange(p); };
+  const doUndo = () => { const p = undo.current.pop(); if (!p) return; setNote(''); redo.current.push(strokes.current); strokes.current = p; redraw(); bump((n) => n + 1); onChange(p); };
   const doRedo = () => { const n = redo.current.pop(); if (!n) return; undo.current.push(strokes.current); strokes.current = n; redraw(); bump((x) => x + 1); onChange(n); };
 
   return (
@@ -99,6 +102,7 @@ export function InkSurface({ initial, onChange, background, aspect, label = 'Dra
         <span role="group" aria-label="Pen thickness" className="ink-sizes">
           {SIZES.map((s) => <button key={s.id} type="button" className="btn btn-sm" aria-pressed={size === s.w} onClick={() => { setSize(s.w); setTool('pen'); }}>{s.id}</button>)}
         </span>
+        <button type="button" className={`btn btn-sm${snap ? ' btn-primary' : ''}`} aria-pressed={snap} onClick={() => setSnap(!snap)}>Clean shapes</button>
         <button type="button" className="btn btn-sm" disabled={!canUndo} onClick={doUndo}>Undo stroke</button>
         <button type="button" className="btn btn-sm" disabled={!canRedo} onClick={doRedo}>Redo stroke</button>
         <button type="button" className="btn btn-sm" disabled={!strokes.current.length} onClick={() => commit([])}>Clear drawing</button>

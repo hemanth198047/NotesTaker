@@ -32,7 +32,7 @@ function tokenize(src: string): Tok[] {
 }
 
 /** Evaluates an arithmetic expression. Throws CalcError when it is not a complete, finite calculation. */
-export function evaluate(src: string): number {
+export function evaluate(src: string, vars?: Record<string, number>): number {
   if (src.length > MAX_LEN) throw new CalcError('Too long');
   const toks = tokenize(src);
   if (!toks.length) throw new CalcError('Empty');
@@ -52,6 +52,7 @@ export function evaluate(src: string): number {
     for (;;) {
       if (isOp('*')) { p++; v *= unary(); }
       else if (isOp('/')) { p++; const r = unary(); if (r === 0) throw new CalcError('Divide by zero'); v /= r; }
+      else if (vars && (peek()?.t === 'num' || peek()?.t === 'id' || isOp('('))) { v *= unary(); } // 2x, x(x+1), 3sin(x): only when variables are in use
       else if (isOp('%')) {
         p++;
         // "50 % 8" is a remainder when a number follows, otherwise "50%" means a percentage.
@@ -79,6 +80,7 @@ export function evaluate(src: string): number {
     if (t.t === 'op' && t.v === '(') { p++; const v = expr(); expect(')'); return v; }
     if (t.t === 'id') {
       p++;
+      if (vars && Object.prototype.hasOwnProperty.call(vars, t.v)) return vars[t.v];
       if (t.v in CONSTS) return CONSTS[t.v];
       const f = FUNCS[t.v];
       if (!f) throw new CalcError(`Unknown name "${t.v}"`);

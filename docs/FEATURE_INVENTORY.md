@@ -88,7 +88,7 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | D03 | Saved searches | Apple smart folders S6; Evernote S4 | sidebar section | same as C09 | S2 | Done |
 | D04 | Quick switcher and command palette | Obsidian S2 | `Ctrl/Cmd+K`; M: search button opens the same sheet | keyboard and screen-reader tested | S1 | Done |
 | D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Evernote S4; OneNote audio search S5 | same | PDF text and picture text (OCR) are searched since 3.2; recording transcripts are searched since 3.3; OCR runs on-device | S3 | Done |
-| D06 | Handwriting search | Notability S12; Keep S7 | same | on-device recognition is heavy; see E09 | S6 | Backlog |
+| D06 | Handwriting search | Notability S12; Keep S7 | same | on-device recognition is heavy; see E09. Batch B: recognised handwriting can be saved with the page and is then found by search like text in pictures. Quality depends on E09 (neat print only); the saved-text-then-search path is not browser-tested | S6 | In progress |
 | D07 | Queries embedded in notes | Logseq S9; Roam S10 | same | needs C10 | S4 | Done |
 | D08 | Find within a note | Apple find in transcript S6 | `Ctrl/Cmd+F` inside editor | none | S2 | Done |
 
@@ -102,14 +102,14 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 | E04 | Recording synced to what you typed (tap text to jump to audio) | Notability S12; OneNote S5 | same | store `t` offset per block while recording | S3 | Done |
 | E05 | Transcription | Apple S6; Keep S7; Notability S12 | Live transcription through the browser's speech recognition while recording (opt-in); transcribing an existing audio file needs a Whisper-class model, planned for S7 | Web Speech sends audio to the browser vendor in Chrome: disclose, opt-in | S3 | Done |
 | E06 | Dictation into the editor | Keep voice-to-text S7 | mic button | same privacy note as E05 | S3 | Done |
-| E07 | Video or webcam recording | OneNote S5 | D/T only by default | large files; cap duration | S8 | Backlog |
+| E07 | Video or webcam recording | OneNote S5 | D/T only by default | large files; cap duration. Batch B: "Record a video…" in the note menu: camera and microphone only while the window is open, preview, review before keeping, 5 minute and 50 MB limits, played back in the app. Tested with a fake camera; not tested on a real phone camera | S8 | Done |
 | E08 | Handwriting and sketches (stylus and finger) | OneNote S5; Keep S7; Bear S14; Notability S12 | Pointer Events with pressure; palm rejection by `pointerType` | Apple Pencil hover/squeeze not exposed to web; alternative is native wrapper (S8) | S3 | Done |
-| E09 | Ink to text, shapes and math | OneNote S5 | same | on-device model required; deferred to S6, cloud OCR only with consent | S6 | Backlog |
+| E09 | Ink to text, shapes and math | OneNote S5 | same | on-device model required; deferred to S6, cloud OCR only with consent. Batch B: "Clean shapes" turns a rough line, box, ellipse or triangle into the clean shape (undoable); "Read handwriting" runs the on-device reader. Not built: reading handwritten maths, cursive recognition (the reader works on neat printed letters only), and it has not been checked on real handwriting | S6 | In progress |
 | E10 | Document scanning (camera → cropped PDF) | Apple S6; Evernote S4 | M primary | edge detection in JS (no OpenCV.js bundle) or manual crop first | S3 | Done |
 | E11 | OCR: grab text from an image | Keep S7; Evernote S4 | context-menu action | Tesseract.js (Apache-2.0) in a worker, language packs loaded on demand | S3 | Done |
 | E12 | PDF annotation: highlight and note on slides/textbooks | Notability S12; RemNote S11; Logseq S9 | D/T; M read + highlight | pdf.js (Apache-2.0); annotations stored separately, original untouched | S3 | Done |
 | E13 | Image annotation | Keep S7 | pen over image | non-destructive layer | S3 | Done |
-| E14 | Math solver / graphing | OneNote Math Assistant S5; Apple Math Notes S6 | needs C-level math engine | full CAS is out of scope; alternative: link out to user's tool, or JS algebra library in S7 | S7 | Backlog |
+| E14 | Math solver / graphing | OneNote Math Assistant S5; Apple Math Notes S6 | needs C-level math engine | full CAS is out of scope; alternative: link out to user's tool, or JS algebra library in S7. Batch B: "Maths tools" graphs an expression of x, solves equations by searching a range, and estimates slope and area. It is numerical, not a symbolic algebra system: no step-by-step working, no rearranging, real solutions only, a root that only touches zero can be missed on rough ranges | S7 | Done |
 | E15 | Location tagging | Joplin geo-location S8; Keep location reminders S7 | opt-in per note | Geolocation permission; location stored locally unless synced. Stage 8: "Location…" in the note menu saves a position (rounded to about 11 m) on request, with an optional name and a map link; removable. No automatic tagging, no map shown inside the app | S6 | Done |
 
 ## F. History, sync and offline

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { useStore } from '../../state/store';
-import { closeDialog, downloadFile, removeFile, replaceFileBlob } from '../../state/actions';
+import { closeDialog, downloadFile, fileBlob, removeFile, replaceFileBlob, toast, tools, updateFile } from '../../state/actions';
+import { recognize } from '../../media/ocr';
 import type { Stroke } from '../../domain/files';
 import { InkSurface } from './InkSurface';
 
@@ -11,6 +12,7 @@ export function SketchDialog({ fileId }: { fileId: string }) {
   const latest = useRef<Stroke[] | null>(null);
   const timer = useRef<number | null>(null);
   const [saving, setSaving] = useState<'saved' | 'saving'>('saved');
+  const [reading, setReading] = useState<number | null>(null); const [text, setText] = useState<string | null>(null); const [err, setErr] = useState('');
   const w = meta?.w ?? 1600; const h = meta?.h ?? 1000;
 
   const flush = async () => {
@@ -21,6 +23,15 @@ export function SketchDialog({ fileId }: { fileId: string }) {
     await replaceFileBlob(fileId, await renderSketch(strokes, w, h), { ink: strokes });
     setSaving('saved');
   };
+  const read = async () => {
+    setErr(''); setText(null); setReading(0);
+    try {
+      await flush(); const blob = await fileBlob(fileId); if (!blob) throw new Error('the page picture is missing');
+      const t = await recognize(blob, (f) => setReading(f)); setText(t);
+      if (!t.trim()) setErr('No text was recognised. Neat, separate, printed-style letters work best; joined-up writing usually does not.');
+    } catch (e) { setErr(`Could not read the writing: ${e instanceof Error ? e.message : 'unknown error'}. The reading engine is downloaded the first time, so connect once and try again.`); }
+    finally { setReading(null); }
+  };
   useEffect(() => () => { void flush(); /* leaving by any route keeps what was written */ }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!meta) return <Dialog title="Handwritten page" onClose={closeDialog}><p>This page is no longer stored on this device.</p></Dialog>;
 
@@ -29,8 +40,20 @@ export function SketchDialog({ fileId }: { fileId: string }) {
       <div className="media-dialog">
         <InkSurface key={fileId} initial={meta.ink ?? []} aspect={w / h} label="Handwriting page"
           onChange={(next) => { latest.current = next; setSaving('saving'); if (timer.current) clearTimeout(timer.current); timer.current = window.setTimeout(() => void flush(), 700); }} />
+        {err && <p className="error" role="alert">{err}</p>}
+        {text?.trim() && (
+          <div role="group" aria-label="Recognised handwriting">
+            <label className="label" htmlFor="sk-text">Recognised text (fix it if needed)</label>
+            <textarea id="sk-text" className="field" rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+            <div className="media-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => { void updateFile(fileId, { text: text.trim() }); toast('Saved. Searching now finds this page by what you wrote.', 'success'); }}>Keep for search</button>
+              <button type="button" className="btn btn-secondary" onClick={() => { tools.insert(meta.noteId, text.trim().split(/\n{2,}/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean)); toast('Text added to the end of the note', 'success'); }}>Add to the note</button>
+            </div>
+          </div>)}
+        <p className="muted">Reading handwriting happens on this device. It works best on neat printed letters; cursive and maths are not recognised reliably.</p>
         <p className="muted" role="status">{saving === 'saving' ? 'Saving…' : 'Saved on this device.'}</p>
         <div className="media-actions">
+          <button type="button" className="btn" disabled={reading !== null || !(meta.ink?.length || latest.current?.length)} onClick={() => void read()}>{reading !== null ? `Reading… ${Math.round(reading * 100)}%` : 'Read handwriting'}</button>
           <button type="button" className="btn btn-primary" onClick={() => { void flush().then(closeDialog); }}>Done</button>
           <button type="button" className="btn" onClick={() => { void flush().then(() => downloadFile(fileId)); }}>Download as picture</button>
           <button type="button" className="btn btn-danger" onClick={() => { latest.current = null; void removeFile(fileId); closeDialog(); }}>Delete page</button>

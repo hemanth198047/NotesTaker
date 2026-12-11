@@ -1085,3 +1085,6 @@ html, body { overflow-x: clip; }
 .web-embed { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 12px 0; background: var(--surface-2, var(--accent-soft)); }
 .we-frame { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; display: block; }
 .web-embed .we-text { margin: 0 0 8px; }
+.mt-graph { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; display: block; margin: 8px 0; }
+.mt-num { width: 6.5rem; } .mt-sum { margin: 4px 0 10px; }
+.vid { width: 100%; max-height: 60vh; background: #000; border-radius: 12px; display: block; }

@@ -366,6 +366,7 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
       if (m.kind === 'image') openDialog(m.sketch ? { kind: 'sketch', fileId: fid } : { kind: 'image', fileId: fid });
       else if (m.kind === 'pdf') openDialog({ kind: 'pdf', fileId: fid });
       else if (m.kind === 'audio') openDialog({ kind: 'audio', fileId: fid });
+      else if (m.kind === 'video') openDialog({ kind: 'video', fileId: fid });
       else void downloadFile(fid);
     };
     const onDrop = (e: Event) => { void insertFiles((e as CustomEvent<File[]>).detail); };
@@ -497,6 +498,8 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
       ? { label: 'Unarchive', icon: 'archive' as const, onSelect: () => unarchiveNote(note.id) }
       : { label: 'Archive', icon: 'archive' as const, onSelect: () => { flush(); archiveNote(note.id); }, disabled: trashed },
     { label: 'AI assistant…', icon: 'star' as const, onSelect: () => { const sel = editor && !editor.state.selection.empty ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, '\n') : ''; flush(); openDialog({ kind: 'ai', noteId: note.id, selection: sel }); }, disabled: trashed },
+    { label: 'Record a video…', icon: 'camera' as const, onSelect: () => { flush(); openDialog({ kind: 'videoRecord', noteId: note.id }); }, disabled: trashed },
+    { label: 'Maths tools (graph, solve)…', icon: 'sigma' as const, onSelect: () => { flush(); openDialog({ kind: 'mathTools', noteId: note.id }); }, disabled: trashed },
     { label: 'Embed a web page…', icon: 'link' as const, onSelect: () => { flush(); openDialog({ kind: 'webEmbed', noteId: note.id }); }, disabled: trashed },
     { label: 'Insert citation (DOI)…', icon: 'book' as const, onSelect: () => { flush(); openDialog({ kind: 'cite', noteId: note.id }); }, disabled: trashed },
     { label: 'Location…', icon: 'bookmark' as const, onSelect: () => { flush(); openDialog({ kind: 'place', noteId: note.id }); }, disabled: trashed },

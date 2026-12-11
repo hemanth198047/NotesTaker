@@ -107,13 +107,13 @@ export const AttachmentNode = Node.create({
         }
         const name = m?.name ?? String(node.attrs.name);
         const size = m?.size ?? Number(node.attrs.size);
-        const pdf = m?.kind === 'pdf';
+        const pdf = m?.kind === 'pdf'; const vid = m?.kind === 'video';
         dom.textContent = '';
-        const icon = document.createElement('span'); icon.className = 'attach-ico'; icon.textContent = pdf ? 'PDF' : 'FILE'; icon.setAttribute('aria-hidden', 'true');
+        const icon = document.createElement('span'); icon.className = 'attach-ico'; icon.textContent = pdf ? 'PDF' : vid ? 'VIDEO' : 'FILE'; icon.setAttribute('aria-hidden', 'true');
         const label = document.createElement('span'); label.className = 'attach-name'; label.textContent = name;
         const meta = document.createElement('span'); meta.className = 'attach-size'; meta.textContent = `${formatBytes(size)}${m ? '' : ' · not on this device'}`;
         dom.append(icon, label, meta);
-        dom.setAttribute('aria-label', `${pdf ? 'PDF' : 'File'}: ${name}, ${formatBytes(size)}. Press Enter to ${pdf ? 'open' : 'download'}.`);
+        dom.setAttribute('aria-label', `${pdf ? 'PDF' : vid ? 'Video' : 'File'}: ${name}, ${formatBytes(size)}. Press Enter to ${pdf || vid ? 'open' : 'download'}.`);
       };
       paint();
       const off = store.subscribe(paint);

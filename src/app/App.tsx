@@ -8,6 +8,8 @@ import { NoteList, listIds } from '../features/list/NoteList';
 import { ShareNotebookDialog } from '../features/sidebar/ShareNotebookDialog';
 import { RemindDialog } from '../features/connect/RemindDialog';
 import { ImportDialog } from '../features/connect/ImportDialog';
+import { VideoPlayDialog, VideoRecordDialog } from '../features/media/VideoDialogs';
+import { MathToolsDialog } from '../features/connect/MathTools';
 import { CiteDialog, ManageTagsDialog, PlaceDialog, WebEmbedDialog } from '../features/connect/ToolsDialogs';
 import { AiDialog } from '../features/connect/AiDialog';
 import { ConnectionsDialog } from '../features/connect/ConnectionsDialog';
@@ -123,6 +125,9 @@ function DialogHost() {
     case 'remind': return <RemindDialog id={d.id} />;
     case 'import': return <ImportDialog />;
     case 'webEmbed': return <WebEmbedDialog noteId={d.noteId} />;
+    case 'mathTools': return <MathToolsDialog noteId={d.noteId} />;
+    case 'videoRecord': return <VideoRecordDialog noteId={d.noteId} />;
+    case 'video': return <VideoPlayDialog fileId={d.fileId} />;
     case 'tags': return <ManageTagsDialog />;
     case 'cite': return <CiteDialog noteId={d.noteId} />;
     case 'place': return <PlaceDialog noteId={d.noteId} />;

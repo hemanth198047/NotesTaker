@@ -35,6 +35,9 @@ export type DialogState =
   | { kind: 'cite'; noteId: string }
   | { kind: 'place'; noteId: string }
   | { kind: 'tags' }
+  | { kind: 'videoRecord'; noteId: string }
+  | { kind: 'video'; fileId: string }
+  | { kind: 'mathTools'; noteId: string }
   | { kind: 'webEmbed'; noteId: string }
   | { kind: 'ai'; noteId?: string; selection?: string }
   | { kind: 'connections' }
