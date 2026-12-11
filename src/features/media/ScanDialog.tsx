@@ -99,7 +99,7 @@ export function ScanDialog({ noteId }: { noteId: string }) {
         {busy && <p className="muted" role="status">{busy}</p>}
         {!src && (
           <>
-            <p className="muted">Photograph a page, or choose a photo. You then mark its four corners and Marginalia flattens it, like a scanner. Pictures stay on this device.</p>
+            <p className="muted">Photograph a page, or choose a photo. You then mark its four corners and Notecary flattens it, like a scanner. Pictures stay on this device.</p>
             <div className="media-actions">
               <button type="button" className="btn btn-primary" onClick={() => camera.current?.click()}>Take a photo</button>
               <button type="button" className="btn" onClick={() => picker.current?.click()}>Choose a photo</button>

@@ -21,10 +21,10 @@ export async function runServerBackup(cfg, store, now = Date.now(), fetchImpl = 
   const tmp = mkdtempSync(join(tmpdir(), 'mrg-bk-')); const file = join(tmp, 'snap.sqlite');
   try {
     store.snapshotTo(file);
-    const gz = gzipSync(readFileSync(file)); const name = `marginalia-${stamp(now)}.sqlite.gz`; const done = [];
+    const gz = gzipSync(readFileSync(file)); const name = `notecary-${stamp(now)}.sqlite.gz`; const done = [];
     if (cfg.dir) {
       mkdirSync(cfg.dir, { recursive: true }); writeFileSync(join(cfg.dir, name), gz, { mode: 0o600 });
-      const old = readdirSync(cfg.dir).filter((f) => /^marginalia-\d{8}T\d{6}Z\.sqlite\.gz$/.test(f)).sort().reverse().slice(cfg.keep);
+      const old = readdirSync(cfg.dir).filter((f) => /^(?:notecary|marginalia)-\d{8}T\d{6}Z\.sqlite\.gz$/.test(f)).sort().reverse().slice(cfg.keep);
       for (const f of old) rmSync(join(cfg.dir, f), { force: true });
       done.push('folder');
     }
@@ -49,7 +49,7 @@ export async function sendUserBackup(store, mail, userId, email, now = Date.now(
   if (!store.encOf(userId)) throw new Error('Turn on end-to-end encryption first. Backups are only emailed when they are sealed.');
   const gz = gzipSync(Buffer.from(JSON.stringify(userBackup(store, userId))));
   if (gz.length > EMAIL_BACKUP_MAX) throw new Error('Your backup is too big to email. Use "Download everything the server holds" in the app.');
-  await send(mail, { to: email, subject: 'Your Marginalia backup', text: 'This is your scheduled Marginalia backup. Everything in it is encrypted with your passphrase; this server and your mailbox cannot read it. Keep it somewhere safe. To restore it on a server you run, use: node server/restore-backup.mjs <your account email> <file>.\n', attachments: [{ name: `marginalia-backup-${stamp(now)}.json.gz`, type: 'application/gzip', data: gz }] });
+  await send(mail, { to: email, subject: 'Your Notecary backup', text: 'This is your scheduled Notecary backup. Everything in it is encrypted with your passphrase; this server and your mailbox cannot read it. Keep it somewhere safe. To restore it on a server you run, use: node server/restore-backup.mjs <your account email> <file>.\n', attachments: [{ name: `notecary-backup-${stamp(now)}.json.gz`, type: 'application/gzip', data: gz }] });
   return gz.length;
 }
 

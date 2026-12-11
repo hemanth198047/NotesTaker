@@ -20,5 +20,5 @@ const server = createApp({ store, distDir: join(root, 'dist'), mail, publishHost
 const pushTimer = setInterval(() => { runPush(store, { subject: process.env.PUBLIC_ORIGIN ? process.env.PUBLIC_ORIGIN : 'mailto:admin@localhost' }).catch(() => {}); }, 30_000); pushTimer.unref();
 const mailServer = inbound ? startInbound({ ...inbound, knows: (a) => !!store.userForAlias(a), deliver: (a, m, f) => deliverMail(store, a, m, f) }) : null;
 const stopBackups = (mail || serverCfg) ? startBackups({ store, serverCfg, mail }) : () => {};
-server.listen(port, process.env.HOST ?? '127.0.0.1', () => console.log(`Marginalia sync server on http://${process.env.HOST ?? '127.0.0.1'}:${port} (data: ${dbPath})`));
+server.listen(port, process.env.HOST ?? '127.0.0.1', () => console.log(`Notecary sync server on http://${process.env.HOST ?? '127.0.0.1'}:${port} (data: ${dbPath})`));
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stopBackups(); mailServer?.close(); server.close(); store.close(); process.exit(0); });

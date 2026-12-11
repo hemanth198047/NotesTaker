@@ -214,7 +214,7 @@ async def main():
         for e in ctx.background_pages if hasattr(ctx, 'background_pages') else []: pass
         # the new-tab extension has no worker; find its id from the extensions page
         ext = await ctx.new_page(); await ext.goto('chrome://extensions'); await ext.wait_for_timeout(500)
-        nid = await ext.evaluate("""() => { const m = document.querySelector('extensions-manager'); const items = m.shadowRoot.querySelector('extensions-item-list').shadowRoot.querySelectorAll('extensions-item'); for (const i of items) if (i.shadowRoot.textContent.includes('Marginalia New Tab')) return i.data.id; return null; }""")
+        nid = await ext.evaluate("""() => { const m = document.querySelector('extensions-manager'); const items = m.shadowRoot.querySelector('extensions-item-list').shadowRoot.querySelectorAll('extensions-item'); for (const i of items) if (i.shadowRoot.textContent.includes('Notecary New Tab')) return i.data.id; return null; }""")
         ok('the new-tab extension is installed', bool(nid))
         if nid:
             await nt.goto(f'chrome-extension://{nid}/newtab.html'); await nt.evaluate("([s, t]) => chrome.storage.local.set({server: s, token: t})", ['http://localhost:4180', tok_inbox]); await nt.reload(); await nt.wait_for_timeout(400)

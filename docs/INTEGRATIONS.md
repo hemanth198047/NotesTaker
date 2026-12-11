@@ -30,7 +30,7 @@ Folders `extensions/clipper` and `extensions/newtab`. Chrome, Edge, Brave and ot
 Environment: `INBOUND_SMTP_PORT` (for example 2525, or 25 as root), `INBOUND_DOMAIN` (the domain in the address), optional `INBOUND_HOST`. Public setup is the operator's: an MX record for the domain pointing at this server, the port reachable, and a firewall. The receiver is plain SMTP with no TLS and no authentication; it only accepts mail for addresses that exist and refuses everything else at RCPT time. Addresses are random (`in-` plus 80 bits), can be limited to a list of senders or whole domains, and can be replaced. The sender is taken from the message's From header, which anyone can forge, so the allow list slows spam but is not authentication. If that matters, use a hosted inbound service and the token route instead.
 
 ### Slack (J09)
-A webhook whose address starts `https://hooks.slack.com/services/` gets `{"text": "Marginalia: changed “Title”…"}` (titles only). All other webhooks get the signed JSON.
+A webhook whose address starts `https://hooks.slack.com/services/` gets `{"text": "Notecary: changed “Title”…"}` (titles only). All other webhooks get the signed JSON.
 
 ### Siri, Shortcuts, widgets, share sheet (J03, J04, J05)
 Not possible from a web app; the Shortcuts recipe is in Settings > Connections. `manifest.webmanifest` also lists long-press shortcuts for New note, Inbox, Tasks and Search.

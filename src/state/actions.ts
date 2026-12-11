@@ -202,7 +202,7 @@ async function checkStorage() {
     }
     if (navigator.storage?.estimate) {
       const { usage = 0, quota = 0 } = await navigator.storage.estimate();
-      if (quota && usage / quota > 0.8) store.set({ storageWarning: 'This device is running low on storage space for Marginalia. Download a backup and clear some space.' });
+      if (quota && usage / quota > 0.8) store.set({ storageWarning: 'This device is running low on storage space for Notecary. Download a backup and clear some space.' });
     }
   } catch { /* storage API unavailable: nothing to report */ }
 }
@@ -237,7 +237,7 @@ export async function importThemeFile(file: File): Promise<string | null> {
 export function resetCustomTheme() { applyCustomTheme(null); void repo?.setSetting('customTheme', null); store.set({ customTheme: null }); }
 export function downloadThemeTemplate() {
   const t: ThemeFile = { marginaliaTheme: 1, name: 'My theme', light: { accent: THEME_BUILTIN.light.accent, 'accent-soft': THEME_BUILTIN.light['accent-soft'], paper: THEME_BUILTIN.light.paper }, dark: { accent: THEME_BUILTIN.dark.accent, paper: THEME_BUILTIN.dark.paper } };
-  download('marginalia-theme.json', JSON.stringify(t, null, 2), 'application/json');
+  download('notecary-theme.json', JSON.stringify(t, null, 2), 'application/json');
 }
 export function setAccent(hue: number | null) { applyAccent(hue); void repo?.setSetting('accent', hue); store.set({ accentHue: hue }); }
 /** Sets the interface language, the page language and the reading direction (right to left for Arabic). */
@@ -598,7 +598,7 @@ export async function startWithSamples() {
       notebooks: { ...s.notebooks, ...Object.fromEntries(notebooks.map((b) => [b.id, b])) },
     }));
     await savePrefs({ welcomeDone: true });
-    const welcome = notes.find((n) => n.title === 'Welcome to Marginalia');
+    const welcome = notes.find((n) => n.title === 'Welcome to Notecary');
     if (welcome) openNote(welcome.id);
   } catch {
     toast("Couldn't add the sample notes. Your storage may be full or blocked.", 'error');
@@ -661,7 +661,7 @@ export async function exportBackup() {
   if (withFiles) for (const m of metas) { const blob = await fileBlob(m.id); if (blob) files.push({ ...m, data: await blobToBase64(blob) }); }
   const b = makeBackup(Object.values(s.notes), Object.values(s.notebooks), Date.now(), s.savedQueries, Object.values(s.cardStates), { reviewLog: s.reviewLog, focusLog: s.focusLog, files, propDefs: s.propDefs, canvases: Object.values(s.canvases) });
   const stamp = new Date().toISOString().slice(0, 10);
-  download(`Marginalia backup ${stamp}.json`, JSON.stringify(b), 'application/json');
+  download(`Notecary backup ${stamp}.json`, JSON.stringify(b), 'application/json');
   toast(`Backup downloaded (${b.notes.length} notes${files.length ? `, ${files.length} file${files.length === 1 ? '' : 's'}` : ''}). It is not encrypted, so keep it somewhere private.${!withFiles && metas.length ? ' Your pictures and files total over 200 MB, so they were left out of this backup.' : ''}`, withFiles || !metas.length ? 'success' : 'info');
 }
 
@@ -1117,7 +1117,7 @@ export function exportAnki(which: 'basic' | 'cloze') {
   const r = ankiExport(Object.values(store.get().notes));
   const text = which === 'basic' ? r.basic : r.cloze;
   if (!text) { toast('There are no cards of that kind to export.', 'info'); return; }
-  download(`Marginalia Anki ${which} ${dateKey()}.txt`, text, 'text/plain');
+  download(`Notecary Anki ${which} ${dateKey()}.txt`, text, 'text/plain');
 }
 
 /* ------------------------------------------------------------------ courses */
@@ -1840,7 +1840,7 @@ export function exportMarkdownZipFile() {
   const list = Object.values(s.notes).filter((n) => n.state !== 'trashed' && !n.lock).map((n) => ({ id: n.id, title: n.title, text: n.text, tags: n.tags, notebookId: n.notebookId, createdAt: n.createdAt, updatedAt: n.updatedAt, md: noteToMarkdown({ title: '', doc: n.doc }) }));
   const bytes = exportMarkdownZip(list, pathOf);
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/zip' })); const a = document.createElement('a');
-  a.href = url; a.download = `marginalia-markdown-${new Date().toISOString().slice(0, 10)}.zip`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  a.href = url; a.download = `notecary-markdown-${new Date().toISOString().slice(0, 10)}.zip`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
   toast(`Exported ${list.length} note${list.length === 1 ? '' : 's'} as Markdown files${Object.values(s.notes).some((n) => n.lock) ? '. Locked notes are not included.' : ''}`, 'success');
 }
 
@@ -1909,7 +1909,7 @@ export const dav = makeMirror({
   async load() { const c = await repo?.sync.get<DavConfig>('davConfig'); if (!c) return null; return { b: davBackend(c), last: (await repo!.sync.get<number>('davLast')) ?? 0, written: (await repo!.sync.get<MirrorState['written']>('davWritten')) ?? {} }; },
   async save(st) { await repo!.sync.set('davLast', st.last); await repo!.sync.set('davWritten', st.written); },
   async allowed() { return true; },
-  async link(url, user, pass) { const c = cleanDavConfig({ url, user, pass }); if (!c) throw new Error('Enter the folder address (https://…), user name and password.'); if (!davAllowedHere(c.url)) throw new Error(`This copy of Marginalia was not built to contact ${new URL(c.url).origin}. Whoever runs it adds that address to VITE_DAV_ORIGINS when building (see docs/DEPLOY.md).`); await davCheck(c); await repo!.sync.set('davConfig', c); await repo!.sync.set('davLast', 0); await repo!.sync.set('davWritten', {}); return davBackend(c).name; },
+  async link(url, user, pass) { const c = cleanDavConfig({ url, user, pass }); if (!c) throw new Error('Enter the folder address (https://…), user name and password.'); if (!davAllowedHere(c.url)) throw new Error(`This copy of Notecary was not built to contact ${new URL(c.url).origin}. Whoever runs it adds that address to VITE_DAV_ORIGINS when building (see docs/DEPLOY.md).`); await davCheck(c); await repo!.sync.set('davConfig', c); await repo!.sync.set('davLast', 0); await repo!.sync.set('davWritten', {}); return davBackend(c).name; },
   async forget() { await repo?.sync.del('davConfig'); await repo?.sync.del('davLast'); await repo?.sync.del('davWritten'); },
 });
 
@@ -2003,7 +2003,7 @@ export const geoRemindInfo = (id: string) => { const n = store.get().notes[id]; 
 export function setGeoReminder(id: string, g: GeoRemind | null) {
   const n = store.get().notes[id]; if (!n) return;
   commit(touch(n, { properties: withGeoRemind(n, g) }));
-  if (g) { geoInside.delete(id); void askNotifyPermission(); toast(`You will be reminded within ${g.radius} m of ${g.label || 'that place'} while Marginalia is open.`, 'success'); }
+  if (g) { geoInside.delete(id); void askNotifyPermission(); toast(`You will be reminded within ${g.radius} m of ${g.label || 'that place'} while Notecary is open.`, 'success'); }
   syncGeoWatch();
 }
 /** Starts or stops following the device position, depending on whether any note is waiting for a place. */
@@ -2096,7 +2096,7 @@ export const tools = {
     const s = store.get(); const { text, events } = buildIcs(Object.values(s.notes), Object.values(s.notebooks));
     if (!events) { toast('Nothing to export yet: no tasks with due dates, reminders or exam dates.', 'info'); return; }
     const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar' })); const a = document.createElement('a');
-    a.href = url; a.download = 'marginalia.ics'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+    a.href = url; a.download = 'notecary.ics'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
     toast(`Exported ${events} calendar item${events === 1 ? '' : 's'}. Locked notes are left out.`, 'success');
   },
 };

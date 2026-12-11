@@ -16,7 +16,7 @@ export function FolderTools() {
   return (
     <div id="folder-tools">
       <h3 className="h-sub">A folder on this computer</h3>
-      <p className="muted">Choose a folder and Marginalia keeps one Markdown file per note in it. Edit them in any editor, then read the changes back. A note changed in both places is never overwritten: the folder's version comes in as a new note. Locked notes are not written.</p>
+      <p className="muted">Choose a folder and Notecary keeps one Markdown file per note in it. Edit them in any editor, then read the changes back. A note changed in both places is never overwritten: the folder's version comes in as a new note. Locked notes are not written.</p>
       {name ? (
         <>
           <p>Folder: <strong>{name}</strong>{last ? <span className="muted"> · last synced {new Date(last).toLocaleString(dateLocale())}</span> : null}</p>

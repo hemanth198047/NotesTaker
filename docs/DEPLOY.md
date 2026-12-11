@@ -1,4 +1,4 @@
-# Deploying Marginalia
+# Deploying Notecary
 
 1. `npm ci && npm run build` produces `dist/` (the app, installable as a PWA).
 2. `npm run server` serves `dist/` and the sync API (Node 22+, built-ins only, SQLite file).

@@ -157,7 +157,7 @@ export const isSlackHook = (url) => /^https:\/\/hooks\.slack\.com\/services\//.t
 export function hookBody(url, payload) {
   if (!isSlackHook(url)) return JSON.stringify({ event: 'note.changed', at: Date.now(), ...payload });
   const notes = payload.notes ?? [];
-  return JSON.stringify({ text: `Marginalia: ${notes.slice(0, 5).map((n) => `${n.deleted ? 'deleted' : 'changed'} “${String(n.title || 'Untitled').replace(/[<>&]/g, ' ').slice(0, 80)}”`).join(', ')}${notes.length > 5 ? ` and ${notes.length - 5} more` : ''}` });
+  return JSON.stringify({ text: `Notecary: ${notes.slice(0, 5).map((n) => `${n.deleted ? 'deleted' : 'changed'} “${String(n.title || 'Untitled').replace(/[<>&]/g, ' ').slice(0, 80)}”`).join(', ')}${notes.length > 5 ? ` and ${notes.length - 5} more` : ''}` });
 }
 
 /** Sends one signed notification to every working webhook of a user. Never throws, never waits for the receiver. */
@@ -166,7 +166,7 @@ export function fireHooks(store, userId, payload) {
   for (const h of hooks) {
     const body = hookBody(h.url, payload); // Slack incoming webhooks take {text} and no signature
     let u; try { u = new URL(h.url); } catch { continue; }
-    const req = (u.protocol === 'https:' ? httpsRequest : httpRequest)(u, { method: 'POST', lookup: safeLookup, timeout: 5000, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), 'x-marginalia-signature': `sha256=${createHmac('sha256', h.secret).update(body).digest('hex')}`, 'user-agent': 'Marginalia-Webhook/1' } }, (res) => { res.resume(); store.hookResult(h.id, res.statusCode ?? 0); });
+    const req = (u.protocol === 'https:' ? httpsRequest : httpRequest)(u, { method: 'POST', lookup: safeLookup, timeout: 5000, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), 'x-marginalia-signature': `sha256=${createHmac('sha256', h.secret).update(body).digest('hex')}`, 'user-agent': 'Notecary-Webhook/1' } }, (res) => { res.resume(); store.hookResult(h.id, res.statusCode ?? 0); });
     req.on('timeout', () => req.destroy()); req.on('error', () => { try { store.hookResult(h.id, 0); } catch { /* database closed */ } });
     req.end(body);
   }

@@ -24,12 +24,12 @@ const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) 
 /** Parse and sanitise a backup file. Throws BackupError with a human-readable reason. */
 export function parseBackup(json: string): Backup {
   let raw: unknown;
-  try { raw = JSON.parse(json); } catch { throw new BackupError("That file isn't valid JSON, so it can't be a Marginalia backup."); }
+  try { raw = JSON.parse(json); } catch { throw new BackupError("That file isn't valid JSON, so it can't be a Notecary backup."); }
   const r = raw as Partial<Backup> | null;
   if (!r || r.app !== 'marginalia' || !Array.isArray(r.notes) || !Array.isArray(r.notebooks)) {
-    throw new BackupError("That file doesn't look like a Marginalia backup.");
+    throw new BackupError("That file doesn't look like a Notecary backup.");
   }
-  if (num(r.version) !== 1) throw new BackupError('This backup was made by a newer version of Marginalia. Update the app and try again.');
+  if (num(r.version) !== 1) throw new BackupError('This backup was made by a newer version of Notecary. Update the app and try again.');
   const notes: Note[] = [];
   for (const n of r.notes as Partial<Note>[]) {
     try {

@@ -90,7 +90,7 @@ beforeAll(async () => {
   await new Promise<void>((r) => dav.listen(0, '127.0.0.1', r)); davBase = `http://127.0.0.1:${(dav.address() as AddressInfo).port}/backups`;
   const { SqliteStore } = await dyn('../server/store.mjs'); const { createApp } = await dyn('../server/app.mjs'); const { mailConfig } = await dyn('../server/mail.mjs');
   store = new SqliteStore(':memory:');
-  app = createApp({ store, distDir: null, rate: { auth: 1000, sync: 100000 }, mail: mailConfig({ SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtpPort), SMTP_SECURE: 'none', SMTP_USER: 'u', SMTP_PASS: 'p', SMTP_FROM: 'Marginalia <backup@example.com>' }) });
+  app = createApp({ store, distDir: null, rate: { auth: 1000, sync: 100000 }, mail: mailConfig({ SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtpPort), SMTP_SECURE: 'none', SMTP_USER: 'u', SMTP_PASS: 'p', SMTP_FROM: 'Notecary <backup@example.com>' }) });
   await new Promise<void>((r) => app.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
 });
 afterAll(() => { app.close(); smtp.close(); dav.close(); store.close(); });
@@ -143,7 +143,7 @@ describe('server: email backups (I07)', () => {
     expect((await call('/api/backup/set', token, { email: 'me@example.com', everyDays: 7 })).status).toBe(200);
     expect((await call('/api/backup/get', token)).json.prefs).toMatchObject({ email: 'me@example.com', everyDays: 7, lastAt: 0 });
     expect((await call('/api/backup/send', token)).status).toBe(200);
-    expect(mails).toHaveLength(1); expect(mails[0]).toContain('To: me@example.com'); expect(mails[0]).toContain('filename="marginalia-backup-'); expect(mails[0]).toContain('Subject: =?UTF-8?B?');
+    expect(mails).toHaveLength(1); expect(mails[0]).toContain('To: me@example.com'); expect(mails[0]).toContain('filename="notecary-backup-'); expect(mails[0]).toContain('Subject: =?UTF-8?B?');
     expect((await call('/api/backup/get', token)).json.prefs.lastAt).toBeGreaterThan(0);
     expect((await call('/api/backup/set', token, { off: true })).status).toBe(200); expect((await call('/api/backup/get', token)).json.prefs).toBeNull();
   });
@@ -176,9 +176,9 @@ describe('server: operator backups (F07)', () => {
     await user(); puts.length = 0;
     const t0 = Date.parse('2026-01-01T00:00:00Z');
     for (let i = 0; i < 4; i++) await runServerBackup(cfg, store, t0 + i * 3_600_000);
-    const files = readdirSync(dir).sort(); expect(files).toHaveLength(2); expect(files[1]).toBe('marginalia-20260101T030000Z.sqlite.gz');
+    const files = readdirSync(dir).sort(); expect(files).toHaveLength(2); expect(files[1]).toBe('notecary-20260101T030000Z.sqlite.gz');
     const raw = gunzipSync(readFileSync(join(dir, files[1]))); expect(raw.subarray(0, 15).toString()).toBe('SQLite format 3');
-    expect(puts).toHaveLength(4); expect(puts[0].url).toBe('/backups/marginalia-20260101T000000Z.sqlite.gz'); expect(puts[0].auth).toBe('Basic ' + Buffer.from('dav:secret').toString('base64')); expect(puts[0].size).toBeGreaterThan(100);
+    expect(puts).toHaveLength(4); expect(puts[0].url).toBe('/backups/notecary-20260101T000000Z.sqlite.gz'); expect(puts[0].auth).toBe('Basic ' + Buffer.from('dav:secret').toString('base64')); expect(puts[0].size).toBeGreaterThan(100);
     rmSync(dir, { recursive: true, force: true });
   });
   it('is off unless configured, and refuses a bad WebDAV address', async () => {
@@ -199,7 +199,7 @@ describe('restoring a backup (I07)', () => {
     expect(fresh.exportAll(uid).records.find((r: any) => r.id === 'noteREST').data).toEqual(sealed); expect(fresh.encOf(uid).kid).toBe(key.kid);
     expect(() => restore(fresh, src.email, exp)).toThrow(/already has data/);
     expect(() => restore(fresh, 'nobody@example.com', exp)).toThrow(/No such account/);
-    expect(() => restore(fresh, src.email, { format: 'other' })).toThrow(/not a Marginalia backup/);
+    expect(() => restore(fresh, src.email, { format: 'other' })).toThrow(/not a Notecary backup/);
     fresh.close(); void bundle;
   });
 });

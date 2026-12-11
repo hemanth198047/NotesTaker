@@ -1,5 +1,5 @@
 @echo off
-rem Starts Marginalia (app + sync server) in the background. Works in plain cmd.exe; no PowerShell needed.
+rem Starts Notecary (app + sync server) in the background. Works in plain cmd.exe; no PowerShell needed.
 rem Settings (optional, set before running): PORT (default 8787), HOST, SYNC_DB, PUBLIC_ORIGIN, AI_API_KEY ...
 setlocal EnableExtensions
 rem when double-clicked, keep the window open at the end so messages can be read
@@ -14,7 +14,7 @@ set "RUNNING="
 for /f "tokens=5" %%P in ('netstat -ano ^| findstr /R /C:":%PORT% .*LISTENING"') do set "RUNNING=%%P"
 if defined RUNNING (
   if exist ".run\server.pid" (
-    echo Marginalia is already running at http://localhost:%PORT%/
+    echo Notecary is already running at http://localhost:%PORT%/
     set "RC=0" & goto fin
   )
   echo ERROR: Port %PORT% is already used by another program. Set a different one first, for example: set PORT=8800
@@ -24,7 +24,7 @@ if defined RUNNING (
 rem 2. Node.js 22.5 or newer
 where node >nul 2>nul || (echo ERROR: Node.js is not installed. Install Node.js 22 LTS or newer from https://nodejs.org/ and run this again. & set "RC=1" & goto fin)
 where npm >nul 2>nul || (echo ERROR: npm is not installed. It comes with Node.js. & set "RC=1" & goto fin)
-node -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(a>22||(a===22&&b>=5)?0:1)" || (echo ERROR: This Node.js is too old. Marginalia needs Node.js 22.5 or newer: https://nodejs.org/ & set "RC=1" & goto fin)
+node -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(a>22||(a===22&&b>=5)?0:1)" || (echo ERROR: This Node.js is too old. Notecary needs Node.js 22.5 or newer: https://nodejs.org/ & set "RC=1" & goto fin)
 
 rem 3. Install packages when missing or when package-lock.json changed
 set "NEED_INSTALL="
@@ -48,7 +48,7 @@ if defined NEED_BUILD (
 
 rem 5. Start in the background (a minimised window that stops with stop.bat)
 echo started> ".run\server.pid"
-start "Marginalia server" /min cmd /c "node --disable-warning=ExperimentalWarning server\index.mjs >> .run\server.log 2>&1"
+start "Notecary server" /min cmd /c "node --disable-warning=ExperimentalWarning server\index.mjs >> .run\server.log 2>&1"
 set /a TRIES=0
 :wait
 set /a TRIES+=1
@@ -57,7 +57,7 @@ if %TRIES% GEQ 60 goto failed
 ping -n 2 127.0.0.1 >nul
 goto wait
 :up
-echo Marginalia is running at http://localhost:%PORT%/   ^(log: .run\server.log, stop with stop.bat^)
+echo Notecary is running at http://localhost:%PORT%/   ^(log: .run\server.log, stop with stop.bat^)
 set "RC=0" & goto fin
 :failed
 del ".run\server.pid" >nul 2>nul

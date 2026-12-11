@@ -1,4 +1,4 @@
-// Shared by the two Marginalia extensions (kept identical; a test checks it). No dependencies.
+// Shared by the two Notecary extensions (kept identical; a test checks it). No dependencies.
 
 export const DEFAULTS = { server: '', token: '' };
 export async function getSettings() { return { ...DEFAULTS, ...(await chrome.storage.local.get(['server', 'token'])) }; }

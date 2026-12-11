@@ -34,7 +34,7 @@ export function checkTotp(secret, code, now = Date.now(), lastStep = -1) {
   return null;
 }
 export const newTotpSecret = () => randomBytes(20);
-export const otpauth = (email, secret) => `otpauth://totp/Marginalia:${encodeURIComponent(email)}?secret=${base32(secret)}&issuer=Marginalia&algorithm=SHA1&digits=6&period=30`;
+export const otpauth = (email, secret) => `otpauth://totp/Notecary:${encodeURIComponent(email)}?secret=${base32(secret)}&issuer=Notecary&algorithm=SHA1&digits=6&period=30`;
 
 // ---- recovery codes: shown once, stored hashed, each works once
 export const newRecoveryCodes = (n = 10) => Array.from({ length: n }, () => { const b = base32(randomBytes(8)).slice(0, 10); return `${b.slice(0, 5)}-${b.slice(5)}`; });

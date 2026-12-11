@@ -1,6 +1,6 @@
 {
-  "name": "Marginalia",
-  "short_name": "Marginalia",
+  "name": "Notecary",
+  "short_name": "Notecary",
   "description": "A calm, offline-first place for your study notes.",
   "start_url": "./",
   "scope": "./",

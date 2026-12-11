@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Marginalia: a local-first, installable note-taking app for studying.",
+  "description": "Notecary: a local-first, installable note-taking app for studying.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

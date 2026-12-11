@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { SqliteStore } from './store.mjs';
 
 export function restore(store, email, data) {
-  if (data?.format !== 'marginalia-server-export' || data.v !== 1 || !Array.isArray(data.records)) throw new Error('This is not a Marginalia backup.');
+  if (data?.format !== 'marginalia-server-export' || data.v !== 1 || !Array.isArray(data.records)) throw new Error('This is not a Notecary backup.');
   const row = store.db.prepare('SELECT id FROM users WHERE email = ?').get(String(email).trim().toLowerCase());
   if (!row) throw new Error('No such account on this server. Sign up first.');
   const hasRecords = store.db.prepare('SELECT 1 FROM records WHERE user_id = ? LIMIT 1').get(row.id);

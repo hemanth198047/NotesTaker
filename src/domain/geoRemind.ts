@@ -1,4 +1,4 @@
-// G05: "remind me near this place". Browsers cannot watch a place while the app is closed, so this works only while Marginalia is
+// G05: "remind me near this place". Browsers cannot watch a place while the app is closed, so this works only while Notecary is
 // open on a device that is allowed to see its position. The place is kept in the note's properties; the position of the person is never stored.
 export interface GeoRemind { lat: number; lon: number; radius: number; label: string }
 export const RADII = [100, 250, 500, 1000] as const;

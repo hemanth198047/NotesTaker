@@ -1,5 +1,5 @@
 export const BRAND = {
-  name: 'Marginalia',
+  name: 'Notecary',
   tagline: 'A calm place for your study notes',
   project: 'NotesTaker',
 } as const;

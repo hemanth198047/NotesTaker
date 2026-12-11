@@ -55,7 +55,7 @@ export function SpeechConsentDialog({ then }: { then: 'dictate' | 'record' }) {
         <button type="button" className="btn" onClick={closeDialog}>{t('Not now')}</button>
         <button type="button" className="btn btn-primary" data-autofocus onClick={() => { setSpeechOk(true); go(then); }}>Allow speech recognition</button>
       </>}>
-      <p>Dictation and transcripts use your browser’s speech recognition. <strong>In Chrome and Edge, the audio is sent to Google or Microsoft to be turned into text.</strong> Safari may also use Apple’s servers. Marginalia itself sends nothing.</p>
+      <p>Dictation and transcripts use your browser’s speech recognition. <strong>In Chrome and Edge, the audio is sent to Google or Microsoft to be turned into text.</strong> Safari may also use Apple’s servers. Notecary itself sends nothing.</p>
       <p className="muted">The recording file stays on this device either way. You can turn this off again in Settings → Privacy.</p>
     </Dialog>
   );

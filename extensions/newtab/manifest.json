@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Marginalia New Tab",
+  "name": "Notecary New Tab",
   "version": "1.0.0",
-  "description": "A quick note box on every new tab, saved straight into Marginalia.",
+  "description": "A quick note box on every new tab, saved straight into Notecary.",
   "permissions": ["storage"],
   "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   "chrome_url_overrides": { "newtab": "newtab.html" },

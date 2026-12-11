@@ -43,7 +43,7 @@ export function sendMail(cfg, msg, timeoutMs = 30_000) {
         else { const s = net.connect({ host: cfg.host, port: cfg.port }, onConnect); s.on('error', () => rej(new Error('Could not reach the mail server.'))); attach(s); }
       });
       let r = await read(); if (r.code !== 220) throw new Error('The mail server did not greet us.');
-      const hello = async () => cmd('EHLO marginalia.local', [250]);
+      const hello = async () => cmd('EHLO notecary.local', [250]);
       let caps = (await hello()).text;
       if (cfg.secure === 'starttls') {
         if (!/STARTTLS/i.test(caps)) throw new Error('The mail server does not offer a secure connection.');

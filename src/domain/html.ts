@@ -112,7 +112,7 @@ export function noteToHtml(note: { title: string; doc: PMNode }, opts: HtmlOptio
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="generator" content="Marginalia">
+<meta name="generator" content="Notecary">
 <title>${esc(title)}</title>
 <style>${CSS}</style>
 </head>
@@ -121,7 +121,7 @@ export function noteToHtml(note: { title: string; doc: PMNode }, opts: HtmlOptio
 <h1 class="note-title">${esc(title)}</h1>
 ${body}
 </article>
-<footer>Exported from Marginalia on ${esc(exportedAt.toISOString().slice(0, 10))}. Formulas are shown as LaTeX source.</footer>
+<footer>Exported from Notecary on ${esc(exportedAt.toISOString().slice(0, 10))}. Formulas are shown as LaTeX source.</footer>
 </body>
 </html>
 `;

@@ -15,7 +15,7 @@ async function clip(mode) {
     const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: clipPage, args: [mode] });
     const c = r?.result; if (!c?.found) throw new Error(mode === 'selection' ? 'Select some text on the page first.' : 'Nothing readable was found on this page.');
     say('Saving…'); await sendNote({ title: c.title, markdown: withSource(c), tags: ['clip'], source: c.url });
-    say('Saved to Marginalia.');
+    say('Saved to Notecary.');
   } catch (e) { say(e instanceof Error ? e.message : 'That did not work.', true); }
 }
 async function shot() {
@@ -25,7 +25,7 @@ async function shot() {
     say('Taking the picture…');
     const url = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 80 });
     say('Saving…'); await sendNote({ title: `Screenshot: ${tab.title || tab.url}`.slice(0, 300), markdown: `Source: ${tab.url}`, tags: ['clip', 'screenshot'], source: tab.url, images: [{ name: 'screenshot.jpg', data: url.split(',')[1] }] });
-    say('Saved to Marginalia.');
+    say('Saved to Notecary.');
   } catch (e) { say(e instanceof Error ? e.message : 'That did not work.', true); }
 }
 $('shot').onclick = shot;

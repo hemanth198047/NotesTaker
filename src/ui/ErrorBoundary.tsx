@@ -9,7 +9,7 @@ export class ErrorBoundary extends Component<Props, State> {
   state: State = { failed: false };
   static getDerivedStateFromError(): Partial<State> { return { failed: true }; }
   static getDerivedStateFromProps(p: Props, s: State): Partial<State> | null { return p.resetKey !== s.key ? { failed: false, key: p.resetKey } : null; }
-  componentDidCatch(error: unknown) { try { console.error('Marginalia screen error', error); } catch { /* ignore */ } }
+  componentDidCatch(error: unknown) { try { console.error('Notecary screen error', error); } catch { /* ignore */ } }
   render() {
     if (!this.state.failed) return this.props.children;
     const page = this.props.kind !== 'pane';

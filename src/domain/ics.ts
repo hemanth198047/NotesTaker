@@ -17,7 +17,7 @@ const day = (k: string) => k.replace(/-/g, '');
 const uid = (kind: string, id: string, extra = '') => `${kind}-${id}${extra}@marginalia`.replace(/[^\w@.-]/g, '');
 
 export function buildIcs(notes: Note[], notebooks: Notebook[], now = Date.now()): { text: string; events: number } {
-  const L: string[] = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Marginalia//Notes//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Marginalia']; let events = 0;
+  const L: string[] = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Notecary//Notes//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Notecary']; let events = 0;
   const ev = (lines: string[]) => { L.push('BEGIN:VEVENT', ...lines, 'END:VEVENT'); events++; };
   for (const n of notes) {
     if (n.state === 'trashed' || n.lock) continue;

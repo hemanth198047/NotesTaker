@@ -20,7 +20,7 @@ export function checkSet(set: ColourSet, base: Record<ThemeKey, string>, label: 
 export function parseTheme(text: string, base: { light: Record<ThemeKey, string>; dark: Record<ThemeKey, string> }): { theme: ThemeFile } | { error: string } {
   if (text.length > 20_000) return { error: 'That file is too large for a theme.' };
   let j: unknown; try { j = JSON.parse(text); } catch { return { error: 'That is not a theme file (it is not valid JSON).' }; }
-  const o = j as Partial<ThemeFile>; if (!o || typeof o !== 'object' || o.marginaliaTheme !== 1) return { error: 'That is not a Marginalia theme file ("marginaliaTheme": 1 is missing).' };
+  const o = j as Partial<ThemeFile>; if (!o || typeof o !== 'object' || o.marginaliaTheme !== 1) return { error: 'That is not a Notecary theme file ("marginaliaTheme": 1 is missing).' };
   if (!o.light && !o.dark) return { error: 'The theme needs a "light" or a "dark" set of colours.' };
   for (const mode of ['light', 'dark'] as const) { const s = o[mode]; if (s === undefined) continue; if (!s || typeof s !== 'object' || Array.isArray(s)) return { error: `"${mode}" must be an object of colours.` }; const e = checkSet(s, base[mode], mode === 'light' ? 'Light' : 'Dark'); if (e) return { error: e }; }
   return { theme: { marginaliaTheme: 1, name: typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 40) : 'My theme', ...(o.light ? { light: o.light } : {}), ...(o.dark ? { dark: o.dark } : {}) } };

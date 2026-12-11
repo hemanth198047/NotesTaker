@@ -1,4 +1,4 @@
-// Marginalia service worker. Build-time version and precache list are substituted below.
+// Notecary service worker. Build-time version and precache list are substituted below.
 const VERSION = '__VERSION__';
 const CACHE = `marginalia-${VERSION}`;
 const PRECACHE = __PRECACHE__;

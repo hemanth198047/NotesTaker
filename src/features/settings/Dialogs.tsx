@@ -67,7 +67,7 @@ export function SettingsDialog() {
         <h3 id="set-data">Your data</h3>
         <p className="muted">{syncAccount ? `Notes are stored in this browser and synced to your account (${syncAccount}).` : 'Notes are stored in this browser on this device. There is no account and nothing is uploaded unless you turn on sync.'}</p>
         <div className="set-row">
-          <div><strong>Sync across devices</strong><p className="muted">{syncAccount ? 'Signed in. Open to see status and the conflict activity log.' : 'Optional. Needs the Marginalia sync server.'}</p></div>
+          <div><strong>Sync across devices</strong><p className="muted">{syncAccount ? 'Signed in. Open to see status and the conflict activity log.' : 'Optional. Needs the Notecary sync server.'}</p></div>
           <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'sync' })}><Icon name="refresh" size={18} /> {syncAccount ? 'Sync settings' : 'Set up sync'}</button>
         </div>
         <div className="set-row">
@@ -405,7 +405,7 @@ function ThemeFileRow() {
   );
 }
 
-/** Reminders that arrive while Marginalia is closed (Web Push). */
+/** Reminders that arrive while Notecary is closed (Web Push). */
 function ClosedAppRow() {
   const [st, setSt] = useState<'loading' | 'unsupported' | 'off' | 'on' | 'denied'>('loading'); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const signedIn = useStore((x) => x.sync.account !== null);
@@ -418,7 +418,7 @@ function ClosedAppRow() {
   return (
     <div id="closed-app-row">
       <div className="row-gap"><strong>Reminders when the app is closed</strong><span className="muted">{st === 'on' ? 'On for this device' : st === 'unsupported' ? 'Not available' : st === 'denied' ? 'Blocked' : 'Off'}</span></div>
-      <p className="muted">Your sync server sends a short, encrypted message at the reminder time, so this device can notify you even when Marginalia is not open. Needs sign-in to sync and permission to show notifications. On iPhone and iPad, install the app to the Home Screen first. On end-to-end encrypted accounts the notification says only "Reminder", never the note title.</p>
+      <p className="muted">Your sync server sends a short, encrypted message at the reminder time, so this device can notify you even when Notecary is not open. Needs sign-in to sync and permission to show notifications. On iPhone and iPad, install the app to the Home Screen first. On end-to-end encrypted accounts the notification says only "Reminder", never the note title.</p>
       {st === 'unsupported' && <p className="muted">This browser does not support it. Reminders still appear while the app is open.</p>}
       {st === 'denied' && <p className="muted">Notifications are blocked for this site. Allow them in the browser's site settings, then come back.</p>}
       {(st === 'on' || st === 'off') && <button type="button" className="btn btn-quiet btn-sm" disabled={busy || (st === 'off' && !signedIn)} onClick={() => void flip()}>{st === 'on' ? 'Turn off' : 'Turn on'}</button>}

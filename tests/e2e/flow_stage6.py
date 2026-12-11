@@ -163,8 +163,8 @@ async def main():
         # ---- connections
         await open_settings_row(pg, 'Connections')
         d = pg.get_by_role('dialog')
-        ok('signed out, it still offers the clipper and asks to sign in for the rest', await d.get_by_text('Clip to Marginalia').count() == 1 and await d.get_by_role('button', name='Open Sync').count() == 1)
-        href = await d.get_by_text('Clip to Marginalia').get_attribute('href')
+        ok('signed out, it still offers the clipper and asks to sign in for the rest', await d.get_by_text('Clip to Notecary').count() == 1 and await d.get_by_role('button', name='Open Sync').count() == 1)
+        href = await d.get_by_text('Clip to Notecary').get_attribute('href')
         ok('the clipper is a bookmarklet pointing at this app', href.startswith('javascript:') and 'localhost:4180' in href and 'encodeURIComponent(document.title)' in href)
         await close_dialogs(pg)
         ok('signed in', await sign_in(pg, 'register', f's6{os.getpid()}@example.com', 'correct horse battery'))

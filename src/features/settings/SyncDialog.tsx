@@ -68,7 +68,7 @@ export function SyncDialog() {
         </form>
       ) : !sync.account ? (
         <form onSubmit={submit} noValidate>
-          <p className="muted">Keep your notes and notebooks in step on every device where you sign in. Notes stay on this device either way, and work offline. This needs the Marginalia sync server (<code>npm run server</code>), which also serves this app.</p>
+          <p className="muted">Keep your notes and notebooks in step on every device where you sign in. Notes stay on this device either way, and work offline. This needs the Notecary sync server (<code>npm run server</code>), which also serves this app.</p>
           <div className="seg" role="radiogroup" aria-label="Account">
             <button type="button" role="radio" aria-checked={mode === 'register'} className={mode === 'register' ? 'on' : ''} onClick={() => setMode('register')}>Create an account</button>
             <button type="button" role="radio" aria-checked={mode === 'login'} className={mode === 'login' ? 'on' : ''} onClick={() => setMode('login')}>I have an account</button>
@@ -122,7 +122,7 @@ export function SyncDialog() {
               <p><code id="recovery-key" style={{ fontSize: 16, wordBreak: 'break-all', userSelect: 'all' }}>{recovery}</code></p>
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-secondary" onClick={() => void navigator.clipboard?.writeText(recovery)}>{t('Copy')}</button>
-                <button type="button" className="btn btn-secondary" onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([`Marginalia recovery key\n${recovery}\n`], { type: 'text/plain' })); a.download = 'Marginalia recovery key.txt'; a.click(); URL.revokeObjectURL(a.href); }}>Download as a file</button>
+                <button type="button" className="btn btn-secondary" onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([`Notecary recovery key\n${recovery}\n`], { type: 'text/plain' })); a.download = 'Notecary recovery key.txt'; a.click(); URL.revokeObjectURL(a.href); }}>Download as a file</button>
               </div>
               <label className="check" style={{ marginTop: 10, display: 'flex', gap: 8 }}><input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} /> I have saved my recovery key somewhere safe</label>
               <button type="button" className="btn btn-primary" style={{ marginTop: 10 }} disabled={!saved} onClick={() => { setRecovery(null); setSaved(false); }}>{t('Done')}</button>

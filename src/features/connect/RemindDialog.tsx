@@ -32,7 +32,7 @@ export function RemindDialog({ id }: { id: string }) {
         <button type="submit" className="btn btn-primary">Set reminder</button>
       </form>
       <p className="muted">
-        {perm === 'granted' ? 'You will get a notification when the time comes, as long as Marginalia is open in a tab or installed app.' : perm === 'denied' ? 'Notifications are blocked for this site, so a reminder shows inside the app when it is open.' : perm === 'unsupported' ? 'This browser has no notifications, so a reminder shows inside the app when it is open.' : 'The browser will ask to allow notifications when you set a reminder. Without them, a reminder shows inside the app.'}{' '}
+        {perm === 'granted' ? 'You will get a notification when the time comes, as long as Notecary is open in a tab or installed app.' : perm === 'denied' ? 'Notifications are blocked for this site, so a reminder shows inside the app when it is open.' : perm === 'unsupported' ? 'This browser has no notifications, so a reminder shows inside the app when it is open.' : 'The browser will ask to allow notifications when you set a reminder. Without them, a reminder shows inside the app.'}{' '}
         A closed app cannot be woken without a push service, so a reminder that came due while it was closed appears when you next open it.
       </p>
       <h3 className="h-sub">Remind me near a place</h3>
@@ -44,7 +44,7 @@ export function RemindDialog({ id }: { id: string }) {
         <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={useHere}>{busy ? 'Finding you…' : 'Use where I am now'}</button>
       </div>
       {geoMsg && <p className="field-error" role="alert">{geoMsg}</p>}
-      <p className="muted">This only works while Marginalia is open on a device that may see its position: a web page cannot watch a place after it is closed. Your position is never saved or sent anywhere.</p>
+      <p className="muted">This only works while Notecary is open on a device that may see its position: a web page cannot watch a place after it is closed. Your position is never saved or sent anywhere.</p>
       {upcoming.length > 0 && (
         <>
           <h3 className="h-sub">Waiting reminders</h3>

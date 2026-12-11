@@ -17,7 +17,7 @@ const BOOKS: { name: string; hue: number }[] = [
 
 const NOTES: SampleNote[] = [
   {
-    book: null, title: 'Welcome to Marginalia', tags: ['start-here'], ago: 20 * 60_000, favorite: true,
+    book: null, title: 'Welcome to Notecary', tags: ['start-here'], ago: 20 * 60_000, favorite: true,
     md: `Everything you write is saved on this device first, so it works on a train with no signal.
 
 ## Try these

@@ -1,10 +1,10 @@
-# Product Requirements: Marginalia (NotesTaker)
+# Product Requirements: Notecary (NotesTaker)
 
 ## 1. Product in one paragraph
 
-Marginalia is a local-first, installable note-taking app for people who study. It starts as a fast, calm place to write lecture and reading notes, and grows into a full workspace: linked notes, flashcards with spaced repetition, audio and handwriting capture, sync, sharing and optional AI. It runs in any modern browser, installs as a PWA, and works fully offline with no account.
+Notecary is a local-first, installable note-taking app for people who study. It starts as a fast, calm place to write lecture and reading notes, and grows into a full workspace: linked notes, flashcards with spaced repetition, audio and handwriting capture, sync, sharing and optional AI. It runs in any modern browser, installs as a PWA, and works fully offline with no account.
 
-"Marginalia" is the working product name; the project and repository are called NotesTaker. The name lives in one constant (`src/brand.ts`) and the manifest, so renaming is a five-minute change.
+"Notecary" is the working product name; the project and repository are called NotesTaker. The name lives in one constant (`src/brand.ts`) and the manifest, so renaming is a five-minute change.
 
 ## 2. Users
 
@@ -56,7 +56,7 @@ Stage definitions and exit criteria are in `ROADMAP.md`. Requirement IDs are the
 
 | # | Decision | Why |
 |---|---|---|
-| D1 | Product name Marginalia; repo NotesTaker | Study-oriented and distinctive; trivially renamed |
+| D1 | Product name Notecary; repo NotesTaker | Study-oriented and distinctive; trivially renamed |
 | D2 | Study-first positioning ("notebooks" = courses) | Matches the project description in your workspace |
 | D3 | No account in Stage 1 | Cheapest path to a fully usable offline product |
 | D4 | TypeScript, React 19, Vite | Mature, widely hired for, fast dev loop |

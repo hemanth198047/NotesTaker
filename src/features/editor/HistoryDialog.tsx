@@ -34,7 +34,7 @@ export function HistoryDialog({ id }: { id: string }) {
         <div className="empty">
           <div className="empty-art" aria-hidden="true"><Icon name="restore" size={28} /></div>
           <h2>No earlier versions yet</h2>
-          <p>Marginalia keeps a snapshot of a note as it was before each stretch of editing, at most one every five minutes. Edit this note and come back.</p>
+          <p>Notecary keeps a snapshot of a note as it was before each stretch of editing, at most one every five minutes. Edit this note and come back.</p>
         </div>
       ) : (
         <div className="history">

@@ -1,4 +1,4 @@
-# NotesTaker (Marginalia)
+# NotesTaker (Notecary)
 
 A local-first note-taking app for studying. It runs in the browser on desktop, tablet and phone, and installs as a PWA. In Stage 1 there is no account and no server: notes live in this browser's IndexedDB and nothing is uploaded.
 

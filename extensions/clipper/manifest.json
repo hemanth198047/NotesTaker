@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Marginalia Clipper",
+  "name": "Notecary Clipper",
   "version": "1.0.0",
-  "description": "Save the selection, a simplified article or a whole page into your Marginalia notes.",
+  "description": "Save the selection, a simplified article or a whole page into your Notecary notes.",
   "permissions": ["activeTab", "scripting", "storage", "contextMenus"],
   "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
-  "action": { "default_title": "Clip to Marginalia", "default_popup": "popup.html" },
+  "action": { "default_title": "Clip to Notecary", "default_popup": "popup.html" },
   "background": { "service_worker": "background.js", "type": "module" },
   "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
 }

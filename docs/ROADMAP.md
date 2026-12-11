@@ -597,3 +597,6 @@ Still open, and why:
 - G05: closed-app geofencing needs a native app. J03/J04/J05: iOS share sheet, widgets and Siri need a native app (alternatives are in docs/INTEGRATIONS.md).
 - L03: a person still has to do a screen-reader pass. L04: translations are machine-made and need native-speaker review.
 - End-to-end encryption inside shared notebooks is not built, by design.
+
+## Rename: Marginalia is now Notecary
+Everything a person sees (screens, page titles, manifest, emails, downloads such as `notecary-theme.json`, `notecary.ics`, `notecary-markdown-*.zip`, `notecary-*.sqlite.gz`, docs, extensions) uses the name Notecary. Internal identifiers keep the old spelling on purpose, because changing them would lock people out of data they already have: the browser database name `marginalia`, local-storage keys (`marginalia-theme` and similar), the service-worker cache prefix, the export format tags (`app: "marginalia"`, `marginalia-server-export`), file keys (`marginaliaTheme`, `marginaliaPlugin`, `marginalia-id`) and the encryption salts (`marginalia-e2ee-v1`, `marginalia-share-v1`). Old backups and theme/plugin files still import. The server still prunes old `marginalia-*.sqlite.gz` backups.

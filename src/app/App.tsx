@@ -100,7 +100,7 @@ function InstallOffer() {
   return (
     <div className="banner banner-info" role="region" aria-label={t('Install the app')}>
       <Icon name="info" size={18} />
-      <span>{installable ? t('Install Marginalia to open it in its own window and use it offline.') : t('To install on this device, tap Share, then “Add to Home Screen”.')}</span>
+      <span>{installable ? t('Install Notecary to open it in its own window and use it offline.') : t('To install on this device, tap Share, then “Add to Home Screen”.')}</span>
       {installable && <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void promptInstall().then(dismiss); }}>{t('Install')}</button>}
       <button type="button" className="btn btn-quiet btn-sm" onClick={dismiss}>{t('Not now')}</button>
     </div>

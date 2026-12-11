@@ -147,7 +147,7 @@ describe('HTML export', () => {
       { type: 'mathBlock', attrs: { latex: 'x^2' } },
     );
     const out = html(d);
-    for (const piece of ['<h2>Head</h2>', '<em><strong>b</strong></em>', 'href="https://a.b/c?d=1&amp;e=2"', 'class="task done"', 'colspan="2"', '<pre><code>a&lt;b</code></pre>', '<details open>', '<summary>S</summary>', 'x^2', 'Exported from Marginalia on 2026-12-10']) expect(out).toContain(piece);
+    for (const piece of ['<h2>Head</h2>', '<em><strong>b</strong></em>', 'href="https://a.b/c?d=1&amp;e=2"', 'class="task done"', 'colspan="2"', '<pre><code>a&lt;b</code></pre>', '<details open>', '<summary>S</summary>', 'x^2', 'Exported from Notecary on 2026-12-10']) expect(out).toContain(piece);
   });
   it('shows a linked note by its current title', () => {
     expect(html(doc({ type: 'paragraph', content: [{ type: 'wikiLink', attrs: { noteId: 'abcdefgh', title: 'Old' } }] }))).toContain('Live title');

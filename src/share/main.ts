@@ -6,7 +6,7 @@ import './share.css';
 const view = document.getElementById('view')!;
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function message(title: string, body: string) { view.innerHTML = `<section class="card"><h1>${esc(title)}</h1><p>${esc(body)}</p></section>`; document.title = `${title} · Marginalia`; }
+function message(title: string, body: string) { view.innerHTML = `<section class="card"><h1>${esc(title)}</h1><p>${esc(body)}</p></section>`; document.title = `${title} · Notecary`; }
 
 async function post(path: string, body: unknown) {
   const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), referrerPolicy: 'no-referrer', credentials: 'omit' });
@@ -19,8 +19,8 @@ function render(s: Snapshot) {
   const body = blocksToHtml(s.doc.content ?? [], { notes, imageSrc: () => null });
   const fn = notes.length ? `<section class="footnotes"><h2>Notes</h2><ol>${notes.map((t, i) => `<li id="fn${i + 1}">${esc(t)}</li>`).join('')}</ol></section>` : '';
   const when = s.at ? new Date(s.at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '';
-  view.innerHTML = `<article class="note"><h1 class="note-title">${esc(s.title.trim() || 'Untitled')}</h1>${body}${fn}</article><footer>Shared with Marginalia${when ? ` · saved ${esc(when)}` : ''} · read only · pictures and files are not included</footer>`;
-  document.title = `${s.title.trim() || 'Untitled'} · Marginalia`;
+  view.innerHTML = `<article class="note"><h1 class="note-title">${esc(s.title.trim() || 'Untitled')}</h1>${body}${fn}</article><footer>Shared with Notecary${when ? ` · saved ${esc(when)}` : ''} · read only · pictures and files are not included</footer>`;
+  document.title = `${s.title.trim() || 'Untitled'} · Notecary`;
 }
 
 async function load() {
@@ -40,7 +40,7 @@ async function load() {
 
 function askPassword(id: string, kdf: PwParams, wrong = false) {
   view.innerHTML = `<section class="card"><h1>This note has a password</h1><form id="pw"><label for="p">Password</label><input id="p" type="password" autocomplete="off" required />${wrong ? '<p class="err" role="alert">That password did not work.</p>' : ''}<button type="submit">Open note</button></form></section>`;
-  document.title = 'Password needed · Marginalia';
+  document.title = 'Password needed · Notecary';
   const form = document.getElementById('pw') as HTMLFormElement; const input = document.getElementById('p') as HTMLInputElement; input.focus();
   form.addEventListener('submit', async (e) => {
     e.preventDefault(); const btn = form.querySelector('button')!; btn.disabled = true; btn.textContent = 'Opening…';

@@ -297,7 +297,7 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
       if (!/^10\.\d{4,9}\/[-._;()/:A-Za-z0-9]{1,200}$/.test(doi) || doi.includes('..')) return json(res, 400, { error: 'That does not look like a DOI. It starts with 10. and has a slash, like 10.1000/xyz123.' });
       const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 10_000);
       try {
-        const r = await fetch(`${process.env.CROSSREF_BASE || 'https://api.crossref.org'}/works/${encodeURIComponent(doi)}`, { signal: ctl.signal, headers: { 'user-agent': 'Marginalia/1 (study notes app)' } });
+        const r = await fetch(`${process.env.CROSSREF_BASE || 'https://api.crossref.org'}/works/${encodeURIComponent(doi)}`, { signal: ctl.signal, headers: { 'user-agent': 'Notecary/1 (study notes app)' } });
         if (r.status === 404) return json(res, 404, { error: 'No work with that DOI was found.' });
         if (!r.ok) return json(res, 502, { error: 'The DOI service did not answer well. Try again later.' });
         const m = (await r.json()).message ?? {}; const part = (a) => (Array.isArray(a) ? a[0] : undefined);
@@ -356,7 +356,7 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
       }
       if (sub === 'passkey/begin') {
         const challenge = newChallenge(); regChallenges.set(userId, { challenge, exp: Date.now() + 5 * 60_000 });
-        return json(res, 200, { challenge, rp: { id: rpIdOf(req), name: 'Marginalia' }, user: { id: base32(Buffer.from(userId)), name: store.emailOf(userId), displayName: store.emailOf(userId) }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }], authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' }, attestation: 'none', excludeCredentials: store.passkeys(userId).map((p) => p.cred_id) });
+        return json(res, 200, { challenge, rp: { id: rpIdOf(req), name: 'Notecary' }, user: { id: base32(Buffer.from(userId)), name: store.emailOf(userId), displayName: store.emailOf(userId) }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }], authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' }, attestation: 'none', excludeCredentials: store.passkeys(userId).map((p) => p.cred_id) });
       }
       if (sub === 'passkey/finish') {
         const c = regChallenges.get(userId); regChallenges.delete(userId);

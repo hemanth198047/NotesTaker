@@ -4,7 +4,7 @@
 
 ## Concept: "the margin"
 
-Study notes live in margins: pencilled asides, highlighter, a ribbon bookmark. Marginalia borrows from the best of paper without imitating it. It should feel like a well-made notebook on a good desk, not a SaaS dashboard.
+Study notes live in margins: pencilled asides, highlighter, a ribbon bookmark. Notecary borrows from the best of paper without imitating it. It should feel like a well-made notebook on a good desk, not a SaaS dashboard.
 
 **Personality details (few, deliberate)**
 1. **Ink and paper.** Light theme is warm off-white paper with deep ink-blue text. Dark theme is a charcoal "slate" with warm cream text, not pure black or white.

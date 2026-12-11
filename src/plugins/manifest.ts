@@ -9,7 +9,7 @@ export const MAX_CODE = 100_000;
 export function parsePlugin(text: string): { plugin: Plugin } | { error: string } {
   if (text.length > MAX_CODE + 5000) return { error: 'That file is too large for a plugin.' };
   let j: Record<string, unknown>; try { j = JSON.parse(text) as Record<string, unknown>; } catch { return { error: 'That is not a plugin file (it is not valid JSON).' }; }
-  if (!j || typeof j !== 'object' || j.marginaliaPlugin !== 1) return { error: 'That is not a Marginalia plugin file (it needs "marginaliaPlugin": 1).' };
+  if (!j || typeof j !== 'object' || j.marginaliaPlugin !== 1) return { error: 'That is not a Notecary plugin file (it needs "marginaliaPlugin": 1).' };
   const id = j.id; if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{2,39}$/.test(id)) return { error: 'The plugin id must be 3 to 40 lowercase letters, digits or hyphens.' };
   const name = typeof j.name === 'string' ? j.name.trim().slice(0, 60) : ''; if (!name) return { error: 'The plugin needs a name.' };
   const perms = j.permissions === undefined ? [] : j.permissions; if (!Array.isArray(perms) || perms.some((p) => p !== 'read' && p !== 'write')) return { error: 'The only permissions are "read" and "write".' };
