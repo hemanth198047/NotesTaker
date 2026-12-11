@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { t } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { useStore } from '../../state/store';
@@ -102,7 +103,7 @@ export function ImageDialog({ fileId }: { fileId: string }) {
             </label>
             <div className="media-actions">
               <button type="button" className="btn btn-primary" onClick={() => { window.dispatchEvent(new CustomEvent('marginalia:set-alt', { detail: { noteId: meta.noteId, fileId, alt } })); toast('Description saved with the picture.', 'success'); }}>Save description</button>
-              <button type="button" className="btn" onClick={() => void downloadFile(fileId)}>Download</button>
+              <button type="button" className="btn" onClick={() => void downloadFile(fileId)}>{t('Download')}</button>
               <button type="button" className="btn btn-danger" onClick={() => { void removeFile(fileId); closeDialog(); }}>Delete picture</button>
             </div>
           </div>
@@ -132,7 +133,7 @@ export function ImageDialog({ fileId }: { fileId: string }) {
                 <div className="media-actions">
                   <button type="button" className="btn" onClick={() => { void updateFile(fileId, { text: ocrText }); toast('Text saved. It is now searchable.', 'success'); }}>Save for search</button>
                   <button type="button" className="btn btn-primary" onClick={() => { void updateFile(fileId, { text: ocrText }); window.dispatchEvent(new CustomEvent('marginalia:insert-text', { detail: { noteId: meta.noteId, afterFile: fileId, paragraphs: lines } })); closeDialog(); }}>Insert into note</button>
-                  <button type="button" className="btn" onClick={() => void navigator.clipboard?.writeText(ocrText).then(() => toast('Copied.', 'success'))}>Copy</button>
+                  <button type="button" className="btn" onClick={() => void navigator.clipboard?.writeText(ocrText).then(() => toast('Copied.', 'success'))}>{t('Copy')}</button>
                 </div>
               </>
             )}

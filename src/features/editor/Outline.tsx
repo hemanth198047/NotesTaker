@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { t } from '../../i18n';
 import type { Editor } from '@tiptap/react';
 import { extractOutline, type OutlineItem } from '../../domain/outline';
 import { Icon } from '../../ui/Icon';
@@ -45,7 +46,7 @@ export function OutlineList({ editor, items, onJump }: { editor: Editor; items: 
 export function OutlinePanel({ editor, items, onClose }: { editor: Editor; items: OutlineItem[]; onClose: () => void }) {
   return (
     <aside className="outline-panel" aria-label="Outline">
-      <div className="outline-head"><h2>Outline</h2><button type="button" className="icon-btn small" aria-label="Close outline" onClick={onClose}><Icon name="x" size={16} /></button></div>
+      <div className="outline-head"><h2>{t('Outline')}</h2><button type="button" className="icon-btn small" aria-label="Close outline" onClick={onClose}><Icon name="x" size={16} /></button></div>
       <OutlineList editor={editor} items={items} />
     </aside>
   );

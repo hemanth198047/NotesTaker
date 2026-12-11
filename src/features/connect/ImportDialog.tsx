@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { t } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { CITE_STYLES, type CiteStyle } from '../../domain/citation';
 import { FolderTools } from './FolderTools';
@@ -54,7 +55,7 @@ export function ImportDialog() {
       <h3 className="h-sm">References (.bib)</h3>
       <p className="muted">A BibTeX file from Zotero, Mendeley or Google Scholar becomes one note per reference, tagged “reference”, written in the style you pick.</p>
       <div className="row-gap">
-        <label className="label" htmlFor="bib-style">Style</label>
+        <label className="label" htmlFor="bib-style">{t('Style')}</label>
         <select id="bib-style" className="field" value={bibStyle} onChange={(e) => setBibStyle(e.target.value as CiteStyle)}>{CITE_STYLES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
         <button type="button" className="btn btn-secondary" onClick={() => bibInput.current?.click()}>Choose a .bib file</button>
         <input ref={bibInput} type="file" accept=".bib,text/plain" hidden aria-label="BibTeX file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importBibtexFile(f, bibStyle); e.target.value = ''; }} />

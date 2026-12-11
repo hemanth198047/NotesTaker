@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { t } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { useStore } from '../../state/store';
@@ -53,7 +54,7 @@ export function TimerDialog() {
           <label>Break (minutes)<input className="field" type="number" min={1} max={60} value={b} onChange={(e) => setB(e.target.value)} onBlur={apply} disabled={!!timer} /></label>
         </div>
         <div className="timer-actions">
-          {timer ? <button type="button" className="btn btn-secondary" onClick={stopTimer}>Stop</button> : (
+          {timer ? <button type="button" className="btn btn-secondary" onClick={stopTimer}>{t('Stop')}</button> : (
             <>
               <button type="button" className="btn btn-primary" data-autofocus onClick={() => { apply(); startTimer('focus'); }}>Start focus</button>
               <button type="button" className="btn btn-secondary" onClick={() => { apply(); startTimer('break'); }}>Start break</button>

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { t } from '../../i18n';
+import { dateLocale } from '../../i18n';
 import { useStore } from '../../state/store';
 import { syncBackupGet, syncBackupSend, syncBackupSet, syncChangePassphrase, syncExportServerCopy, syncNewRecoveryKey, toast } from '../../state/actions';
 import type { BackupState } from '../../sync/engine';
@@ -48,11 +50,11 @@ function EmailBackup({ encrypted }: { encrypted: boolean }) {
             <select id="bk-days" className="field" value={days} onChange={(e) => setDays(Number(e.target.value))}><option value={1}>Every day</option><option value={7}>Every week</option><option value={30}>Every month</option></select>
             {err && <p className="field-error" role="alert">{err}</p>}
             {st.prefs?.lastError && <p className="field-error" role="status">Last attempt failed: {st.prefs.lastError}</p>}
-            {st.prefs && <p className="muted" role="status">{st.prefs.lastAt ? `Last sent ${new Date(st.prefs.lastAt).toLocaleString()}.` : 'Nothing sent yet.'}</p>}
+            {st.prefs && <p className="muted" role="status">{st.prefs.lastAt ? `Last sent ${new Date(st.prefs.lastAt).toLocaleString(dateLocale())}.` : 'Nothing sent yet.'}</p>}
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <button type="submit" className="btn btn-secondary" disabled={busy || !email}>{st.prefs ? 'Save changes' : 'Turn on'}</button>
               {st.prefs && <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void run(syncBackupSend, 'Backup sent')}>Send one now</button>}
-              {st.prefs && <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void run(() => syncBackupSet({ off: true }), 'Email backup turned off')}>Turn off</button>}
+              {st.prefs && <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void run(() => syncBackupSet({ off: true }), 'Email backup turned off')}>{t('Turn off')}</button>}
             </div>
           </>)}
     </form>
@@ -78,7 +80,7 @@ function KeyTools() {
         <p className="muted">Lost your recovery key, or think someone saw it? Make a new one. The old one stops working. Uses the passphrase and password typed above.</p>
         <button type="submit" className="btn btn-secondary" disabled={busy || !cur || !pw}>Make a new recovery key</button>
       </form>
-      {rec && <div className="danger-box" role="group" aria-label="New recovery key"><p><strong>Save this recovery key now.</strong> It is shown once.</p><p><code style={{ fontSize: 16, wordBreak: 'break-all', userSelect: 'all' }}>{rec}</code></p><button type="button" className="btn btn-secondary" onClick={() => void navigator.clipboard?.writeText(rec)}>Copy</button> <button type="button" className="btn btn-primary" onClick={() => setRec(null)}>I have saved it</button></div>}
+      {rec && <div className="danger-box" role="group" aria-label="New recovery key"><p><strong>Save this recovery key now.</strong> It is shown once.</p><p><code style={{ fontSize: 16, wordBreak: 'break-all', userSelect: 'all' }}>{rec}</code></p><button type="button" className="btn btn-secondary" onClick={() => void navigator.clipboard?.writeText(rec)}>{t('Copy')}</button> <button type="button" className="btn btn-primary" onClick={() => setRec(null)}>I have saved it</button></div>}
     </>
   );
 }

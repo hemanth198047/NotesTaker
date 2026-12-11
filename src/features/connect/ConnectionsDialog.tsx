@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { t } from '../../i18n';
+import { dateLocale } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { useStore } from '../../state/store';
 import { closeDialog, openDialog, connections, toast } from '../../state/actions';
 import type { AliasState, HookRow, TokenRow } from '../../sync/engine';
 
 const KIND: Record<TokenRow['scope'], string> = { inbox: 'Add to Inbox only', write: 'Read and add notes', read: 'Read only' };
-const when = (t: number | null) => (t ? new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
+const when = (t: number | null) => (t ? new Date(t).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 
 /** Web clipper, email-in, API tokens and webhooks (J01, J02, J06). */
 export function ConnectionsDialog() {
@@ -31,21 +33,21 @@ export function ConnectionsDialog() {
       {!account ? (
         <>
           <hr /><p>Email-in, the API and webhooks need your sync server. Sign in to it first.</p>
-          <button type="button" className="btn btn-primary" onClick={() => openDialog({ kind: 'sync' })}>Open Sync</button>
+          <button type="button" className="btn btn-primary" onClick={() => openDialog({ kind: 'sync' })}>{t('Open Sync')}</button>
         </>
       ) : (
         <>
           <hr /><h3 className="h-sub">API tokens and email-in</h3>
           <p className="muted">A token lets another program use your notes without your password. It is shown once. The server must be able to read your notes, so none of this works on an end-to-end encrypted account.</p>
           <form className="row-gap" onSubmit={(e) => { e.preventDefault(); void run(async () => { const r = await connections.createToken(name.trim(), scope); setShown({ title: `Token “${r.row.name}” (copy it now)`, value: r.token }); setName(''); }); }}>
-            <label className="label" htmlFor="tk-name">Name</label><input id="tk-name" className="field" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Zapier, Shortcut, mail forwarder…" required />
+            <label className="label" htmlFor="tk-name">{t('Name')}</label><input id="tk-name" className="field" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Zapier, Shortcut, mail forwarder…" required />
             <label className="label" htmlFor="tk-scope">Can</label>
             <select id="tk-scope" className="field tb-select" value={scope} onChange={(e) => setScope(e.target.value as TokenRow['scope'])}>{(Object.keys(KIND) as TokenRow['scope'][]).map((k) => <option key={k} value={k}>{KIND[k]}</option>)}</select>
             <button type="submit" className="btn btn-primary">Create token</button>
           </form>
-          {shown && <div role="status"><strong>{shown.title}</strong><textarea className="field source-area" readOnly rows={2} value={shown.value} aria-label="New token" onFocus={(e) => e.currentTarget.select()} /> <button type="button" className="btn btn-secondary btn-sm" onClick={() => copy(shown.value)}>Copy</button></div>}
-          {tokens === null ? <p className="muted">Loading…</p> : tokens.length === 0 ? <p className="muted">No tokens yet.</p> : (
-            <ul className="plain-list" aria-label="Tokens">{tokens.map((t) => <li key={t.id}><strong>{t.name}</strong> <span className="muted">{KIND[t.scope]}, last used {when(t.lastUsed)}</span> <button type="button" className="btn btn-quiet btn-sm danger-text" onClick={() => void run(async () => { await connections.deleteToken(t.id); })}>Delete</button></li>)}</ul>
+          {shown && <div role="status"><strong>{shown.title}</strong><textarea className="field source-area" readOnly rows={2} value={shown.value} aria-label="New token" onFocus={(e) => e.currentTarget.select()} /> <button type="button" className="btn btn-secondary btn-sm" onClick={() => copy(shown.value)}>{t('Copy')}</button></div>}
+          {tokens === null ? <p className="muted">{t('Loading…')}</p> : tokens.length === 0 ? <p className="muted">No tokens yet.</p> : (
+            <ul className="plain-list" aria-label="Tokens">{tokens.map((tk) => <li key={tk.id}><strong>{tk.name}</strong> <span className="muted">{KIND[tk.scope]}, last used {when(tk.lastUsed)}</span> <button type="button" className="btn btn-quiet btn-sm danger-text" onClick={() => void run(async () => { await connections.deleteToken(tk.id); })}>{t('Delete')}</button></li>)}</ul>
           )}
           <details><summary>How to use a token</summary>
             <p className="muted"><strong>Add a note:</strong> <code>POST {origin}/api/v1/notes</code> with header <code>Authorization: Bearer TOKEN</code> and JSON <code>{'{"title":"…","text":"…","tags":["…"]}'}</code>.<br />
@@ -66,7 +68,7 @@ export function ConnectionsDialog() {
             <button type="submit" className="btn btn-primary">Add webhook</button>
           </form>
           {hooks === null ? null : hooks.length === 0 ? <p className="muted">No webhooks yet.</p> : (
-            <ul className="plain-list" aria-label="Webhooks">{hooks.map((h) => <li key={h.id}><code>{h.url}</code> <span className="muted">{h.failures >= 10 ? 'paused after failures' : h.lastStatus === null ? 'not called yet' : h.lastStatus >= 200 && h.lastStatus < 300 ? 'working' : `last answer ${h.lastStatus || 'no reply'}`}</span> <button type="button" className="btn btn-quiet btn-sm danger-text" onClick={() => void run(async () => { await connections.deleteHook(h.id); })}>Delete</button></li>)}</ul>
+            <ul className="plain-list" aria-label="Webhooks">{hooks.map((h) => <li key={h.id}><code>{h.url}</code> <span className="muted">{h.failures >= 10 ? 'paused after failures' : h.lastStatus === null ? 'not called yet' : h.lastStatus >= 200 && h.lastStatus < 300 ? 'working' : `last answer ${h.lastStatus || 'no reply'}`}</span> <button type="button" className="btn btn-quiet btn-sm danger-text" onClick={() => void run(async () => { await connections.deleteHook(h.id); })}>{t('Delete')}</button></li>)}</ul>
           )}
         </>
       )}
@@ -85,7 +87,7 @@ function MailIn() {
   return (
     <div>
       <h3 className="h-sub">Email a note to yourself</h3>
-      {a === null ? <p className="muted">Checking…</p> : !a.on ? (
+      {a === null ? <p className="muted">{t('Checking…')}</p> : !a.on ? (
         <p className="muted">This server does not receive mail. The server owner switches it on with INBOUND_SMTP_PORT and INBOUND_DOMAIN (see docs/INTEGRATIONS.md). Until then, forward mail through an inbound-mail service to the Inbox address shown under “How to use a token”.</p>
       ) : a.encrypted ? <p className="muted">Not available on an end-to-end encrypted account: the server would have to read the message.</p> : (
         <>
@@ -93,14 +95,14 @@ function MailIn() {
           {a.address ? (
             <>
               <div className="row-gap"><label className="sr-only" htmlFor="mail-addr">Your address</label><input id="mail-addr" className="field" readOnly value={a.address} onFocus={(e) => e.currentTarget.select()} />
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => void navigator.clipboard?.writeText(a.address ?? '').then(() => toast('Address copied', 'success'))}>Copy</button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => void navigator.clipboard?.writeText(a.address ?? '').then(() => toast('Address copied', 'success'))}>{t('Copy')}</button>
                 <button type="button" className="btn btn-quiet btn-sm" onClick={() => run('new')}>Make a new address</button>
-                <button type="button" className="btn btn-quiet btn-sm danger-text" onClick={() => run('off')}>Turn off</button></div>
+                <button type="button" className="btn btn-quiet btn-sm danger-text" onClick={() => run('off')}>{t('Turn off')}</button></div>
               <label className="label" htmlFor="mail-allow">Only accept mail from (one per line; empty means anyone)</label>
               <textarea id="mail-allow" className="field" rows={3} value={allow} onChange={(e) => setAllow(e.target.value)} placeholder={'me@example.com\n@myschool.org'} />
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => run('allow', { list: allow.split('\n') })}>Save the list</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => run('allow', { list: allow.split('\n') })}>{t('Save the list')}</button>
             </>
-          ) : <button type="button" className="btn btn-primary" onClick={() => run('new')}>Make my address</button>}
+          ) : <button type="button" className="btn btn-primary" onClick={() => run('new')}>{t('Make my address')}</button>}
         </>
       )}
       {err && <p className="field-error" role="alert">{err}</p>}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { t } from '../../i18n';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { Dialog } from '../../ui/Dialog';
@@ -141,7 +142,7 @@ export function PdfReader({ fileId, embedded = false }: { fileId: string; embedd
                     <span className={`pdf-dot hl-${h.color}`} aria-hidden="true" />
                     <button type="button" className="link-btn" onClick={() => setPage(h.page)}>Page {h.page}</button>
                     <span className="pdf-quote">{h.quote}{h.note && <em> — {h.note}</em>}</span>
-                    <button type="button" className="link-btn" aria-label={`Remove highlight on page ${h.page}`} onClick={() => { void updateFile(fileId, { highlights: highlights.filter((x) => x.id !== h.id) }); headRef.current?.focus(); }}>Remove</button>
+                    <button type="button" className="link-btn" aria-label={`Remove highlight on page ${h.page}`} onClick={() => { void updateFile(fileId, { highlights: highlights.filter((x) => x.id !== h.id) }); headRef.current?.focus(); }}>{t('Remove')}</button>
                   </li>
                 ))}
               </ul>

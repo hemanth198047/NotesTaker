@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { useStore } from '../../state/store';
 import { addFiles, closeDialog, downloadFile, fileUrl, removeFile, toast } from '../../state/actions';
@@ -21,7 +22,7 @@ export function VideoRecordDialog({ noteId }: { noteId: string }) {
   const save = async () => {
     if (!out) return;
     const ext = out.mime === 'video/mp4' ? 'mp4' : 'webm';
-    const metas = await addFiles(noteId, [new File([out.blob], `Video ${new Date().toLocaleString().replace(/[\\/:,]/g, '-')}.${ext}`, { type: out.mime })]);
+    const metas = await addFiles(noteId, [new File([out.blob], `Video ${new Date().toISOString().replace(/[\\/:,]/g, '-')}.${ext}`, { type: out.mime })]);
     if (metas[0]) { window.dispatchEvent(new CustomEvent('marginalia:insert-attach', { detail: { noteId, fileId: metas[0].id, name: metas[0].name, size: metas[0].size } })); toast('Video added to the note', 'success'); closeDialog(); }
   };
   return (
@@ -34,8 +35,8 @@ export function VideoRecordDialog({ noteId }: { noteId: string }) {
         <div className="media-actions">
           {!stream && !out && <button type="button" className="btn btn-primary" onClick={() => void open()}>Turn on camera</button>}
           {stream && !rec && <button type="button" className="btn btn-primary" onClick={begin}>Start recording</button>}
-          {rec && <button type="button" className="btn btn-danger" onClick={() => rec.stop()}>Stop</button>}
-          {out && <button type="button" className="btn btn-primary" onClick={() => void save()}>Add to the note</button>}
+          {rec && <button type="button" className="btn btn-danger" onClick={() => rec.stop()}>{t('Stop')}</button>}
+          {out && <button type="button" className="btn btn-primary" onClick={() => void save()}>{t('Add to the note')}</button>}
           {out && <button type="button" className="btn" onClick={() => setOut(null)}>Record again</button>}
         </div>
       </div>
@@ -51,9 +52,9 @@ export function VideoPlayDialog({ fileId }: { fileId: string }) {
   return (
     <Dialog title={meta.name} size="lg" onClose={closeDialog}>
       <div className="media-dialog">
-        {url ? <video className="vid" src={url} controls preload="metadata" aria-label={`Play ${meta.name}`} /> : <p className="muted">Loading…</p>}
+        {url ? <video className="vid" src={url} controls preload="metadata" aria-label={`Play ${meta.name}`} /> : <p className="muted">{t('Loading…')}</p>}
         <div className="media-actions">
-          <button type="button" className="btn" onClick={() => void downloadFile(fileId)}>Download</button>
+          <button type="button" className="btn" onClick={() => void downloadFile(fileId)}>{t('Download')}</button>
           <button type="button" className="btn btn-danger" onClick={() => { void removeFile(fileId); closeDialog(); }}>Delete video</button>
         </div>
       </div>

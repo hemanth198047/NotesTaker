@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { t } from '../../i18n';
+import { dateLocale } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { SecuritySection } from './SecuritySection';
 import { AccountTools } from './AccountTools';
@@ -6,7 +8,7 @@ import { Icon } from '../../ui/Icon';
 import { useStore, store } from '../../state/store';
 import { closeDialog, openDialog, syncNow, syncSignIn, syncSignOut, syncDeleteAccount, syncEnableEncryption, syncUnlock, syncSignInMfa, type MfaChallenge } from '../../state/actions';
 
-const when = (t: number | null) => (t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
+const when = (t: number | null) => (t ? new Date(t).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 const STATUS: Record<string, string> = { off: 'Not signed in', idle: 'Up to date', syncing: 'Syncing…', error: 'Problem', offline: 'Offline: changes are saved here and will sync when you are back online' };
 
 export function SyncDialog() {
@@ -61,7 +63,7 @@ export function SyncDialog() {
             <button type="submit" className="btn btn-primary" disabled={busy || !mfaCode}>{busy ? 'Checking…' : 'Continue'}</button>
             {mfa.methods.passkey && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void submitMfa(null, 'passkey')}>Use a passkey</button>}
             {mfa.methods.totp && <button type="button" className="btn btn-quiet" onClick={() => { setMfaKind(mfaKind === 'totp' ? 'recovery' : 'totp'); setMfaCode(''); setErr(null); }}>{mfaKind === 'totp' ? 'Use a recovery code' : 'Use my authenticator app'}</button>}
-            <button type="button" className="btn btn-quiet" onClick={() => { setMfa(null); setErr(null); }}>Back</button>
+            <button type="button" className="btn btn-quiet" onClick={() => { setMfa(null); setErr(null); }}>{t('Back')}</button>
           </div>
         </form>
       ) : !sync.account ? (
@@ -80,7 +82,7 @@ export function SyncDialog() {
           <p className="muted small" style={{ marginTop: 10 }}><Icon name="shield" size={14} /> Your notes are stored on the sync server in readable form. After you sign in you can turn on end-to-end encryption, so that the server stores only scrambled data.</p>
           <div className="dialog-foot" style={{ margin: '16px -22px -22px' }}>
             <span className="spacer" />
-            <button type="button" className="btn btn-quiet" onClick={closeDialog}>Close</button>
+            <button type="button" className="btn btn-quiet" onClick={closeDialog}>{t('Close')}</button>
             <button type="submit" className="btn btn-primary" disabled={busy || !email || password.length < 8}>{busy ? 'Working…' : mode === 'register' ? 'Create account and sync' : 'Sign in and sync'}</button>
           </div>
         </form>
@@ -90,12 +92,12 @@ export function SyncDialog() {
           <p className={sync.status === 'error' ? 'field-error' : 'muted'} role="status" aria-live="polite" id="sync-status">{STATUS[sync.status]}{sync.error ? `: ${sync.error}` : ''}</p>
           <p className="muted small">Last synced: {when(sync.last)}. Changes waiting to upload: {sync.pending}.</p>
           <div className="set-row">
-            <div><strong>Sync now</strong><p className="muted">This also happens when you open the app, come back online, and shortly after each edit. Browsers on iPhone cannot sync in the background, so keep the app open for a moment after editing.</p></div>
+            <div><strong>{t('Sync now')}</strong><p className="muted">This also happens when you open the app, come back online, and shortly after each edit. Browsers on iPhone cannot sync in the background, so keep the app open for a moment after editing.</p></div>
             <button type="button" className="btn btn-primary" onClick={() => void syncNow()} disabled={sync.status === 'syncing'}><Icon name="refresh" size={18} /> Sync now</button>
           </div>
           <div className="set-row">
             <div><strong>Sign out of sync</strong><p className="muted">Stops syncing on this device. Your notes stay here and on the server.</p></div>
-            <button type="button" className="btn btn-secondary" onClick={() => void syncSignOut()}>Sign out</button>
+            <button type="button" className="btn btn-secondary" onClick={() => void syncSignOut()}>{t('Sign out')}</button>
           </div>
           <SecuritySection />
           <div className="set-row">
@@ -108,7 +110,7 @@ export function SyncDialog() {
               <input id="sync-del-pass" className="field" type="password" autoComplete="current-password" value={delPass} onChange={(e) => setDelPass(e.target.value)} required aria-invalid={!!delErr || undefined} />
               {delErr && <p className="field-error" role="alert">{delErr}</p>}
               <div className="row" style={{ marginTop: 10, gap: 8 }}>
-                <button type="button" className="btn btn-quiet" onClick={() => { setDel(false); setDelPass(''); setDelErr(null); }}>Cancel</button>
+                <button type="button" className="btn btn-quiet" onClick={() => { setDel(false); setDelPass(''); setDelErr(null); }}>{t('Cancel')}</button>
                 <button type="submit" className="btn btn-danger" disabled={busy || !delPass}>{busy ? 'Deleting…' : 'Delete everything on the server'}</button>
               </div>
             </form>
@@ -119,11 +121,11 @@ export function SyncDialog() {
               <p><strong>Encryption is on. Save your recovery key now.</strong> It is the only way back in if you forget your passphrase, and it is shown only once. Nobody, including this server, can recover your notes without the passphrase or this key.</p>
               <p><code id="recovery-key" style={{ fontSize: 16, wordBreak: 'break-all', userSelect: 'all' }}>{recovery}</code></p>
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-secondary" onClick={() => void navigator.clipboard?.writeText(recovery)}>Copy</button>
+                <button type="button" className="btn btn-secondary" onClick={() => void navigator.clipboard?.writeText(recovery)}>{t('Copy')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([`Marginalia recovery key\n${recovery}\n`], { type: 'text/plain' })); a.download = 'Marginalia recovery key.txt'; a.click(); URL.revokeObjectURL(a.href); }}>Download as a file</button>
               </div>
               <label className="check" style={{ marginTop: 10, display: 'flex', gap: 8 }}><input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} /> I have saved my recovery key somewhere safe</label>
-              <button type="button" className="btn btn-primary" style={{ marginTop: 10 }} disabled={!saved} onClick={() => { setRecovery(null); setSaved(false); }}>Done</button>
+              <button type="button" className="btn btn-primary" style={{ marginTop: 10 }} disabled={!saved} onClick={() => { setRecovery(null); setSaved(false); }}>{t('Done')}</button>
             </div>
           ) : sync.encryption === 'on' ? (
             <p className="muted"><Icon name="shield" size={14} /> On. Your notes, notebooks, canvases, flashcards and attachments are encrypted on this device before they are sent, and the server stores only ciphertext. Still visible to the server: that you have an account, how many records and files you have, their sizes, ids and when they changed. Backups you download are <strong>not</strong> encrypted.</p>

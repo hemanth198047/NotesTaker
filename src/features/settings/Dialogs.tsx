@@ -252,9 +252,9 @@ export function NotebookDialog({ id, parentId: initialParent }: { id: string | n
   };
   return (
     <Dialog title={id ? 'Edit notebook' : initialParent ? 'New sub-notebook' : 'New notebook'} size="sm" onClose={closeDialog}
-      footer={<><span className="spacer" /><button type="button" className="btn btn-secondary" onClick={closeDialog}>Cancel</button><button type="button" className="btn btn-primary" onClick={submit}>{id ? 'Save' : 'Create'}</button></>}>
+      footer={<><span className="spacer" /><button type="button" className="btn btn-secondary" onClick={closeDialog}>{t('Cancel')}</button><button type="button" className="btn btn-primary" onClick={submit}>{id ? 'Save' : 'Create'}</button></>}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <label className="field-label" htmlFor="nb-name">Name</label>
+        <label className="field-label" htmlFor="nb-name">{t('Name')}</label>
         <input id="nb-name" data-autofocus className="field" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Organic Chemistry" autoComplete="off" aria-invalid={!!err} aria-describedby={err ? 'nb-err' : undefined} />
         {err && <p id="nb-err" className="field-error">{err}</p>}
         <label className="field-label spaced" htmlFor="nb-parent">Inside</label>
@@ -265,7 +265,7 @@ export function NotebookDialog({ id, parentId: initialParent }: { id: string | n
           ))}
         </select>
         <fieldset className="hue-set">
-          <legend className="field-label">Colour</legend>
+          <legend className="field-label">{t('Colour')}</legend>
           <div className="hues" role="radiogroup" aria-label="Notebook colour">
             {NOTEBOOK_HUES.map((h, i) => (
               <button key={h.name} type="button" role="radio" aria-checked={hue === i} aria-label={h.name} title={h.name} className={`hue${hue === i ? ' on' : ''}`} style={{ background: `var(--hue-${i})` }} onClick={() => setHue(i)}>
@@ -298,7 +298,7 @@ export function NoteColorDialog({ ids }: { ids: string[] }) {
   const current = useStore((s) => (ids.length === 1 ? s.notes[ids[0]]?.color ?? null : null));
   return (
     <Dialog title={ids.length > 1 ? `Colour ${ids.length} notes` : 'Note colour'} size="sm" onClose={closeDialog}
-      footer={<><span className="spacer" /><button type="button" className="btn btn-secondary" onClick={closeDialog}>Done</button></>}>
+      footer={<><span className="spacer" /><button type="button" className="btn btn-secondary" onClick={closeDialog}>{t('Done')}</button></>}>
       <p className="muted">A colour helps you spot a note in the list. Its name is shown too, so it never relies on colour alone.</p>
       <SwatchPicker label="Note colour" value={current} onPick={(c) => { setNoteColor(ids, c); }} />
     </Dialog>
@@ -311,8 +311,8 @@ export function TagStyleDialog({ path }: { path: string }) {
   const icon = style?.icon ?? null;
   return (
     <Dialog title={`Appearance of #${path}`} size="sm" onClose={closeDialog}
-      footer={<><button type="button" className="btn btn-quiet" onClick={() => setTagStyle(path, null)}>Reset</button><span className="spacer" /><button type="button" className="btn btn-secondary" onClick={closeDialog}>Done</button></>}>
-      <p className="field-label">Colour</p>
+      footer={<><button type="button" className="btn btn-quiet" onClick={() => setTagStyle(path, null)}>Reset</button><span className="spacer" /><button type="button" className="btn btn-secondary" onClick={closeDialog}>{t('Done')}</button></>}>
+      <p className="field-label">{t('Colour')}</p>
       <SwatchPicker label="Tag colour" value={color} onPick={(c) => setTagStyle(path, { color: c, icon })} />
       <p className="field-label spaced">Icon</p>
       <div className="swatches" role="radiogroup" aria-label="Tag icon">
@@ -330,7 +330,7 @@ export function BulkTagDialog({ ids }: { ids: string[] }) {
   const submit = () => { const tags = normalizeTags(text.split(/[\s,]+/).filter(Boolean)); if (!tags.length) return; bulkAddTags(ids, tags); closeDialog(); };
   return (
     <Dialog title={`Add tags to ${ids.length} note${ids.length === 1 ? '' : 's'}`} size="sm" onClose={closeDialog}
-      footer={<><span className="spacer" /><button type="button" className="btn btn-secondary" onClick={closeDialog}>Cancel</button><button type="button" className="btn btn-primary" onClick={submit} disabled={!normalizeTags(text.split(/[\s,]+/).filter(Boolean)).length}>Add tags</button></>}>
+      footer={<><span className="spacer" /><button type="button" className="btn btn-secondary" onClick={closeDialog}>{t('Cancel')}</button><button type="button" className="btn btn-primary" onClick={submit} disabled={!normalizeTags(text.split(/[\s,]+/).filter(Boolean)).length}>Add tags</button></>}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label className="field-label" htmlFor="bulk-tags">Tags, separated by spaces</label>
         <input id="bulk-tags" data-autofocus className="field" value={text} onChange={(e) => setText(e.target.value)} placeholder="exam chem/organic" autoComplete="off" />
@@ -377,7 +377,7 @@ export function TemplatesDialog() {
 export function ConfirmDialog({ title, body, confirmLabel, danger, run }: { title: string; body: string; confirmLabel: string; danger?: boolean; run: () => void }) {
   return (
     <Dialog title={title} size="sm" onClose={closeDialog}
-      footer={<><span className="spacer" /><button type="button" className="btn btn-secondary" data-autofocus onClick={closeDialog}>Cancel</button>
+      footer={<><span className="spacer" /><button type="button" className="btn btn-secondary" data-autofocus onClick={closeDialog}>{t('Cancel')}</button>
         <button type="button" className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} onClick={() => { closeDialog(); run(); }}>{confirmLabel}</button></>}>
       <p>{body}</p>
     </Dialog>

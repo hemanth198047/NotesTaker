@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { useStore } from '../../state/store';
 import { closeDialog, downloadFile, editorCommand, fileUrl, removeFile, setSpeechOk, toast } from '../../state/actions';
@@ -19,7 +20,7 @@ export function AudioDialog({ fileId }: { fileId: string }) {
   return (
     <Dialog title={meta.name} size="lg" onClose={closeDialog}>
       <div className="media-dialog">
-        {url ? <audio ref={el} src={url} controls preload="metadata" aria-label={`Play ${meta.name}`} onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)} className="audio-big" /> : <p className="muted" role="status">Loading…</p>}
+        {url ? <audio ref={el} src={url} controls preload="metadata" aria-label={`Play ${meta.name}`} onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)} className="audio-big" /> : <p className="muted" role="status">{t('Loading…')}</p>}
         <p className="muted">{meta.duration ? `Length ${formatClock(meta.duration)}. ` : ''}Saved on this device only.</p>
         <section aria-label="Typed while recording">
           <h3 className="pdf-h">Typed while recording ({marks.length})</h3>
@@ -51,7 +52,7 @@ export function SpeechConsentDialog({ then }: { then: 'dictate' | 'record' }) {
     <Dialog title="Turn on speech recognition?" size="sm" onClose={closeDialog}
       footer={<>
         {then === 'record' && <button type="button" className="btn" onClick={() => go('record-plain')}>Record without transcript</button>}
-        <button type="button" className="btn" onClick={closeDialog}>Not now</button>
+        <button type="button" className="btn" onClick={closeDialog}>{t('Not now')}</button>
         <button type="button" className="btn btn-primary" data-autofocus onClick={() => { setSpeechOk(true); go(then); }}>Allow speech recognition</button>
       </>}>
       <p>Dictation and transcripts use your browser’s speech recognition. <strong>In Chrome and Edge, the audio is sent to Google or Microsoft to be turned into text.</strong> Safari may also use Apple’s servers. Marginalia itself sends nothing.</p>

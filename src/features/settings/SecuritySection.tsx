@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { t } from '../../i18n';
 import { Icon } from '../../ui/Icon';
 import { security, type MfaStatus } from '../../state/actions';
 import { passkeysSupported } from '../../sync/engine';
@@ -33,7 +34,7 @@ export function SecuritySection() {
   return (
     <section aria-labelledby="sync-2fa">
       <h3 style={{ marginTop: 18 }} id="sync-2fa">Two-step sign-in</h3>
-      {!st && !err && <p className="muted" role="status">Checking…</p>}
+      {!st && !err && <p className="muted" role="status">{t('Checking…')}</p>}
       {st && !codes && (
         <p className="muted">{on ? <><Icon name="shield" size={14} /> On. Signing in needs your password and a second step. {st.recoveryLeft} recovery code{st.recoveryLeft === 1 ? '' : 's'} left.</> : 'Off. Add an authenticator app or a passkey so a stolen password alone cannot open your sync account. This protects the account on the server; it does not replace the encryption passphrase.'}</p>
       )}
@@ -41,7 +42,7 @@ export function SecuritySection() {
         <div className="danger-box" role="group" aria-label="Recovery codes">
           <p><strong>Save these recovery codes.</strong> Each works once if you lose your phone or passkey. They are shown only now.</p>
           <ul id="recovery-codes" style={{ columns: 2, listStyle: 'none', padding: 0, fontFamily: 'monospace', fontSize: 15 }}>{codes.map((c) => <li key={c}>{c}</li>)}</ul>
-          <button type="button" className="btn btn-secondary" onClick={() => void navigator.clipboard?.writeText(codes.join('\n'))}>Copy</button>
+          <button type="button" className="btn btn-secondary" onClick={() => void navigator.clipboard?.writeText(codes.join('\n'))}>{t('Copy')}</button>
           <label className="check" style={{ display: 'flex', gap: 8, marginTop: 10 }}><input type="checkbox" checked={savedCodes} onChange={(e) => setSavedCodes(e.target.checked)} /> I have saved my recovery codes</label>
           <button type="button" className="btn btn-primary" style={{ marginTop: 10 }} disabled={!savedCodes} onClick={() => setCodes(null)}>Done with recovery codes</button>
         </div>
@@ -56,13 +57,13 @@ export function SecuritySection() {
               <p className="muted small">On a phone you can also <a href={setup.uri}>open this link in the app</a>.</p>
               <label className="field-label" htmlFor="totp-code">6-digit code</label>
               <input id="totp-code" className="field" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} aria-invalid={!!err || undefined} />
-              <div className="row" style={{ gap: 8, marginTop: 10 }}><button type="button" className="btn btn-quiet" onClick={() => setSetup(null)}>Cancel</button><button type="submit" className="btn btn-primary" disabled={busy || code.length !== 6}>Turn on two-step</button></div>
+              <div className="row" style={{ gap: 8, marginTop: 10 }}><button type="button" className="btn btn-quiet" onClick={() => setSetup(null)}>{t('Cancel')}</button><button type="submit" className="btn btn-primary" disabled={busy || code.length !== 6}>Turn on two-step</button></div>
             </form>
           )}
-          {st.totp && <p className="row" style={{ gap: 8, alignItems: 'center' }}><span>Authenticator app: on</span><button type="button" className="btn btn-quiet" onClick={() => setAsk({ kind: 'disable' })}>Remove</button></p>}
+          {st.totp && <p className="row" style={{ gap: 8, alignItems: 'center' }}><span>Authenticator app: on</span><button type="button" className="btn btn-quiet" onClick={() => setAsk({ kind: 'disable' })}>{t('Remove')}</button></p>}
           <h4 style={{ margin: '12px 0 4px' }}>Passkeys</h4>
           {st.passkeys.length === 0 ? <p className="muted small">None yet.</p> : (
-            <ul className="activity" aria-label="Passkeys">{st.passkeys.map((p) => <li key={p.id}>{p.name} <span className="muted small">added {new Date(p.created).toLocaleDateString()}</span> <button type="button" className="btn btn-quiet" aria-label={`Remove passkey ${p.name}`} onClick={() => setAsk({ kind: 'passkey', id: p.id })}>Remove</button></li>)}</ul>
+            <ul className="activity" aria-label="Passkeys">{st.passkeys.map((p) => <li key={p.id}>{p.name} <span className="muted small">added {new Date(p.created).toLocaleDateString()}</span> <button type="button" className="btn btn-quiet" aria-label={`Remove passkey ${p.name}`} onClick={() => setAsk({ kind: 'passkey', id: p.id })}>{t('Remove')}</button></li>)}</ul>
           )}
           {passkeysSupported() ? (
             <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
@@ -75,7 +76,7 @@ export function SecuritySection() {
             <form onSubmit={askDone} className="danger-box" aria-label="Confirm with your password">
               <label className="field-label" htmlFor="sec-pw">Your account password</label>
               <input id="sec-pw" className="field" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
-              <div className="row" style={{ gap: 8, marginTop: 10 }}><button type="button" className="btn btn-quiet" onClick={() => { setAsk(null); setPw(''); }}>Cancel</button><button type="submit" className="btn btn-primary" disabled={busy || !pw}>{ask.kind === 'codes' ? 'Make new codes' : 'Remove'}</button></div>
+              <div className="row" style={{ gap: 8, marginTop: 10 }}><button type="button" className="btn btn-quiet" onClick={() => { setAsk(null); setPw(''); }}>{t('Cancel')}</button><button type="submit" className="btn btn-primary" disabled={busy || !pw}>{ask.kind === 'codes' ? 'Make new codes' : 'Remove'}</button></div>
             </form>
           )}
         </>

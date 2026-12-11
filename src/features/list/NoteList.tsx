@@ -192,7 +192,7 @@ function NotesListInner() {
         <div className="filter-panel" role="group" aria-label="Filter notes">
           <fieldset><legend>Edited</legend>{(Object.keys(AGE_LABELS) as Age[]).map((a) => <button key={a} type="button" className={`fchip${filter.age === a ? ' on' : ''}`} aria-pressed={filter.age === a} onClick={() => setFilter({ ...filter, age: filter.age === a ? null : a })}>{AGE_LABELS[a]}</button>)}</fieldset>
           <fieldset><legend>Contains</legend>{(Object.keys(KIND_LABELS) as ContentKind[]).map((k) => <button key={k} type="button" className={`fchip${filter.kind === k ? ' on' : ''}`} aria-pressed={filter.kind === k} onClick={() => setFilter({ ...filter, kind: filter.kind === k ? null : k })}>{KIND_LABELS[k]}</button>)}</fieldset>
-          <fieldset><legend>Colour</legend>{SWATCHES.map((s) => <button key={s.id} type="button" className={`fchip${filter.color === s.id ? ' on' : ''}`} aria-pressed={filter.color === s.id} onClick={() => setFilter({ ...filter, color: filter.color === s.id ? null : s.id })}><span className="nb-dot" style={{ background: `var(--sw-${s.id})` }} aria-hidden="true" />{s.name}</button>)}</fieldset>
+          <fieldset><legend>{t('Colour')}</legend>{SWATCHES.map((s) => <button key={s.id} type="button" className={`fchip${filter.color === s.id ? ' on' : ''}`} aria-pressed={filter.color === s.id} onClick={() => setFilter({ ...filter, color: filter.color === s.id ? null : s.id })}><span className="nb-dot" style={{ background: `var(--sw-${s.id})` }} aria-hidden="true" />{s.name}</button>)}</fieldset>
         </div>
       )}
       {isFiltering(filter) && count === 0 && ready && all.length > 0 && <p className="list-note"><Icon name="info" size={16} /> No notes match these filters.</p>}

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { t } from '../../i18n';
+import { dateLocale } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { useStore } from '../../state/store';
 import { ai, closeDialog, openDialog, openNote, toast } from '../../state/actions';
@@ -54,8 +56,8 @@ export function AiDialog({ noteId, selection }: { noteId?: string; selection?: s
 
   return (
     <Dialog title="AI assistant" size="lg" onClose={closeDialog}>
-      {!account ? (<><p>The assistant runs through your sync server, which holds the AI key. Sign in to it first.</p><button type="button" className="btn btn-primary" onClick={() => openDialog({ kind: 'sync' })}>Open Sync</button></>)
-        : st === undefined ? <p className="muted">Checking…</p>
+      {!account ? (<><p>The assistant runs through your sync server, which holds the AI key. Sign in to it first.</p><button type="button" className="btn btn-primary" onClick={() => openDialog({ kind: 'sync' })}>{t('Open Sync')}</button></>)
+        : st === undefined ? <p className="muted">{t('Checking…')}</p>
         : !st?.on ? <p>AI is not set up on this server. Whoever runs it sets <code>AI_API_KEY</code> (and optionally <code>AI_PROVIDER</code>, <code>AI_MODEL</code>, <code>AI_BASE_URL</code>); see docs/AI.md. Nothing is sent anywhere until then.</p>
         : (
           <>
@@ -70,7 +72,7 @@ export function AiDialog({ noteId, selection }: { noteId?: string; selection?: s
             {mode === 'cards' && <p className="muted">Up to 10 question and answer cards from {scope}. You choose which to keep. AI can get facts wrong: check each card.</p>}
             {mode === 'tags' && <p className="muted">Suggests tags, preferring the ones you already use.</p>}
 
-            <details open={!consent}><summary>{needsText ? `What will be sent (${sent.length.toLocaleString()} characters from ${scope})` : `What will be sent (short passages from ${sources} matching note${sources === 1 ? '' : 's'}, found on this device)`}</summary>
+            <details open={!consent}><summary>{needsText ? `What will be sent (${sent.length.toLocaleString(dateLocale())} characters from ${scope})` : `What will be sent (short passages from ${sources} matching note${sources === 1 ? '' : 's'}, found on this device)`}</summary>
               <p className="muted">{st.provider} ({st.model}) receives this text through your sync server, which does not keep it. {needsText ? 'Nothing else from your notes is included.' : 'Locked and trashed notes are never included.'}</p>
               {needsText ? <pre className="source-area" tabIndex={0} aria-label="Text to be sent">{sent.slice(0, 1500)}{sent.length > 1500 ? '…' : ''}</pre> : <ul className="plain-list">{ai.passages(question).map((p) => <li key={p.id}>{p.title}</li>)}</ul>}
               {note && sent.length >= 20_000 && <p className="muted">Only the first 20,000 characters are sent.</p>}
@@ -84,8 +86,8 @@ export function AiDialog({ noteId, selection }: { noteId?: string; selection?: s
               <div role="status"><h3 className="h-sub">Result</h3><p className="ai-out">{out}</p>
                 <p className="muted">AI can be wrong. Check anything that matters.</p>
                 <div className="row-gap">
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => void navigator.clipboard?.writeText(out).then(() => toast('Copied', 'success'))}>Copy</button>
-                  {noteId && <button type="button" className="btn btn-primary btn-sm" onClick={() => { ai.insert(noteId, out.split(/\n+/).filter(Boolean)); toast('Added to the end of the note', 'success'); closeDialog(); }}>Add to the note</button>}
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => void navigator.clipboard?.writeText(out).then(() => toast('Copied', 'success'))}>{t('Copy')}</button>
+                  {noteId && <button type="button" className="btn btn-primary btn-sm" onClick={() => { ai.insert(noteId, out.split(/\n+/).filter(Boolean)); toast('Added to the end of the note', 'success'); closeDialog(); }}>{t('Add to the note')}</button>}
                 </div>
                 {cites.length > 0 && <><p className="muted">Looked in:</p><ul className="plain-list">{cites.map((c, i) => <li key={c.id}>[{i + 1}] <button type="button" className="btn btn-quiet btn-sm" onClick={() => { closeDialog(); openNote(c.id); }}>{c.title}</button></li>)}</ul></>}
               </div>

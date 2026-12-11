@@ -1,4 +1,7 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from 'react';
+import { applyUpdate, canInstall, isStandalone, onInstallChange, promptInstall } from './pwa';
+import { t } from '../i18n';
+import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { store, useStore } from '../state/store';
 import {
   closeNote, go, goView, handleRouteChange, init, newNote, receiveShare, openDialog, openNote, setOnline, toggleFocus,
@@ -34,7 +37,6 @@ import { BulkMoveDialog, BulkTagDialog, ConfirmDialog, NoteColorDialog, Notebook
 import { Welcome } from '../features/onboarding/Welcome';
 import { Toasts } from '../ui/Toasts';
 import { Icon } from '../ui/Icon';
-import { applyUpdate } from './pwa';
 import { LecturePane } from '../features/media/LecturePane';
 import { AudioDialog, SpeechConsentDialog } from '../features/media/AudioDialog';
 import { ImageDialog } from '../features/media/ImageDialog';
@@ -86,14 +88,34 @@ function useGlobalKeys() {
 }
 const currentNoteId = () => store.get().route.noteId ?? '';
 
+const INSTALL_KEY = 'marginalia-install-dismissed';
+/** L05: a polite, one-time offer to install. Chromium gives a prompt we can trigger; iPhone and iPad only have the Share sheet, so we say where it is. */
+function InstallOffer() {
+  const installable = useSyncExternalStore(onInstallChange, canInstall, () => false);
+  const welcomeDone = useStore((s) => s.prefs.welcomeDone);
+  const [gone, setGone] = useState(() => { try { return localStorage.getItem(INSTALL_KEY) === '1'; } catch { return false; } });
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (gone || !welcomeDone || isStandalone() || (!installable && !ios)) return null;
+  const dismiss = () => { setGone(true); try { localStorage.setItem(INSTALL_KEY, '1'); } catch { /* private mode */ } };
+  return (
+    <div className="banner banner-info" role="region" aria-label={t('Install the app')}>
+      <Icon name="info" size={18} />
+      <span>{installable ? t('Install Marginalia to open it in its own window and use it offline.') : t('To install on this device, tap Share, then “Add to Home Screen”.')}</span>
+      {installable && <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void promptInstall().then(dismiss); }}>{t('Install')}</button>}
+      <button type="button" className="btn btn-quiet btn-sm" onClick={dismiss}>{t('Not now')}</button>
+    </div>
+  );
+}
+
 function Banners() {
   const online = useStore((s) => s.online);
   const update = useStore((s) => s.updateReady);
   const warn = useStore((s) => s.storageWarning);
   return (
     <div className="banners">
-      {!online && <div className="banner banner-info" role="status"><Icon name="offline" size={18} /><span><strong>You're offline.</strong> Everything still works. Changes stay on this device.</span></div>}
-      {update && <div className="banner banner-info" role="status"><Icon name="info" size={18} /><span>A new version is ready.</span><button type="button" className="btn btn-secondary btn-sm" onClick={applyUpdate}>Reload to update</button></div>}
+      {!online && <div className="banner banner-info" role="status"><Icon name="offline" size={18} /><span><strong>{t("You're offline.")}</strong> {t('Everything still works. Changes stay on this device.')}</span></div>}
+      {update && <div className="banner banner-info" role="status"><Icon name="info" size={18} /><span>{t('A new version is ready.')}</span><button type="button" className="btn btn-secondary btn-sm" onClick={applyUpdate}>{t('Reload to update')}</button></div>}
+      <InstallOffer />
       {warn && <div className="banner banner-warn" role="alert"><Icon name="alert" size={18} /><span>{warn}</span></div>}
     </div>
   );
@@ -109,7 +131,7 @@ function TabBar() {
       {tab(routeHref({ kind: 'all' }), 'notes', 'Notes', !['search', 'library'].includes(view))}
       {tab(routeHref({ kind: 'search', q: '' }), 'search', 'Search', view === 'search')}
       {tab(routeHref({ kind: 'library' }), 'folder', 'Library', view === 'library')}
-      <button type="button" className="tab" onClick={() => openDialog({ kind: 'settings' })}><Icon name="settings" size={22} /><span>Settings</span></button>
+      <button type="button" className="tab" onClick={() => openDialog({ kind: 'settings' })}><Icon name="settings" size={22} /><span>{t('Settings')}</span></button>
     </nav>
   );
 }
@@ -186,7 +208,7 @@ function MainPane() {
       return (
         <div className="lecture-tabs">
           <div className="seg" role="tablist" aria-label="Lecture view">
-            <button type="button" role="tab" aria-selected={lectureTab === 'notes'} className={lectureTab === 'notes' ? 'on' : ''} onClick={() => setLectureTab('notes')}>Notes</button>
+            <button type="button" role="tab" aria-selected={lectureTab === 'notes'} className={lectureTab === 'notes' ? 'on' : ''} onClick={() => setLectureTab('notes')}>{t('Notes')}</button>
             <button type="button" role="tab" aria-selected={lectureTab === 'materials'} className={lectureTab === 'materials' ? 'on' : ''} onClick={() => setLectureTab('materials')}>Slides and audio</button>
           </div>
           <div hidden={lectureTab !== 'notes'} className="lecture-tab-body"><EditorPane key={`${note.id}:${epoch}`} note={note} /></div>
@@ -196,7 +218,7 @@ function MainPane() {
     }
     const second = split && wide && split.id !== note.id ? split : undefined;
     if (second) return <div className="split"><EditorPane key={`${note.id}:${epoch}`} note={note} /><EditorPane key={`s-${second.id}:${epoch}`} note={second} secondary /></div>;
-    return <EditorPane key={`${note.id}:${epoch}`} note={note} />;
+    return <ErrorBoundary kind="pane" resetKey={note.id}><EditorPane key={`${note.id}:${epoch}`} note={note} /></ErrorBoundary>;
   }
   if (noteId) {
     return (
@@ -204,7 +226,7 @@ function MainPane() {
         <Icon name="alert" size={28} />
         <h2>We couldn't find that note</h2>
         <p>It may have been deleted, or the link is from another device.</p>
-        <button type="button" className="btn btn-secondary" onClick={() => goView({ kind: 'all' })}>Go to all notes</button>
+        <button type="button" className="btn btn-secondary" onClick={() => goView({ kind: 'all' })}>{t('Go to all notes')}</button>
       </div>
     );
   }
@@ -216,7 +238,7 @@ function MainPane() {
       <div className="empty-art"><Icon name="notes" size={28} /></div>
       <h2>Pick a note, or start a new one</h2>
       <p>Press <kbd className="kbd">N</kbd> for a new note or <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">K</kbd> to jump anywhere.</p>
-      <button type="button" className="btn btn-primary" onClick={() => openDialog({ kind: 'templates' })}><Icon name="plus" size={18} /> New note</button>
+      <button type="button" className="btn btn-primary" onClick={() => openDialog({ kind: 'templates' })}><Icon name="plus" size={18} /> {t("New note")}</button>
     </div>
   );
 }
@@ -250,7 +272,7 @@ export function App() {
         <h1>{BRAND.name} can't open its storage</h1>
         <p>Your browser blocked local storage, which is where notes are kept. This usually happens in private windows or when site data is disabled.</p>
         <p className="muted">{loadError}</p>
-        <button type="button" className="btn btn-primary" onClick={() => location.reload()}>Try again</button>
+        <button type="button" className="btn btn-primary" onClick={() => location.reload()}>{t('Try again')}</button>
       </main>
     );
   }

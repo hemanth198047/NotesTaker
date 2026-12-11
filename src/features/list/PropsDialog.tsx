@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { useStore } from '../../state/store';
 import { addProp, closeDialog, deleteProp, updateProp, openDialog } from '../../state/actions';
@@ -32,9 +33,9 @@ export function PropsDialog() {
           <label>Type <select value={type} onChange={(e) => setType(e.target.value as PropType)}>{PROP_TYPES.map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}</select></label>
           {type === 'rollup' && (
             <div className="row-gap">
-              <label>Related notes from <select value={relId} onChange={(e) => setRelId(e.target.value)}><option value="">Choose…</option>{defs.filter((d) => d.type === 'relation').map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+              <label>Related notes from <select value={relId} onChange={(e) => setRelId(e.target.value)}><option value="">{t('Choose…')}</option>{defs.filter((d) => d.type === 'relation').map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
               <label>Calculate <select value={fn} onChange={(e) => setFn(e.target.value)}>{ROLLUP_FNS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></label>
-              {fn !== 'count' && <label>of the number property <select value={tgtId} onChange={(e) => setTgtId(e.target.value)}><option value="">Choose…</option>{defs.filter((d) => d.type === 'number').map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
+              {fn !== 'count' && <label>of the number property <select value={tgtId} onChange={(e) => setTgtId(e.target.value)}><option value="">{t('Choose…')}</option>{defs.filter((d) => d.type === 'number').map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
               {defs.every((d) => d.type !== 'relation') && <p className="muted">Add a “Related notes” property first.</p>}
             </div>)}
           {choiceLike && <label>Choices, one per line <textarea rows={3} value={options} onChange={(e) => setOptions(e.target.value)} placeholder={'To do\nDoing\nDone'} /></label>}

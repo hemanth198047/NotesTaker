@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { useStore } from '../../state/store';
 import { closeDialog, lockNote } from '../../state/actions';
@@ -17,7 +18,7 @@ export function LockDialog({ id }: { id: string }) {
         {err && <p className="field-error" role="alert">{err}</p>}
         <div className="dialog-foot" style={{ margin: '16px -22px -22px' }}>
           <span className="spacer" />
-          <button type="button" className="btn btn-quiet" onClick={closeDialog}>Cancel</button>
+          <button type="button" className="btn btn-quiet" onClick={closeDialog}>{t('Cancel')}</button>
           <button type="submit" className="btn btn-primary" disabled={busy || !pass}>{busy ? 'Locking…' : 'Lock note'}</button>
         </div>
       </form>

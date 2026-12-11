@@ -1,11 +1,12 @@
 import { useState } from 'react';
+import { dateLocale } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { useStore } from '../../state/store';
 import { closeDialog, setReminder, notifyPermission, openNote } from '../../state/actions';
 import { presetTimes, reminderOf, upcomingReminders } from '../../domain/reminders';
 
 const local = (t: number) => { const d = new Date(t - new Date(t).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
-const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const when = (t: number) => new Date(t).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 
 /** Remind me about a note (G04), and a list of the reminders waiting. */
 export function RemindDialog({ id }: { id: string }) {

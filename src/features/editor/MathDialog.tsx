@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t } from '../../i18n';
 import type { Editor } from '@tiptap/react';
 import { Dialog } from '../../ui/Dialog';
 import { renderLatex } from '../../editor/math';
@@ -27,10 +28,10 @@ export function MathDialog({ editor, pos, initial, block, onClose }: { editor: E
   return (
     <Dialog title={block ? 'Formula (block)' : 'Formula'} size="md" onClose={cancel}
       footer={<>
-        {initial && <button type="button" className="btn btn-quiet danger-text" onClick={remove}>Remove</button>}
+        {initial && <button type="button" className="btn btn-quiet danger-text" onClick={remove}>{t('Remove')}</button>}
         <span className="spacer" />
-        <button type="button" className="btn btn-secondary" onClick={cancel}>Cancel</button>
-        <button type="button" className="btn btn-primary" onClick={save}>Save</button>
+        <button type="button" className="btn btn-secondary" onClick={cancel}>{t('Cancel')}</button>
+        <button type="button" className="btn btn-primary" onClick={save}>{t('Save')}</button>
       </>}>
       <label className="field-label" htmlFor="latex-src">LaTeX</label>
       <textarea id="latex-src" data-autofocus className="field mono" rows={4} value={latex} maxLength={MAX_LATEX} spellCheck={false} autoComplete="off"

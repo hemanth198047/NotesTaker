@@ -50,7 +50,7 @@ function TagRow({ node, current, depth }: { node: TagNode; current: View; depth:
           <span className="nav-count">{node.count}</span>
         </a>
         <MenuButton label={`Options for tag ${node.name}`} buttonClassName="icon-btn small nb-more" items={[
-          { label: 'Colour and icon', icon: 'edit', onSelect: () => openDialog({ kind: 'tagStyle', path: node.path }) },
+          { label: t('Colour and icon'), icon: 'edit', onSelect: () => openDialog({ kind: 'tagStyle', path: node.path }) },
         ]} />
       </div>
       {open && node.children.length > 0 && <ul className="tag-children">{node.children.map((c) => <TagRow key={c.path} node={c} current={current} depth={depth + 1} />)}</ul>}
@@ -72,10 +72,10 @@ function NotebookRow({ node, current, counts }: { node: NotebookNode; current: V
         ) : <span className="twisty-spacer" />}
         <NavLink view={{ kind: 'notebook', id: b.id }} label={b.name} count={counts[b.id]} current={current} dot={`var(--hue-${b.hue % 8})`} />
         <MenuButton label={`Options for ${b.name}`} buttonClassName="icon-btn small nb-more" items={[
-          { label: 'Add sub-notebook', icon: 'plus', disabled: node.depth + 1 >= 4, hint: node.depth + 1 >= 4 ? 'Max depth' : undefined, onSelect: () => openDialog({ kind: 'notebook', id: null, parentId: b.id }) },
+          { label: t('Add sub-notebook'), icon: 'plus', disabled: node.depth + 1 >= 4, hint: node.depth + 1 >= 4 ? 'Max depth' : undefined, onSelect: () => openDialog({ kind: 'notebook', id: null, parentId: b.id }) },
           { label: b.spaceId ? 'Sharing…' : 'Share with people…', icon: 'share', onSelect: () => openDialog({ kind: 'shareNotebook', id: b.id }) },
-          { label: 'Rename, recolour or move', icon: 'edit', onSelect: () => openDialog({ kind: 'notebook', id: b.id }) },
-          { label: 'Delete notebook', icon: 'trash', danger: true, onSelect: () => openDialog({
+          { label: t('Rename, recolour or move'), icon: 'edit', onSelect: () => openDialog({ kind: 'notebook', id: b.id }) },
+          { label: t('Delete notebook'), icon: 'trash', danger: true, onSelect: () => openDialog({
             kind: 'confirm', title: `Delete “${b.name}”?`, body: hasKids ? 'Its notes and sub-notebooks are kept and move up one level.' : 'The notes inside are kept and moved to your Inbox.', confirmLabel: 'Delete notebook', danger: true, run: () => deleteNotebook(b.id),
           }) },
         ]} />
@@ -147,7 +147,7 @@ export function Sidebar() {
 
         <button type="button" className="btn btn-primary side-new" onClick={() => openDialog({ kind: 'templates' })}
           onContextMenu={(e) => { e.preventDefault(); newNote(); }}>
-          <Icon name="plus" size={18} /> New note
+          <Icon name="plus" size={18} /> {t("New note")}
         </button>
 
         <div className="side-scroll">

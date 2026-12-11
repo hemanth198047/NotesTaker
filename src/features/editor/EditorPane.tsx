@@ -1,4 +1,5 @@
 import { commentsOf } from '../../domain/comments';
+import { t } from '../../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import { buildExtensions } from '../../editor/extensions';
@@ -58,7 +59,7 @@ function SaveState() {
     <span className={`save-state ${cls}`}>
       <Icon name={icon} size={14} /> <span>{text}</span>
       {!online && save !== 'error' && <span className="save-offline"><Icon name="offline" size={14} /> Offline</span>}
-      {save === 'error' && <button type="button" className="link-btn" onClick={retrySaveNow} title={err ?? undefined}>Try again</button>}
+      {save === 'error' && <button type="button" className="link-btn" onClick={retrySaveNow} title={err ?? undefined}>{t('Try again')}</button>}
     </span>
   );
 }
@@ -80,10 +81,10 @@ function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () => void }
   return (
     <Dialog title={current ? 'Edit link' : 'Add link'} size="sm" onClose={onClose}
       footer={<>
-        {current && <button type="button" className="btn btn-quiet danger-text" onClick={() => { setUrl(''); editor.chain().focus().extendMarkRange('link').unsetLink().run(); onClose(); }}>Remove link</button>}
+        {current && <button type="button" className="btn btn-quiet danger-text" onClick={() => { setUrl(''); editor.chain().focus().extendMarkRange('link').unsetLink().run(); onClose(); }}>{t('Remove link')}</button>}
         <span className="spacer" />
-        <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-        <button type="button" className="btn btn-primary" onClick={apply}>Apply</button>
+        <button type="button" className="btn btn-secondary" onClick={onClose}>{t('Cancel')}</button>
+        <button type="button" className="btn btn-primary" onClick={apply}>{t('Apply')}</button>
       </>}>
       <form onSubmit={(e) => { e.preventDefault(); apply(); }}>
         <label className="field-label" htmlFor="link-url">Web address</label>
@@ -213,10 +214,10 @@ function TagBar({ note }: { note: Note }) {
   return (
     <div className="meta-bar">
       <label className="nb-select" style={book ? ({ '--nb': `var(--hue-${book.hue % 8})` } as React.CSSProperties) : undefined}>
-        <span className="sr-only">Notebook</span>
+        <span className="sr-only">{t('Notebook')}</span>
         <span className="nb-dot" aria-hidden="true" style={{ background: book ? `var(--hue-${book.hue % 8})` : 'var(--ink-3)' }} />
         <select value={note.notebookId ?? ''} disabled={locked} onChange={(e) => moveToNotebook(note.id, e.target.value || null)}>
-          <option value="">Inbox</option>
+          <option value="">{t('Inbox')}</option>
           {books.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select>
         <Icon name="chevD" size={14} />
@@ -499,42 +500,42 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
   const menu = () => [
     { label: note.pinned ? 'Unpin' : 'Pin to top', icon: 'pin' as const, onSelect: () => togglePin(note.id), disabled: trashed },
     { label: note.favorite ? 'Remove from favourites' : 'Add to favourites', icon: 'star' as const, onSelect: () => toggleFavorite(note.id), disabled: trashed },
-    { label: 'Duplicate', icon: 'copy' as const, onSelect: () => { flush(); duplicate(note.id); } },
-    { label: 'Find in note', icon: 'search' as const, hint: 'Ctrl+F', onSelect: () => setFindOpen(true), disabled: trashed },
-    { label: 'Outline', icon: 'outline' as const, onSelect: () => toggleOutline() },
+    { label: t('Duplicate'), icon: 'copy' as const, onSelect: () => { flush(); duplicate(note.id); } },
+    { label: t('Find in note'), icon: 'search' as const, hint: 'Ctrl+F', onSelect: () => setFindOpen(true), disabled: trashed },
+    { label: t('Outline'), icon: 'outline' as const, onSelect: () => toggleOutline() },
     { label: note.properties.outliner === true ? 'Turn outliner mode off' : 'Outliner mode', icon: 'indent' as const, onSelect: () => setOutlinerMode(note.id, note.properties.outliner !== true), disabled: trashed },
     { label: lectureOn ? 'Leave lecture mode' : 'Lecture mode', icon: 'school' as const, onSelect: () => toggleLecture() },
-    { label: 'Present as slides', icon: 'play' as const, onSelect: () => { flush(); startPresenting(note.id); } },
-    { label: 'Graph of linked notes…', icon: 'graph' as const, onSelect: () => openDialog({ kind: 'graph', noteId: note.id }) },
-    { label: 'Focus mode', icon: 'focus' as const, hint: 'F', onSelect: () => toggleFocus(true) },
+    { label: t('Present as slides'), icon: 'play' as const, onSelect: () => { flush(); startPresenting(note.id); } },
+    { label: t('Graph of linked notes…'), icon: 'graph' as const, onSelect: () => openDialog({ kind: 'graph', noteId: note.id }) },
+    { label: t('Focus mode'), icon: 'focus' as const, hint: 'F', onSelect: () => toggleFocus(true) },
     { separator: true, label: '' },
-    { label: 'Colour…', icon: 'highlight' as const, onSelect: () => openDialog({ kind: 'noteColor', ids: [note.id] }), disabled: trashed },
-    { label: 'Version history…', icon: 'restore' as const, onSelect: () => { flush(); openDialog({ kind: 'history', id: note.id }); } },
-    ...(wide && !secondary && !splitting && !trashed ? [{ label: 'Open another note beside this one', icon: 'blocks' as const, onSelect: () => { flush(); openDialog({ kind: 'pickBeside' }); } }] : []),
-    { label: 'Open in a new window', icon: 'upload' as const, onSelect: () => { flush(); openInNewWindow(note.id); } },
-    { label: 'Review flashcards in this note', icon: 'cards' as const, onSelect: () => { flush(); openDialog({ kind: 'review', noteId: note.id }); } },
-    { label: 'Download as Markdown', icon: 'download' as const, onSelect: () => { flush(); exportNoteMarkdown(note.id); } },
-    { label: 'Download as HTML', icon: 'download' as const, onSelect: () => { flush(); exportNoteHtml(note.id); } },
-    { label: 'Print or save as PDF…', icon: 'printer' as const, onSelect: () => { flush(); printNote(note.id); } },
+    { label: t('Colour…'), icon: 'highlight' as const, onSelect: () => openDialog({ kind: 'noteColor', ids: [note.id] }), disabled: trashed },
+    { label: t('Version history…'), icon: 'restore' as const, onSelect: () => { flush(); openDialog({ kind: 'history', id: note.id }); } },
+    ...(wide && !secondary && !splitting && !trashed ? [{ label: t('Open another note beside this one'), icon: 'blocks' as const, onSelect: () => { flush(); openDialog({ kind: 'pickBeside' }); } }] : []),
+    { label: t('Open in a new window'), icon: 'upload' as const, onSelect: () => { flush(); openInNewWindow(note.id); } },
+    { label: t('Review flashcards in this note'), icon: 'cards' as const, onSelect: () => { flush(); openDialog({ kind: 'review', noteId: note.id }); } },
+    { label: t('Download as Markdown'), icon: 'download' as const, onSelect: () => { flush(); exportNoteMarkdown(note.id); } },
+    { label: t('Download as HTML'), icon: 'download' as const, onSelect: () => { flush(); exportNoteHtml(note.id); } },
+    { label: t('Print or save as PDF…'), icon: 'printer' as const, onSelect: () => { flush(); printNote(note.id); } },
     { separator: true, label: '' },
     note.state === 'archived'
-      ? { label: 'Unarchive', icon: 'archive' as const, onSelect: () => unarchiveNote(note.id) }
-      : { label: 'Archive', icon: 'archive' as const, onSelect: () => { flush(); archiveNote(note.id); }, disabled: trashed },
-    { label: 'AI assistant…', icon: 'star' as const, onSelect: () => { const sel = editor && !editor.state.selection.empty ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, '\n') : ''; flush(); openDialog({ kind: 'ai', noteId: note.id, selection: sel }); }, disabled: trashed },
-    { label: 'Record a video…', icon: 'camera' as const, onSelect: () => { flush(); openDialog({ kind: 'videoRecord', noteId: note.id }); }, disabled: trashed },
+      ? { label: t('Unarchive'), icon: 'archive' as const, onSelect: () => unarchiveNote(note.id) }
+      : { label: t('Archive'), icon: 'archive' as const, onSelect: () => { flush(); archiveNote(note.id); }, disabled: trashed },
+    { label: t('AI assistant…'), icon: 'star' as const, onSelect: () => { const sel = editor && !editor.state.selection.empty ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, '\n') : ''; flush(); openDialog({ kind: 'ai', noteId: note.id, selection: sel }); }, disabled: trashed },
+    { label: t('Record a video…'), icon: 'camera' as const, onSelect: () => { flush(); openDialog({ kind: 'videoRecord', noteId: note.id }); }, disabled: trashed },
     { label: openComments ? `Comments (${openComments})…` : 'Comments…', icon: 'edit' as const, onSelect: () => { flush(); openDialog({ kind: 'comments', noteId: note.id }); } },
-    { label: 'Maths tools (graph, solve)…', icon: 'sigma' as const, onSelect: () => { flush(); openDialog({ kind: 'mathTools', noteId: note.id }); }, disabled: trashed },
-    { label: 'Embed a web page…', icon: 'link' as const, onSelect: () => { flush(); openDialog({ kind: 'webEmbed', noteId: note.id }); }, disabled: trashed },
-    { label: 'Insert citation (DOI)…', icon: 'book' as const, onSelect: () => { flush(); openDialog({ kind: 'cite', noteId: note.id }); }, disabled: trashed },
-    { label: 'Location…', icon: 'bookmark' as const, onSelect: () => { flush(); openDialog({ kind: 'place', noteId: note.id }); }, disabled: trashed },
-    { label: 'Remind me…', icon: 'calendar' as const, onSelect: () => { flush(); openDialog({ kind: 'remind', id: note.id }); }, disabled: trashed },
-    { label: 'Share a link…', icon: 'share' as const, onSelect: () => { flush(); openDialog({ kind: 'share', id: note.id }); }, disabled: trashed },
-    { label: 'Markdown source…', icon: 'code' as const, onSelect: () => { flush(); setSourceOpen(true); }, disabled: trashed },
+    { label: t('Maths tools (graph, solve)…'), icon: 'sigma' as const, onSelect: () => { flush(); openDialog({ kind: 'mathTools', noteId: note.id }); }, disabled: trashed },
+    { label: t('Embed a web page…'), icon: 'link' as const, onSelect: () => { flush(); openDialog({ kind: 'webEmbed', noteId: note.id }); }, disabled: trashed },
+    { label: t('Insert citation (DOI)…'), icon: 'book' as const, onSelect: () => { flush(); openDialog({ kind: 'cite', noteId: note.id }); }, disabled: trashed },
+    { label: t('Location…'), icon: 'bookmark' as const, onSelect: () => { flush(); openDialog({ kind: 'place', noteId: note.id }); }, disabled: trashed },
+    { label: t('Remind me…'), icon: 'calendar' as const, onSelect: () => { flush(); openDialog({ kind: 'remind', id: note.id }); }, disabled: trashed },
+    { label: t('Share a link…'), icon: 'share' as const, onSelect: () => { flush(); openDialog({ kind: 'share', id: note.id }); }, disabled: trashed },
+    { label: t('Markdown source…'), icon: 'code' as const, onSelect: () => { flush(); setSourceOpen(true); }, disabled: trashed },
     note.lock
-      ? { label: 'Remove the lock', icon: 'lock' as const, onSelect: () => { flush(); void removeLock(note.id); } }
-      : { label: 'Lock this note…', icon: 'lock' as const, onSelect: () => { flush(); openDialog({ kind: 'lockNote', id: note.id }); }, disabled: trashed },
-    ...(note.lock ? [{ label: 'Lock now', icon: 'lock' as const, onSelect: () => { flush(); relockNote(note.id); } }] : []),
-    { label: 'Move to Trash', icon: 'trash' as const, danger: true, onSelect: () => { flush(); trashNote(note.id); }, disabled: trashed },
+      ? { label: t('Remove the lock'), icon: 'lock' as const, onSelect: () => { flush(); void removeLock(note.id); } }
+      : { label: t('Lock this note…'), icon: 'lock' as const, onSelect: () => { flush(); openDialog({ kind: 'lockNote', id: note.id }); }, disabled: trashed },
+    ...(note.lock ? [{ label: t('Lock now'), icon: 'lock' as const, onSelect: () => { flush(); relockNote(note.id); } }] : []),
+    { label: t('Move to Trash'), icon: 'trash' as const, danger: true, onSelect: () => { flush(); trashNote(note.id); }, disabled: trashed },
   ];
 
   return (
@@ -566,7 +567,7 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
           <Icon name="trash" size={18} />
           <span>This note is in Trash{note.trashedAt ? ` and will be deleted in ${daysLeft(note.trashedAt, retention)} days` : ''}. Restore it to edit.</span>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => restoreNote(note.id)}><Icon name="restore" size={16} /> Restore</button>
-          <button type="button" className="btn btn-quiet btn-sm danger-text" onClick={() => confirmDeleteForever([note.id])}>Delete forever</button>
+          <button type="button" className="btn btn-quiet btn-sm danger-text" onClick={() => confirmDeleteForever([note.id])}>{t('Delete forever')}</button>
         </div>
       )}
 

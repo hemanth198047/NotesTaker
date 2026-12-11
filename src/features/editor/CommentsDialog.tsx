@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { t } from '../../i18n';
+import { dateLocale } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { useStore } from '../../state/store';
 import { authorName, closeDialog, comments, gotoBlock, openNote, setAuthorName } from '../../state/actions';
@@ -6,7 +8,7 @@ import { commentsOf, mentionsMe, myHandles, MAX_COMMENT, type Comment } from '..
 import { listBlocks } from '../../domain/blockIds';
 import { displayTitle } from '../../domain/notes';
 
-const when = (t: number) => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+const when = (t: number) => new Date(t).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 /** @name is picked out in the text; nothing is rendered as HTML. */
 function Text({ text, handles }: { text: string; handles: string[] }) {
   const parts = text.split(/((?:^|(?<=[^\p{L}\p{N}_]))@[\p{L}\p{N}_.-]{2,40})/gu);
@@ -45,7 +47,7 @@ export function CommentsDialog({ noteId }: { noteId: string }) {
         <h3 className="h-sm">{all.filter((c) => !c.resolved).length} open{all.some((c) => c.resolved) ? `, ${all.filter((c) => c.resolved).length} resolved` : ''}</h3>
         <label className="check"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show resolved</label>
       </div>
-      {shown.length === 0 ? <p className="muted">No comments yet.</p> : (
+      {shown.length === 0 ? <p className="muted">{t('No comments yet.')}</p> : (
         <ul className="cm-list" aria-label="Comments">
           {shown.map((c: Comment) => (
             <li key={c.id} className={`cm${c.resolved ? ' done' : ''}`}>
@@ -54,7 +56,7 @@ export function CommentsDialog({ noteId }: { noteId: string }) {
               <p className="cm-text"><Text text={c.text} handles={handles} /></p>
               {!readOnly && <div className="row-gap">
                 <button type="button" className="btn btn-quiet btn-sm" onClick={() => comments.patch(noteId, c.id, { resolved: !c.resolved })}>{c.resolved ? 'Reopen' : 'Resolve'}</button>
-                <button type="button" className="btn btn-quiet btn-sm danger-text" onClick={() => comments.patch(noteId, c.id, { deleted: true })}>Delete</button>
+                <button type="button" className="btn btn-quiet btn-sm danger-text" onClick={() => comments.patch(noteId, c.id, { deleted: true })}>{t('Delete')}</button>
               </div>}
             </li>
           ))}
@@ -66,7 +68,7 @@ export function CommentsDialog({ noteId }: { noteId: string }) {
           <textarea id="cm-text" className="field" rows={3} maxLength={MAX_COMMENT} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a comment. @name mentions someone." />
           {blocks.length > 0 && (<><label className="label" htmlFor="cm-anchor">About</label>
             <select id="cm-anchor" className="field" value={anchor} onChange={(e) => setAnchor(e.target.value)}><option value="">The whole note</option>{blocks.slice(0, 80).map((b) => <option key={b.id} value={b.id}>{b.text.slice(0, 70)}</option>)}</select></>)}
-          <div className="dialog-foot"><span className="spacer" /><button type="button" className="btn btn-quiet" onClick={closeDialog}>Close</button><button type="submit" className="btn btn-primary" disabled={!text.trim()}>Add comment</button></div>
+          <div className="dialog-foot"><span className="spacer" /><button type="button" className="btn btn-quiet" onClick={closeDialog}>{t('Close')}</button><button type="submit" className="btn btn-primary" disabled={!text.trim()}>{t('Add comment')}</button></div>
         </form>
       )}
     </Dialog>

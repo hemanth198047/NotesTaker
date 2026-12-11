@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { t } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { useStore } from '../../state/store';
@@ -22,7 +23,7 @@ export function HistoryDialog({ id }: { id: string }) {
     <Dialog title="Version history" size="lg" onClose={closeDialog}
       footer={<>
         <span className="spacer" />
-        <button type="button" className="btn btn-secondary" onClick={closeDialog}>Close</button>
+        <button type="button" className="btn btn-secondary" onClick={closeDialog}>{t('Close')}</button>
         <button type="button" className="btn btn-primary" disabled={!chosen || changes === 0} onClick={() => { if (chosen) { void restoreVersion(id, chosen); closeDialog(); } }}>Restore this version</button>
       </>}>
       {failed ? (

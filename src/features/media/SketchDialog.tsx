@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { useStore } from '../../state/store';
 import { closeDialog, downloadFile, fileBlob, removeFile, replaceFileBlob, toast, tools, updateFile } from '../../state/actions';
@@ -47,14 +48,14 @@ export function SketchDialog({ fileId }: { fileId: string }) {
             <textarea id="sk-text" className="field" rows={4} value={text} onChange={(e) => setText(e.target.value)} />
             <div className="media-actions">
               <button type="button" className="btn btn-secondary" onClick={() => { void updateFile(fileId, { text: text.trim() }); toast('Saved. Searching now finds this page by what you wrote.', 'success'); }}>Keep for search</button>
-              <button type="button" className="btn btn-secondary" onClick={() => { tools.insert(meta.noteId, text.trim().split(/\n{2,}/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean)); toast('Text added to the end of the note', 'success'); }}>Add to the note</button>
+              <button type="button" className="btn btn-secondary" onClick={() => { tools.insert(meta.noteId, text.trim().split(/\n{2,}/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean)); toast('Text added to the end of the note', 'success'); }}>{t('Add to the note')}</button>
             </div>
           </div>)}
         <p className="muted">Reading handwriting happens on this device. It works best on neat printed letters; cursive and maths are not recognised reliably.</p>
         <p className="muted" role="status">{saving === 'saving' ? 'Saving…' : 'Saved on this device.'}</p>
         <div className="media-actions">
           <button type="button" className="btn" disabled={reading !== null || !(meta.ink?.length || latest.current?.length)} onClick={() => void read()}>{reading !== null ? `Reading… ${Math.round(reading * 100)}%` : 'Read handwriting'}</button>
-          <button type="button" className="btn btn-primary" onClick={() => { void flush().then(closeDialog); }}>Done</button>
+          <button type="button" className="btn btn-primary" onClick={() => { void flush().then(closeDialog); }}>{t('Done')}</button>
           <button type="button" className="btn" onClick={() => { void flush().then(() => downloadFile(fileId)); }}>Download as picture</button>
           <button type="button" className="btn btn-danger" onClick={() => { latest.current = null; void removeFile(fileId); closeDialog(); }}>Delete page</button>
         </div>

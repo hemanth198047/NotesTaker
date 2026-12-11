@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { t } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { useStore } from '../../state/store';
@@ -111,7 +112,7 @@ export function ReviewDialog({ noteId, notebookId }: { noteId?: string; notebook
               <p>{done ? `You answered ${done} card${done === 1 ? '' : 's'}.` : 'Come back when more cards are due.'}{next !== null && ` The next card is due in ${formatInterval(next)}.`}</p>
             </>
           )}
-          <button type="button" className="btn btn-primary" onClick={closeDialog}>Close</button>
+          <button type="button" className="btn btn-primary" onClick={closeDialog}>{t('Close')}</button>
         </div>
       ) : (
         <div className="review">

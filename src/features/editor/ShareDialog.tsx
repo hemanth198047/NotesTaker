@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { t } from '../../i18n';
+import { dateLocale } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { useStore } from '../../state/store';
@@ -20,7 +22,7 @@ export function ShareDialog({ id }: { id: string }) {
 
   const run = async (fn: () => Promise<void>) => { setBusy(true); setErr(null); try { await fn(); } catch (e) { setErr(e instanceof Error ? e.message : 'Something went wrong.'); } finally { setBusy(false); } };
   const link = rec ? sharing.link(rec) : '';
-  const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (t: number) => new Date(t).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 
   if (!note) return null;
   return (
@@ -30,10 +32,10 @@ export function ShareDialog({ id }: { id: string }) {
       ) : !account ? (
         <>
           <p>A link needs somewhere to keep the sealed copy, so sharing uses your sync server. Sign in to it first.</p>
-          <button type="button" className="btn btn-primary" onClick={() => openDialog({ kind: 'sync' })}>Open Sync</button>
+          <button type="button" className="btn btn-primary" onClick={() => openDialog({ kind: 'sync' })}>{t('Open Sync')}</button>
         </>
       ) : rec === undefined ? (
-        <p className="muted">Checking…</p>
+        <p className="muted">{t('Checking…')}</p>
       ) : (
         <>
           <p className="muted">Anyone with the link can read a copy of this note as it is now. The copy is sealed in this browser, so the server cannot read it. Pictures and files are not included.</p>
@@ -47,14 +49,14 @@ export function ShareDialog({ id }: { id: string }) {
               </>)}
               {err && <p className="field-error" role="alert">{err}</p>}
               <div className="dialog-foot" style={{ margin: '16px -22px -22px' }}><span className="spacer" />
-                <button type="button" className="btn btn-quiet" onClick={closeDialog}>Close</button>
+                <button type="button" className="btn btn-quiet" onClick={closeDialog}>{t('Close')}</button>
                 <button type="submit" className="btn btn-primary" disabled={busy || (usePw && pw.length < 8)}>{busy ? 'Making the link…' : 'Create link'}</button>
               </div>
             </form>
           ) : (
             <div>
               {rec.key ? (
-                <><label className="field-label" htmlFor="share-link">Link</label>
+                <><label className="field-label" htmlFor="share-link">{t('Link')}</label>
                   <div className="row-gap"><input id="share-link" className="field" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
                     <button type="button" className="btn" onClick={() => void navigator.clipboard?.writeText(link).then(() => toast('Link copied.', 'success'))}><Icon name="copy" size={16} /> Copy</button></div></>
               ) : (
@@ -67,9 +69,9 @@ export function ShareDialog({ id }: { id: string }) {
               <p className="muted">Made {when(rec.created)}{rec.updated !== rec.created ? ` · updated ${when(rec.updated)}` : ''}. The copy does not change when you edit the note: choose Update to send the latest text.</p>
               {err && <p className="field-error" role="alert">{err}</p>}
               <div className="dialog-foot" style={{ margin: '16px -22px -22px' }}>
-                <button type="button" className="btn btn-quiet danger-text" disabled={busy} onClick={() => void run(async () => { await sharing.stop(id); setRec(null); toast('Link turned off.', 'success'); })}>Stop sharing</button>
+                <button type="button" className="btn btn-quiet danger-text" disabled={busy} onClick={() => void run(async () => { await sharing.stop(id); setRec(null); toast('Link turned off.', 'success'); })}>{t('Stop sharing')}</button>
                 <span className="spacer" />
-                <button type="button" className="btn btn-quiet" onClick={closeDialog}>Close</button>
+                <button type="button" className="btn btn-quiet" onClick={closeDialog}>{t('Close')}</button>
                 <button type="button" className="btn btn-primary" disabled={busy || (!rec.key && !pw)} onClick={() => void run(async () => { setRec(await sharing.update(id, pw || undefined)); toast('Link updated.', 'success'); })}>{busy ? 'Working…' : 'Update with latest text'}</button>
               </div>
             </div>
@@ -80,7 +82,7 @@ export function ShareDialog({ id }: { id: string }) {
               <ul className="plain-list">
                 {rows.map((r) => (
                   <li key={r.id} className="row-gap"><span>Made {when(r.created)} · {r.views} {r.views === 1 ? 'view' : 'views'}{r.password ? ' · password' : ''}</span>
-                    <button type="button" className="btn btn-quiet btn-sm danger-text" disabled={busy} onClick={() => void run(async () => { await sharing.revoke(r.id); setRows(await sharing.list()); if (rec?.id === r.id) setRec(null); })}>Turn off</button></li>
+                    <button type="button" className="btn btn-quiet btn-sm danger-text" disabled={busy} onClick={() => void run(async () => { await sharing.revoke(r.id); setRows(await sharing.list()); if (rec?.id === r.id) setRec(null); })}>{t('Turn off')}</button></li>
                 ))}
               </ul>
             </details>

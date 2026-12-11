@@ -1,4 +1,5 @@
 import { spacesList, spaceCreate, spaceInvite, spaceJoin, spaceMembers, spaceSetRole, spaceRemove, spaceLeave, spaceDelete, spacePresence, spaceInviteMany, publishOriginGet, reconcileSpaces, type MemberRow, type SpaceRow } from '../sync/engine';
+import { dateLocale } from '../i18n';
 import { shareCreate as shareCreateSync, shareUpdate as shareUpdateSync, shareDelete as shareDeleteSync, shareList as shareListSync } from '../sync/engine';
 import { sealShare, resealShare, snapshotOf, shareLink, type PwParams } from '../sync/share';
 import { changePassphrase as changePassphraseSync, newRecoveryKey as newRecoveryKeySync, exportServerCopy as exportServerCopySync, backupGet as backupGetSync, backupSet as backupSetSync, backupSend as backupSendSync, syncOnce, signIn as signInSync, signInMfa, mfaStatus as mfaStatusSync, totpBegin as totpBeginSync, totpConfirm as totpConfirmSync, totpDisable as totpDisableSync, newRecoveryCodes as newRecoveryCodesSync, passkeyAdd as passkeyAddSync, passkeyDelete as passkeyDeleteSync, passkeyAssert, type MfaChallenge, type MfaStatus, signOut as signOutSync, enableEncryption as enableEncryptionSync, unlockEncryption as unlockEncryptionSync, deleteAccount as deleteAccountSync, readActivity, SyncError, type SyncDeps } from '../sync/engine';
@@ -1852,7 +1853,7 @@ export const folder = {
 export function setReminder(id: string, at: number | null) {
   const n = store.get().notes[id]; if (!n) return;
   commit(touch(n, { properties: withReminder(n, at) }));
-  if (at !== null) { toast(`Reminder set for ${new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`, 'success'); void askNotifyPermission(); }
+  if (at !== null) { toast(`Reminder set for ${new Date(at).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' })}`, 'success'); void askNotifyPermission(); }
 }
 export const notifyPermission = (): 'granted' | 'denied' | 'default' | 'unsupported' => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
 export async function askNotifyPermission(): Promise<string> {

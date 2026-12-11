@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { useStore } from '../../state/store';
 import { closeDialog, saveQuery, goView } from '../../state/actions';
@@ -32,9 +33,9 @@ export function SavedQueryDialog({ id, qkind, seed }: { id: string | null; qkind
   const title = kind === 'search' ? (id ? 'Rename saved search' : 'Save this search') : id ? 'Edit smart folder' : 'New smart folder';
   return (
     <Dialog title={title} size="md" onClose={closeDialog}
-      footer={<><span className="spacer" /><button type="button" className="btn btn-secondary" onClick={closeDialog}>Cancel</button><button type="button" className="btn btn-primary" onClick={submit}>{id ? 'Save' : kind === 'search' ? 'Save search' : 'Create folder'}</button></>}>
+      footer={<><span className="spacer" /><button type="button" className="btn btn-secondary" onClick={closeDialog}>{t('Cancel')}</button><button type="button" className="btn btn-primary" onClick={submit}>{id ? 'Save' : kind === 'search' ? 'Save search' : 'Create folder'}</button></>}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <label className="field-label" htmlFor="sq-name">Name</label>
+        <label className="field-label" htmlFor="sq-name">{t('Name')}</label>
         <input id="sq-name" data-autofocus className="field" value={name} maxLength={80} onChange={(e) => { setName(e.target.value); setErr(''); }} placeholder={kind === 'smart' ? 'Exam revision' : 'Mitosis'} autoComplete="off" aria-invalid={!!err} aria-describedby={err ? 'sq-err' : undefined} />
         {err && <p id="sq-err" className="field-error">{err}</p>}
         {kind === 'search' ? (
@@ -67,7 +68,7 @@ export function SavedQueryDialog({ id, qkind, seed }: { id: string | null; qkind
                 </select>
               </div>
               <div>
-                <label className="field-label" htmlFor="sq-color">Colour</label>
+                <label className="field-label" htmlFor="sq-color">{t('Colour')}</label>
                 <select id="sq-color" className="field" value={q.color ?? ''} onChange={(e) => set('color', e.target.value || null)}>
                   <option value="">Any</option>
                   {SWATCHES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}

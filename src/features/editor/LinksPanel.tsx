@@ -1,4 +1,5 @@
 import { useDeferredValue, useMemo } from 'react';
+import { t } from '../../i18n';
 import type { Note } from '../../domain/types';
 import { useStore } from '../../state/store';
 import { links, linkMentionIn } from '../../state/actions';
@@ -37,7 +38,7 @@ export function LinksPanel({ note }: { note: Note }) {
         <details>
           <summary><Icon name="search" size={16} /> Unlinked mentions <span className="links-count">{mentions.length}</span></summary>
           <ul className="link-list" aria-label="Notes that mention this title without a link">
-            {mentions.map((n) => row(n, <button type="button" className="btn btn-quiet btn-sm" aria-label={`Link the mention in ${displayTitle(n)}`} onClick={() => linkMentionIn(n.id, note.id)}>Link</button>))}
+            {mentions.map((n) => row(n, <button type="button" className="btn btn-quiet btn-sm" aria-label={`Link the mention in ${displayTitle(n)}`} onClick={() => linkMentionIn(n.id, note.id)}>{t('Link')}</button>))}
           </ul>
         </details>
       )}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from '../../i18n';
 import type { Note } from '../../domain/types';
 import { Icon } from '../../ui/Icon';
 import { unlockNote, closeNote } from '../../state/actions';
@@ -18,7 +19,7 @@ export function LockedNotePane({ note }: { note: Note }) {
           <input id="lock-pass" className="field" type="password" autoComplete="off" autoFocus value={pass} onChange={(e) => setPass(e.target.value)} aria-invalid={!!err || undefined} />
           {err && <p className="field-error" role="alert">{err}</p>}
           <div className="row" style={{ gap: 8, marginTop: 12, justifyContent: 'center' }}>
-            <button type="button" className="btn btn-quiet" onClick={closeNote}>Close</button>
+            <button type="button" className="btn btn-quiet" onClick={closeNote}>{t('Close')}</button>
             <button type="submit" className="btn btn-primary" disabled={busy || !pass}>{busy ? 'Unlocking…' : 'Unlock'}</button>
           </div>
         </form>

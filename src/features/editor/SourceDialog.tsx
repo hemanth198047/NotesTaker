@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { t } from '../../i18n';
 import type { Editor } from '@tiptap/react';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Dialog } from '../../ui/Dialog';
@@ -33,7 +34,7 @@ export function SourceDialog({ editor, onClose }: { editor: Editor; onClose: () 
         </p>
       )}
       <div className="dialog-actions">
-        <button type="button" className="btn btn-quiet" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn btn-quiet" onClick={onClose}>{t('Cancel')}</button>
         <button type="button" className="btn btn-primary" onClick={apply}>{confirm ? 'Apply anyway' : 'Apply'}</button>
       </div>
     </Dialog>

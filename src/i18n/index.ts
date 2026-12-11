@@ -15,6 +15,8 @@ export const getLocale = (): LocaleId => current;
 export const localeInfo = (id: LocaleId = current) => LOCALES.find((l) => l.id === id) ?? LOCALES[0];
 export const isLocale = (v: unknown): v is LocaleId => LOCALES.some((l) => l.id === v);
 export function setLocaleId(id: LocaleId) { current = id; }
+/** The language tag for dates and numbers: the chosen language, or the browser's own when English is chosen (so an English reader keeps their regional format). */
+export const dateLocale = (): string | undefined => (current === 'en' ? undefined : localeInfo().tag);
 
 /** Translate an English string. `{name}` slots are filled from `vars`. */
 export function t(en: string, vars?: Record<string, string | number>): string {

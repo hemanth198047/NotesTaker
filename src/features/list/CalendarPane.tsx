@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { t } from '../../i18n';
+import { dateLocale } from '../../i18n';
 import { useStore } from '../../state/store';
 import { openDay, openNote, setDrawer } from '../../state/actions';
 import { tasksOf } from '../../state/taskCache';
@@ -43,7 +45,7 @@ export function CalendarPane() {
 
   const shift = (d: number) => setMonth(({ y, m }) => { const x = new Date(y, m + d, 1); return { y: x.getFullYear(), m: x.getMonth() }; });
   const goToday = () => { const d = parseKey(today); setMonth({ y: d.getFullYear(), m: d.getMonth() }); setSel(today); };
-  const label = new Date(month.y, month.m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const label = new Date(month.y, month.m, 1).toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' });
   const day = byDay.get(sel) ?? emptyDay();
   const describe = (k: string) => {
     const it = byDay.get(k);
@@ -102,7 +104,7 @@ export function CalendarPane() {
             )}
             {day.notes.length > 0 && (
               <>
-                <h3>Notes</h3>
+                <h3>{t('Notes')}</h3>
                 <ul className="agenda-list">{day.notes.map((n) => <li key={n.id}><button type="button" className="link-btn" onClick={() => openNote(n.id)}>{n.title}</button>{n.daily ? <span className="muted"> · daily note</span> : null}</li>)}</ul>
               </>
             )}

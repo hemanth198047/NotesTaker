@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { dateLocale } from '../../i18n';
 import { useMemo } from 'react';
 import { useStore } from '../../state/store';
 import { newNote, openNote, openDialog, setDrawer, setDbView, setNoteField } from '../../state/actions';
@@ -82,7 +83,7 @@ export function DatabasePane() {
                   <tr key={n.id} className={n.id === openId ? 'on' : ''}>
                     <th scope="row"><button type="button" className="link-btn" onClick={() => openNote(n.id)}>{displayTitle(n)}</button></th>
                     {defs.map((d) => <td key={d.id}><PropInput def={d} noteId={n.id} value={f[d.id]} label={`${d.name} for ${displayTitle(n)}`} onChange={(v) => setNoteField(n.id, d.id, v)} /></td>)}
-                    <td className="muted">{new Date(n.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</td>
+                    <td className="muted">{new Date(n.updatedAt).toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric', year: 'numeric' })}</td>
                   </tr>);
               })}</tbody>
             </table>
