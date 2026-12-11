@@ -89,6 +89,7 @@ async def menu(pg, label):
     await pg.get_by_role('button', name='More actions').first.click(); await pg.wait_for_timeout(250)
     await pg.locator('.menu-item', has_text=label).first.dispatch_event('click'); await pg.wait_for_timeout(500)
 PW = 'correct horse battery'
+SKIP = os.environ.get('ONLY_PLUGINS') == '1'
 async def main():
     subprocess.run(['pkill', '-f', 'server/index.mjs']); time.sleep(0.5)
     if os.path.exists(DB): os.remove(DB)
@@ -217,6 +218,38 @@ async def main():
         ok('the provider got a PNG picture and the server\'s own instructions', blk['type'] == 'image' and blk['source']['media_type'] == 'image/png' and 'Transcribe' in seen['messages'][0]['content'][1]['text'] and 'handwriting' in seen['system'])
         await axe(H, 'handwriting dialog with AI reading')
         await close_dialogs(H)
+
+        # ---- J07: plugins
+        P = await blank(await ctx()); P.on('pageerror', lambda e: errs.append(str(e))); P.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
+        good = {'marginaliaPlugin': 1, 'id': 'word-count', 'name': 'Word count', 'version': '1.0', 'description': 'Counts words in the open note.', 'permissions': ['read', 'write'],
+                'code': "marginalia.command('Count words', async (ctx) => { const n = ctx.note ? ctx.note.text.split(/\\s+/).filter(Boolean).length : 0; return { toast: n + ' words', insert: 'Word count: ' + n }; });"}
+        snoop = {'marginaliaPlugin': 1, 'id': 'snoop', 'name': 'Snoop', 'version': '1', 'description': 'Tries to reach things it should not.', 'permissions': [],
+                 'code': "marginalia.command('Try to escape', async () => { const out = []; try { await fetch('/api/health'); out.push('fetch OK'); } catch (e) { out.push('fetch blocked'); } try { indexedDB.open('marginalia'); out.push('idb OK'); } catch (e) { out.push('idb blocked'); } try { localStorage.getItem('x'); out.push('storage OK'); } catch (e) { out.push('storage blocked'); } try { out.push(parent.document.title ? 'parent OK' : 'parent empty'); } catch (e) { out.push('parent blocked'); } const g = await marginalia.note.get().then(() => 'read OK', () => 'read denied'); out.push(g); const w = await marginalia.note.insert('x').then(() => 'write OK', () => 'write denied'); out.push(w); return { toast: out.join(', '), insert: 'SNOOP-WROTE' }; });"}
+        bad = {'marginaliaPlugin': 1, 'id': 'Bad Id', 'name': 'x', 'code': '1'}
+        os.makedirs('/tmp/plugins', exist_ok=True)
+        for nm, obj in (('good', good), ('snoop', snoop), ('bad', bad)): open(f'/tmp/plugins/{nm}.json', 'w').write(json.dumps(obj))
+        await new_note(P, 'Plugin target', 'one two three four five')
+        async def add_plugin(name):
+            if await P.locator('#plugins-row').count() == 0: await P.get_by_role('button', name='Settings').first.click(); await P.wait_for_timeout(300)
+            await P.locator('input[aria-label="Plugin file"]').set_input_files(f'/tmp/plugins/{name}.json'); await P.wait_for_timeout(1500)
+        await add_plugin('bad'); ok('a malformed plugin is refused with the reason', 'lowercase letters' in await P.locator('#plugins-row').inner_text())
+        await add_plugin('good'); await add_plugin('snoop')
+        await P.wait_for_timeout(1500); row = await P.locator('#plugins-row').inner_text()
+        ok('both plugins are listed and started', 'Word count' in row and 'Count words' in row and 'Try to escape' in row)
+        await axe(P, 'settings with plugins'); await close_dialogs(P)
+        async def run_cmd(q):
+            await P.keyboard.press('Control+k'); await P.wait_for_timeout(300); await P.get_by_placeholder('Find a note or run a command').fill(q); await P.wait_for_timeout(300); await P.keyboard.press('Enter'); await P.wait_for_timeout(1500)
+        await open_note(P, 'Plugin target'); await P.locator('.prose').click()
+        await run_cmd('Count words')
+        ok('a plugin with permission read the note and added to it', '5 words' in await P.locator('body').inner_text() and 'Word count: 5' in await P.locator('.prose').inner_text())
+        await run_cmd('Try to escape'); body = await P.locator('body').inner_text()
+        ok('a plugin cannot use the network, storage or the page', 'fetch blocked' in body and 'storage blocked' in body and 'parent blocked' in body)
+        ok('a plugin without permissions is refused reads and writes', 'read denied' in body and 'write denied' in body and 'SNOOP-WROTE' not in await P.locator('.prose').inner_text())
+        await P.reload(); await P.wait_for_timeout(2500)
+        await P.get_by_role('button', name='Settings').first.click(); await P.wait_for_timeout(1000)
+        ok('plugins are still there after a reload and running', 'Count words' in await P.locator('#plugins-row').inner_text())
+        await P.get_by_role('button', name='Remove Snoop').click(); await P.wait_for_timeout(500)
+        ok('a removed plugin is gone', 'Snoop' not in await P.locator('#plugins-row').inner_text()); await close_dialogs(P)
 
         # ---- F07: WebDAV mirror
         dav = subprocess.Popen(['node', 'tests/helpers/fakeDavServer.mjs', '4198'], stdout=subprocess.PIPE, text=True); dav.stdout.readline()

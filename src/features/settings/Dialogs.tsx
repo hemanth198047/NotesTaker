@@ -15,6 +15,7 @@ import { buildNotebookTree, canMoveNotebook, type NotebookNode } from '../../dom
 import { normalizeTags } from '../../domain/tags';
 import { TEMPLATES } from '../../domain/templates';
 import { canInstall, isStandalone, onInstallChange, promptInstall } from '../../app/pwa';
+import { installPluginFile, onPluginsChange, pluginInfo, pluginList, removePlugin, setPluginEnabled } from '../../state/plugins';
 
 const THEMES: { id: Theme; label: string; icon: IconName }[] = [
   { id: 'system', label: 'Match system', icon: 'monitor' },
@@ -56,6 +57,7 @@ export function SettingsDialog() {
           <input id="accent-hue" type="range" min={0} max={359} value={accentHue ?? 258} onChange={(e) => setAccent(Number(e.target.value))} aria-valuetext={`Hue ${accentHue ?? 258} degrees`} />
           <span className="muted">The shade is picked so text stays easy to read.</span></div>
         <ThemeFileRow />
+        <PluginsRow />
       </section>
 
       <ReadingSection />
@@ -396,6 +398,35 @@ function ThemeFileRow() {
         <button type="button" className="btn btn-quiet btn-sm" onClick={downloadThemeTemplate}>Download a template</button>
         {name && <button type="button" className="btn btn-quiet btn-sm" onClick={() => { resetCustomTheme(); setErr(null); }}>Remove the theme</button>}
         <input ref={input} type="file" accept="application/json,.json" hidden aria-label="Theme file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importThemeFile(f).then(setErr); }} />
+      </div>
+      {err && <p className="field-error" role="alert">{err}</p>}
+    </div>
+  );
+}
+
+/** J07: plugins. Each is one JSON file and runs in an isolated frame; the person is told what it may do before it is added. */
+function PluginsRow() {
+  const [, bump] = useState(0); const input = useRef<HTMLInputElement>(null); const [err, setErr] = useState<string | null>(null);
+  useEffect(() => onPluginsChange(() => bump((n) => n + 1)), []);
+  const list = pluginList();
+  return (
+    <div id="plugins-row">
+      <div className="row-gap"><strong>Plugins</strong><span className="muted">{list.length ? `${list.length} added` : 'None'}</span></div>
+      <p className="muted">A plugin adds commands to the command palette (Ctrl+K). It runs in an isolated frame with no network access and can only do what you allow here. Add plugins only from people you trust.</p>
+      {list.length > 0 && (
+        <ul className="plain-list">
+          {list.map((p) => { const info = pluginInfo(p.id); return (
+            <li key={p.id}>
+              <strong>{p.name}</strong> <span className="muted">{p.version} · {p.permissions.length ? `may ${p.permissions.map((x) => (x === 'read' ? 'read your open note' : 'change notes')).join(' and ')}` : 'no access to notes'}</span>
+              <div className="muted small">{p.description}{info.error ? ` Problem: ${info.error}` : p.enabled ? (info.ready ? ` Commands: ${info.commands.join(', ') || 'none'}.` : ' Starting…') : ' Turned off.'}</div>
+              <button type="button" className="btn btn-quiet btn-sm" onClick={() => void setPluginEnabled(p.id, !p.enabled)}>{p.enabled ? 'Turn off' : 'Turn on'}</button>
+              <button type="button" className="btn btn-quiet btn-sm danger-text" aria-label={`Remove ${p.name}`} onClick={() => void removePlugin(p.id)}>Remove</button>
+            </li>); })}
+        </ul>
+      )}
+      <div className="row-gap">
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => input.current?.click()}>Add a plugin…</button>
+        <input ref={input} type="file" accept="application/json,.json" hidden aria-label="Plugin file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void installPluginFile(f, (s) => window.confirm(s)).then(setErr); }} />
       </div>
       {err && <p className="field-error" role="alert">{err}</p>}
     </div>

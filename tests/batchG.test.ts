@@ -187,3 +187,22 @@ describe('AI handwriting reading (D06, E09)', () => {
     expect(seen[0].system).not.toContain('ignore me');
   });
 });
+
+import { cleanResult, parsePlugin } from '../src/plugins/manifest';
+describe('plugin files (J07)', () => {
+  const ok = (o: object) => parsePlugin(JSON.stringify({ marginaliaPlugin: 1, id: 'my-plugin', name: 'Mine', code: 'marginalia.command("x", () => ({}))', ...o }));
+  it('accepts a small valid file and trims it to known fields', () => {
+    const r = ok({ permissions: ['read', 'read', 'write'], description: 'd', extra: 'ignored' }); expect('plugin' in r && r.plugin.permissions).toEqual(['read', 'write']); expect('plugin' in r && 'extra' in r.plugin).toBe(false);
+  });
+  it('refuses wrong marks, ids, permissions, missing or huge code and non-JSON', () => {
+    expect('error' in parsePlugin('nope')).toBe(true); expect('error' in parsePlugin('{"id":"abc"}')).toBe(true);
+    expect('error' in ok({ id: 'Bad Id' })).toBe(true); expect('error' in ok({ id: 'ab' })).toBe(true); expect('error' in ok({ name: ' ' })).toBe(true);
+    expect('error' in ok({ permissions: ['network'] })).toBe(true); expect('error' in ok({ code: '' })).toBe(true); expect('error' in ok({ code: 'x'.repeat(100_001) })).toBe(true);
+  });
+  it('lets a command change notes only with the write permission', () => {
+    const out = { toast: 'hi', insert: 'text', newNote: { title: 'T', text: 'B' }, evil: 1 };
+    expect(cleanResult(out, ['read'])).toEqual({ result: { toast: 'hi' }, denied: ['insert', 'newNote'] });
+    expect(cleanResult(out, ['write']).result).toEqual({ toast: 'hi', insert: 'text', newNote: { title: 'T', text: 'B' } });
+    expect(cleanResult('junk', ['write'])).toEqual({ result: {}, denied: [] });
+  });
+});

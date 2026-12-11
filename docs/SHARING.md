@@ -65,3 +65,6 @@ Status of the rows: H01 and H06 (share links), H05 and H04 (shared notebooks wit
 **Class links (H07).** `/api/spaces/invite` accepts `count` (up to 60) and returns that many single-use tokens. The share dialog turns a pasted class list into one link per name.
 
 **Publishing domain (H08).** Set `PUBLISH_DOMAINS=notes.example.org` (comma-separated for more). Requests with that Host header get only `/` (the viewer), `/share.html`, `/assets/*` and the two read endpoints `/api/share/meta` and `/api/share/open`; everything else is 404. `/api/health` reports the first name so the app builds links like `https://notes.example.org/share.html#id.key`. Operator steps: point DNS at the server and terminate TLS with a reverse proxy that forwards the Host header, for example Caddy: `notes.example.org { reverse_proxy 127.0.0.1:4180 }` (Caddy gets and renews the certificate by itself).
+
+## Batch G additions
+Sharing a notebook shares its sub-notebooks, and new sub-notebooks inherit. A workspace switcher in the sidebar filters by Everything, My notebooks or one shared notebook. Pictures and files in shared notes are stored under the shared space; members read them, editors add them, readers cannot upload. Moving a note into a shared notebook moves its files with it. Shared notebooks are not end-to-end encrypted.

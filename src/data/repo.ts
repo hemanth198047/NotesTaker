@@ -257,6 +257,7 @@ export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
       for (let c = await tx.store.openCursor(); c; c = await c.continue()) { const { blob: _blob, ...meta } = c.value; out.push(meta); }
       return out;
     },
+    async fileIdsOfNote(noteId: string): Promise<string[]> { return db.getAllKeysFromIndex('files', 'noteId', noteId) as unknown as Promise<string[]>; },
     async allFiles(): Promise<(FileMeta & { blob: Blob })[]> {
       return db.getAll('files');
     },

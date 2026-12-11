@@ -214,9 +214,9 @@ const getLocal = async (repo: Repo, coll: SyncColl, id: string, key: DeviceKey |
 type Rec = Record<string, unknown>;
 
 
-async function blobCall(deps: SyncDeps, token: string, method: 'GET' | 'PUT', hash: string, body?: Blob, kid?: string): Promise<Response> {
+async function blobCall(deps: SyncDeps, token: string, method: 'GET' | 'PUT', hash: string, body?: Blob, kid?: string, space?: string): Promise<Response> {
   let res: Response;
-  try { res = await deps.fetch(`${deps.base ?? ''}/api/blob/${hash}`, { method, headers: { authorization: `Bearer ${token}`, ...(kid ? { 'x-enc-kid': kid } : {}) }, body }); }
+  try { res = await deps.fetch(`${deps.base ?? ''}/api/blob/${hash}${space ? `?space=${space}` : ''}`, { method, headers: { authorization: `Bearer ${token}`, ...(kid ? { 'x-enc-kid': kid } : {}) }, body }); }
   catch { throw new SyncError('Could not reach the sync server.', 'network'); }
   if (res.status === 401) throw new SyncError('Signed out: please sign in again.', 'auth');
   if (res.status === 409) throw new SyncError('This account is end-to-end encrypted. Enter your passphrase on this device to continue syncing.', 'locked');
@@ -225,21 +225,25 @@ async function blobCall(deps: SyncDeps, token: string, method: 'GET' | 'PUT', ha
 
 /** Makes sure the server has the bytes of every file we are about to describe to it. Returns the ids it could not upload
  *  for a reason that retrying will not fix (too large, storage full), so those files can be left out of this batch. */
-async function uploadBlobs(deps: SyncDeps, token: string, key: DeviceKey | null, files: { id: string; hash: string }[]): Promise<Map<string, string>> {
+async function uploadBlobs(deps: SyncDeps, token: string, key: DeviceKey | null, files: { id: string; hash: string; scope?: string }[]): Promise<Map<string, string>> {
   const failed = new Map<string, string>();
   if (!files.length) return failed;
-  const mj = await call(deps, '/api/blobs/missing', token, { hashes: [...new Set(files.map((f) => f.hash))] });
-  const e = mj.enc as { on: boolean; kid?: string } | undefined;
-  // never send readable bytes to an encrypted account, and never send ciphertext from a different key
-  if (e?.on && (!key || key.kid !== e.kid)) throw new SyncError('This account is end-to-end encrypted. Enter your passphrase on this device to continue syncing.', 'locked');
-  if (!e?.on && key) throw new SyncError('The server reports that this account is not encrypted, but this device holds an encryption key. Sync is paused so nothing is sent readable.', 'server');
-  const miss = new Set(mj.missing as string[]);
-  for (const f of files) {
-    if (!miss.has(f.hash)) continue;
-    const blob = await deps.repo.sync.blobOf(f.id); if (!blob) continue;
-    const res = await blobCall(deps, token, 'PUT', f.hash, key ? new Blob([(await encryptBlob(key, blob)).bytes as BlobPart]) : blob, key?.kid);
-    if (res.ok) { miss.delete(f.hash); continue; }
-    failed.set(f.id, res.status === 413 ? 'is too large for this sync server, or the server storage is full' : `was refused by the server (${res.status})`);
+  const scopes = [...new Set(files.map((f) => f.scope ?? ''))];
+  for (const scope of scopes) { // a picture in a shared notebook is kept with that notebook, not with the uploader
+    const group = files.filter((f) => (f.scope ?? '') === scope);
+    const mj = await call(deps, '/api/blobs/missing', token, { hashes: [...new Set(group.map((f) => f.hash))], ...(scope ? { space: scope } : {}) });
+    const e = mj.enc as { on: boolean; kid?: string } | undefined;
+    // never send readable bytes to an encrypted account, and never send ciphertext from a different key
+    if (e?.on && (!key || key.kid !== e.kid)) throw new SyncError('This account is end-to-end encrypted. Enter your passphrase on this device to continue syncing.', 'locked');
+    if (!e?.on && key) throw new SyncError('The server reports that this account is not encrypted, but this device holds an encryption key. Sync is paused so nothing is sent readable.', 'server');
+    const miss = new Set(mj.missing as string[]);
+    for (const f of group) {
+      if (!miss.has(f.hash)) continue;
+      const blob = await deps.repo.sync.blobOf(f.id); if (!blob) continue;
+      const res = await blobCall(deps, token, 'PUT', f.hash, key ? new Blob([(await encryptBlob(key, blob)).bytes as BlobPart]) : blob, key?.kid, scope || undefined);
+      if (res.ok) { miss.delete(f.hash); continue; }
+      failed.set(f.id, res.status === 413 ? 'is too large for this sync server, or the server storage is full' : `was refused by the server (${res.status})`);
+    }
   }
   return failed;
 }
@@ -268,6 +272,7 @@ const SERVER_ID = /^[0-9A-Za-z_.:-]{3,128}$/;
 /** The shared notebook a record belongs to, or '' for the person's own space. Only notes and notebooks can be shared. */
 async function scopeOf(repo: Repo, coll: SyncColl, rec: Rec, key: DeviceKey | null): Promise<string> {
   if (coll === 'notebooks') return (rec as unknown as Notebook).spaceId ?? '';
+  if (coll === 'files') { const note = (await getLocal(repo, 'notes', (rec as unknown as { noteId: string }).noteId, key)) as unknown as Note | undefined; return note ? scopeOf(repo, 'notes', note as unknown as Rec, key) : ''; }
   if (coll !== 'notes') return '';
   const nb = (rec as unknown as Note).notebookId; if (!nb) return '';
   return ((await getLocal(repo, 'notebooks', nb, key)) as unknown as Notebook | undefined)?.spaceId ?? '';
@@ -305,6 +310,7 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
         changes.push({ cid: deps.newId(), coll: d.coll, id: d.id, baseRev: base.rev, deleted: true, ...(was ? { space: was } : {}) });
         sent.push({ ...d, json: 'moved', rec: null, tomb: true });
         base = undefined;
+        if (d.coll === 'notes') for (const fid of await deps.repo.fileIdsOfNote(d.id)) await deps.repo.sync.dirtyForce('files', fid); // its pictures and files move with it
       }
       if (!rec) {
         if (!base || base.deleted) { await repo.sync.clearDirty(d.coll, d.id, d.n); continue; } // never synced, or already deleted
@@ -316,7 +322,7 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
         sent.push({ ...d, json: canon(rec), rec, scope: cur });
       }
     }
-    const failed = await uploadBlobs(deps, acc.token, key, sent.filter((x) => x.coll === 'files' && x.rec).map((x) => ({ id: x.id, hash: (x.rec as unknown as { blobHash: string }).blobHash })));
+    const failed = await uploadBlobs(deps, acc.token, key, sent.filter((x) => x.coll === 'files' && x.rec).map((x) => ({ id: x.id, hash: (x.rec as unknown as { blobHash: string }).blobHash, scope: x.scope })));
     for (let i = sent.length - 1; i >= 0; i--) {
       const why = failed.get(sent[i].id);
       if (sent[i].coll === 'files' && why && !sent[i].tomb) { await park(deps, sent[i], sent[i].rec, why); sent.splice(i, 1); changes.splice(i, 1); }
@@ -414,7 +420,7 @@ async function processRemote(deps: SyncDeps, c: RemoteChange, touch: (c: SyncCol
     if (c.coll !== 'files' || !clean) return true;
     const hash = (clean as unknown as FileRec).blobHash;
     if (local && (local as { blobHash?: string }).blobHash === hash) return true;
-    const res = await blobCall(deps, token, 'GET', hash);
+    const res = await blobCall(deps, token, 'GET', hash, undefined, undefined, c.space);
     if (res.status === 404) { gone = true; return true; } // the server no longer has the bytes: give up on this record
     if (!res.ok) return false;
     const bytes = new Uint8Array(await res.arrayBuffer());

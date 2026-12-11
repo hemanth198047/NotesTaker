@@ -3,6 +3,7 @@ import {
   relockNote, archiveNote, startPresenting, duplicate, openToday, closeSplit, openInNewWindow, exportNoteHtml, printNote, exportBackup, toggleLecture, editorCommand, exportNoteMarkdown, goView, newNote, openDialog, setTheme, toggleFavorite, toggleFocus, togglePin, trashNote,
 } from '../state/actions';
 import type { IconName } from '../ui/Icon';
+import { pluginCommands } from '../state/plugins';
 
 export interface Command {
   id: string;
@@ -89,7 +90,7 @@ export function getCommands(s: AppState = store.get()): Command[] {
     { id: 'app.settings', title: 'Open settings', icon: 'settings', run: () => openDialog({ kind: 'settings' }) },
     { id: 'app.shortcuts', title: 'Keyboard shortcuts', icon: 'keyboard', shortcut: '?', run: () => openDialog({ kind: 'shortcuts' }) },
   );
-  return cmds;
+  return [...cmds, ...pluginCommands()];
 }
 
 /** Simple subsequence-aware scorer: exact word starts rank above scattered letters. */

@@ -129,7 +129,7 @@ export async function init() {
   try {
     repo = watched(await openRepo());
     repo.setSyncOn(!!(await repo.sync.get('account'))); // before any write below, so nothing goes untracked
-    startSync(); startReminders(); syncGeoWatch();
+    startSync(); startReminders(); syncGeoWatch(); void import('./plugins').then((m) => m.startPlugins());
     // the roles we last saw, so a shared note stays read-only when the app opens offline or before the first sync
     const savedSpaces = await repo.sync.get<import('../sync/engine').SpaceRow[]>('spaces');
     if (Array.isArray(savedSpaces) && repo && (await repo.sync.get('account'))) store.set((st) => ({ sync: { ...st.sync, spaces: savedSpaces } }));
@@ -559,7 +559,7 @@ async function adoptScope(ids: string[], spaceId: string) {
     const nb = store.get().notebooks[id]; if (!nb) continue;
     if (nb.spaceId !== spaceId) await repo.putNotebook({ ...nb, spaceId, updatedAt: Date.now() });
     await repo.sync.dirtyForce('notebooks', id);
-    for (const n of Object.values(store.get().notes)) if (n.notebookId === id) await repo.sync.dirtyForce('notes', n.id);
+    for (const n of Object.values(store.get().notes)) if (n.notebookId === id) { await repo.sync.dirtyForce('notes', n.id); for (const f of Object.values(store.get().files)) if (f.noteId === n.id) await repo.sync.dirtyForce('files', f.id); }
   }
   await reloadFromStorage();
 }
@@ -1912,6 +1912,16 @@ export const dav = makeMirror({
   async link(url, user, pass) { const c = cleanDavConfig({ url, user, pass }); if (!c) throw new Error('Enter the folder address (https://…), user name and password.'); if (!davAllowedHere(c.url)) throw new Error(`This copy of Marginalia was not built to contact ${new URL(c.url).origin}. Whoever runs it adds that address to VITE_DAV_ORIGINS when building (see docs/DEPLOY.md).`); await davCheck(c); await repo!.sync.set('davConfig', c); await repo!.sync.set('davLast', 0); await repo!.sync.set('davWritten', {}); return davBackend(c).name; },
   async forget() { await repo?.sync.del('davConfig'); await repo?.sync.del('davLast'); await repo?.sync.del('davWritten'); },
 });
+
+/* --------------------------------------------------------------- plugins (J07) */
+export const pluginStorage = {
+  async load(): Promise<unknown[]> { const v = await repo?.getSetting<unknown>('plugins', []); return Array.isArray(v) ? v : []; },
+  async save(list: unknown[]) { await repo?.setSetting('plugins', list); },
+};
+export function pluginInsert(noteId: string, text: string) { tools.insert(noteId, text.split(/\n{2,}/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean)); }
+export function pluginCreateNote(title: string, text: string) {
+  const { doc } = markdownToDoc(text || ' '); const n = createNote({ title: title || 'Untitled', doc, notebookId: null, tags: ['plugin'], deviceId }); commit(n); toast(`Made the note “${n.title}”.`, 'success');
+}
 
 /* --------------------------------------------------------------- reminders (G04) */
 

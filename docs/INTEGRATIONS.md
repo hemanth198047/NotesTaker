@@ -37,3 +37,9 @@ Not possible from a web app; the Shortcuts recipe is in Settings > Connections. 
 
 ### Colour themes (J07)
 A theme file is `{"marginaliaTheme":1,"name":"…","light":{…},"dark":{…}}` with any of: paper, surface, surface-2, raised, ink, ink-2, ink-3, line, line-strong, accent, accent-hover, accent-ink, accent-soft, as #RRGGBB. Missing colours keep the built-in value. Eight text pairs are checked for 4.5:1 before anything is applied.
+
+## Batch G additions
+- Calendar subscription: Settings > Connections gives a private address; calendars follow it. Updated while an app is open; not available on encrypted accounts.
+- Screenshot clipping: `POST /api/v1/notes` accepts `images: [{ name, data }]` (base64 PNG/JPEG/WebP, up to 3, 5 MB each).
+- Plugins: a JSON file with name, permissions and a script, added in Settings; runs sandboxed with no network.
+- WebDAV: Import dialog > WebDAV folder mirrors Markdown to Nextcloud and similar.

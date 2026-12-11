@@ -15,7 +15,7 @@ const CSP = [
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   `connect-src 'self'${DAV.length ? ' ' + DAV.join(' ') : ''}`,
-  "frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com https://www.google.com/maps/embed",
+  "frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com https://www.google.com/maps/embed",
   "manifest-src 'self'",
   "worker-src 'self'",
   "base-uri 'self'",
@@ -50,6 +50,6 @@ function pwa(): Plugin {
 
 export default defineConfig({
   plugins: [react(), pwa()],
-  build: { target: 'es2022', sourcemap: false, rollupOptions: { input: { main: 'index.html', share: 'share.html' } } },
+  build: { target: 'es2022', sourcemap: false, rollupOptions: { input: { main: 'index.html', share: 'share.html', pluginHost: 'plugin-host.html' } } },
   test: { environment: 'node', include: ['tests/**/*.test.ts'] },
 });

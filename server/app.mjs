@@ -11,6 +11,7 @@ import { checkTotp, newTotpSecret, otpauth, base32, newRecoveryCodes, newChallen
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm', '.txt': 'text/plain', '.map': 'application/json', '.gz': 'application/gzip' };
 const ID_RE = /^[0-9A-Za-z_.:-]{3,128}$/;
+const PLUGIN_HEADERS = { 'content-security-policy': "default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'none'; img-src 'none'; style-src 'none'; font-src 'none'; media-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'", 'x-content-type-options': 'nosniff' };
 const VIEWER_HEADERS = {
   'content-security-policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-robots-tag': 'noindex, nofollow, noarchive', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
@@ -158,16 +159,21 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
     if (blobPath) {
       const uid = store.userForToken(bearer(req)); if (!uid) return json(res, 401, { error: 'Not signed in.' });
       if (!syncLimit.take(uid)) return json(res, 429, { error: 'Slow down.' });
+      // A file in a shared notebook is kept under the shared space, so every member can read it with their role.
+      const sp = url.searchParams.get('space'); if (sp !== null && !SPACE_ID.test(sp)) return json(res, 400, { error: 'Bad space.' });
+      const owner = sp ?? uid; const role = sp ? store.roleOf(uid, sp) : 'owner';
+      if (!role) return json(res, 404, { error: 'No such file.' });
       if (req.method === 'GET') {
-        const data = store.getBlob(uid, blobPath[1]); if (!data) return json(res, 404, { error: 'No such file.' });
+        const data = store.getBlob(owner, blobPath[1]); if (!data) return json(res, 404, { error: 'No such file.' });
         res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-length': data.length }); return res.end(data);
       }
       if (req.method === 'PUT') {
+        if (sp && role === 'view') return json(res, 403, { error: 'You can only read this shared notebook.' });
         const enc = store.encOf(uid); if (enc && req.headers['x-enc-kid'] !== enc.kid) { req.resume(); return json(res, 409, { error: 'This account is end-to-end encrypted: readable files are not accepted.', code: 'encrypted' }); }
         const bytes = await readRaw(req, LIMITS.blob);
         if (createHash('sha256').update(bytes).digest('hex') !== blobPath[1]) return json(res, 400, { error: 'The file does not match its fingerprint.' });
-        const r = store.putBlob(uid, blobPath[1], bytes);
-        return r === 'quota' ? json(res, 413, { error: 'Your attachment storage on this server is full.' }) : json(res, 200, { ok: true });
+        const r = store.putBlob(owner, blobPath[1], bytes);
+        return r === 'quota' ? json(res, 413, { error: 'Attachment storage on this server is full.' }) : json(res, 200, { ok: true });
       }
       return json(res, 405, { error: 'method' });
     }
@@ -371,7 +377,8 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
       const b = await readBody(req);
       const hashes = Array.isArray(b.hashes) ? b.hashes.filter((h) => typeof h === 'string' && HASH_RE.test(h)).slice(0, 200) : [];
       const enc = store.encOf(userId);
-      return json(res, 200, { missing: store.missingBlobs(userId, hashes), enc: enc ? { on: true, kid: enc.kid } : { on: false } });
+      const msp = typeof b.space === 'string' && SPACE_ID.test(b.space) ? b.space : null; if (msp && !store.canEdit(userId, msp)) return json(res, 403, { error: 'You can only read this shared notebook.' });
+      return json(res, 200, { missing: store.missingBlobs(msp ?? userId, hashes), enc: enc ? { on: true, kid: enc.kid } : { on: false } });
     }
     if (url.pathname.startsWith('/api/calendar/') && url.pathname !== '/api/calendar/feed') {
       const sub = url.pathname.slice('/api/calendar/'.length); const f = store.feedOf(userId); const view = (x) => ({ on: !!x, ...(x ? { token: x.token, updatedAt: x.updatedAt } : {}) });
@@ -478,8 +485,8 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
     if (!st?.isFile()) { file = join(distDir, 'index.html'); st = await stat(file).catch(() => null); if (!st) return json(res, 404, { error: 'Build the app first (npm run build).' }); }
     const body = await readFile(file);
     const isSw = file.endsWith(`${sep}sw.js`);
-    const viewer = file.endsWith(`${sep}share.html`);
-    res.writeHead(200, { ...(viewer ? VIEWER_HEADERS : {}), 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': isSw || file.endsWith('index.html') ? 'no-cache' : 'public, max-age=3600', 'x-content-type-options': 'nosniff' });
+    const viewer = file.endsWith(`${sep}share.html`); const pluginHost = file.endsWith(`${sep}plugin-host.html`);
+    res.writeHead(200, { ...(viewer ? VIEWER_HEADERS : {}), ...(pluginHost ? PLUGIN_HEADERS : {}), ...(rel.startsWith('/assets/') ? { 'access-control-allow-origin': '*' } : {}), 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': isSw || file.endsWith('index.html') ? 'no-cache' : 'public, max-age=3600', 'x-content-type-options': 'nosniff' });
     res.end(req.method === 'HEAD' ? undefined : body);
   }
 

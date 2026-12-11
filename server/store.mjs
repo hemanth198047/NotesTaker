@@ -9,7 +9,7 @@ export const COLLECTIONS = ['notes', 'notebooks', 'canvases', 'propdefs', 'queri
 export const SHARE_MAX_PER_USER = 100;
 export const SPACE_MAX_OWNED = 20;
 export const SPACE_MAX_MEMBERS = 50;
-export const SPACE_COLLECTIONS = ['notes', 'notebooks'];
+export const SPACE_COLLECTIONS = ['notes', 'notebooks', 'files'];
 export const BLOB_QUOTA = 512 * 1024 * 1024; // bytes of attachments per account
 
 export class SqliteStore {

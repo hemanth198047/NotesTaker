@@ -46,6 +46,46 @@ async function join(space: string, owner: Dev, role: 'view' | 'edit') {
   await spaceJoin(d.deps, tok); await d.sync(); return d;
 }
 
+describe('pictures and files in shared notebooks (H05)', () => {
+  const fileMeta = (id: string, noteId: string, size: number) => ({ id, noteId, name: 'fig.png', mime: 'image/png', size, kind: 'image', createdAt: 1000 });
+  it('a picture in a shared note reaches members, is kept under the space, and outsiders and readers cannot change it', async () => {
+    const { owner, n1, space } = await shared();
+    const bytes = new Blob(['SHARED-PICTURE-BYTES'], { type: 'image/png' });
+    await owner.repo.putFile({ ...fileMeta('fileSHR1', n1.id, bytes.size), blob: bytes } as any); await owner.sync();
+    const rec = store.db.prepare("SELECT user_id FROM records WHERE coll = 'files' AND id = 'fileSHR1' AND deleted = 0").get() as any; expect(rec.user_id).toBe(space); // under the space, not the uploader
+    const friend = await join(space, owner, 'edit'); await friend.sync();
+    expect(await (await friend.repo.getFile('fileSHR1'))!.blob.text()).toBe('SHARED-PICTURE-BYTES');
+    // an editor can add a picture too, and the owner receives it
+    const more = new Blob(['EDITOR-PICTURE'], { type: 'image/png' });
+    await friend.repo.putFile({ ...fileMeta('fileSHR2', n1.id, more.size), blob: more } as any); await friend.sync(); await owner.sync();
+    expect(await (await owner.repo.getFile('fileSHR2'))!.blob.text()).toBe('EDITOR-PICTURE');
+    // a reader gets the picture but cannot upload one
+    const reader = await join(space, owner, 'view'); await reader.sync();
+    expect(await (await reader.repo.getFile('fileSHR1'))!.blob.text()).toBe('SHARED-PICTURE-BYTES');
+    const hash = [...store.db.prepare("SELECT hash FROM blobs WHERE user_id = ?").all(space)].map((r: any) => r.hash)[0];
+    const tok = (await reader.repo.sync.get<{ token: string }>('account'))!.token;
+    expect((await fetch(`${base}/api/blob/${'ab'.repeat(32)}?space=${space}`, { method: 'PUT', headers: { authorization: `Bearer ${tok}` }, body: 'x' })).status).toBe(403);
+    // someone who is not a member gets nothing
+    const out = await device(em()); const otok = (await out.repo.sync.get<{ token: string }>('account'))!.token;
+    expect((await fetch(`${base}/api/blob/${hash}?space=${space}`, { headers: { authorization: `Bearer ${otok}` } })).status).toBe(404);
+    expect((await fetch(`${base}/api/blob/${hash}`, { headers: { authorization: `Bearer ${otok}` } })).status).toBe(404);
+  });
+});
+
+describe('pictures that existed before sharing (H05)', () => {
+  it('move into the space with their note', async () => {
+    const owner = await device(em()); const nb = mkNb('Chem'); const n = mkNote('Bonds', nb.id, 'ionic');
+    await owner.repo.putNotebook(nb); await owner.repo.putNote(n);
+    const bytes = new Blob(['BEFORE-SHARING'], { type: 'image/png' });
+    await owner.repo.putFile({ id: 'fileOLD1', noteId: n.id, name: 'a.png', mime: 'image/png', size: bytes.size, kind: 'image', createdAt: 1, blob: bytes } as any); await owner.sync();
+    const space = await spaceCreate(owner.deps, 'Chem'); await owner.repo.putNotebook({ ...nb, spaceId: space, updatedAt: 9 });
+    await owner.repo.sync.dirtyForce('notes', n.id); await owner.repo.sync.dirtyForce('files', 'fileOLD1'); await owner.sync();
+    expect((store.db.prepare("SELECT user_id FROM records WHERE coll = 'files' AND id = 'fileOLD1' AND deleted = 0").get() as any).user_id).toBe(space);
+    const friend = await join(space, owner, 'view'); await friend.sync();
+    expect(await (await friend.repo.getFile('fileOLD1'))!.blob.text()).toBe('BEFORE-SHARING');
+  });
+});
+
 describe('shared notebooks, end to end', () => {
   it('moves a notebook and its notes into the shared space and out of the personal one', async () => {
     const { space, n1 } = await shared();
