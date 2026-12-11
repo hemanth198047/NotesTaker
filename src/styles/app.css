@@ -1088,3 +1088,10 @@ html, body { overflow-x: clip; }
 .mt-graph { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; display: block; margin: 8px 0; }
 .mt-num { width: 6.5rem; } .mt-sum { margin: 4px 0 10px; }
 .vid { width: 100%; max-height: 60vh; background: #000; border-radius: 12px; display: block; }
+.acct-form { display: grid; gap: 6px; margin: 10px 0 16px; max-width: 460px; }
+.cmp { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.cmp-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .9rem; }
+.cmp-table th { text-align: start; padding: 8px 12px; position: sticky; top: 0; background: var(--surface); border-bottom: 1px solid var(--line); }
+.cmp-table td { vertical-align: top; padding: 2px 12px; white-space: pre-wrap; word-break: break-word; width: 50%; }
+.cmp-table tr.del td:first-child { background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.cmp-table tr.add td:last-child { background: color-mix(in srgb, var(--ok) 16%, transparent); }

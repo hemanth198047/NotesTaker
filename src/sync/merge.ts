@@ -9,7 +9,7 @@
 // Edits beat deletes in both directions.
 import type { Note, Notebook } from '../domain/types';
 
-export interface ActivityItem { id: string; at: number; kind: 'conflict-copy' | 'field' | 'delete-vs-edit' | 'skipped'; recId: string; title: string; message: string }
+export interface ActivityItem { id: string; at: number; kind: 'conflict-copy' | 'field' | 'delete-vs-edit' | 'skipped'; recId: string; /** For a conflict copy: the note it was kept next to. */ origId?: string; title: string; message: string }
 
 /** JSON with sorted keys, so two equal documents compare equal whatever their key order. */
 export function canon(v: unknown): string {
@@ -69,7 +69,7 @@ export function mergeNote(base: Note | null, local: Note, remote: Note, newId: (
   if (d.conflict || lk.conflict) {
     merged.doc = local.doc; merged.text = local.text; if (local.lock) merged.lock = local.lock; else delete merged.lock;
     copy = { ...remote, id: newId(), title: `${remote.title || 'Untitled'} (conflict copy)`, pinned: false, favorite: false, rev: 1, deviceId: local.deviceId, createdAt: remote.updatedAt, updatedAt: Math.max(local.updatedAt, remote.updatedAt) + 1 };
-    activity.push({ kind: 'conflict-copy', recId: copy.id, title: label, message: 'The text was edited on two devices. Both versions are kept: yours here, the other as a “conflict copy” note.' });
+    activity.push({ kind: 'conflict-copy', recId: copy.id, origId: local.id, title: label, message: 'The text was edited on two devices. Both versions are kept: yours here, the other as a “conflict copy” note.' });
   } else {
     merged.doc = d.value as Note['doc']; merged.text = d.from === 'local' ? local.text : remote.text;
   }

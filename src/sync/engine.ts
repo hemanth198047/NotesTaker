@@ -4,7 +4,8 @@ import type { Repo, SyncColl } from '../data/repo';
 import type { Note, Notebook } from '../domain/types';
 import type { Canvas } from '../domain/canvas';
 import { cleanNote, cleanNotebook, cleanFileRec, cleanCanvasRec, cleanPropDefRec, cleanQueryRec, cleanCardRec, cleanReviewRec, type FileRec } from './clean';
-import { createBundle, unlockBundle, type Bundle, encryptRecord, decryptRecord, encryptBlob, decryptBlob, sha256Hex, WrongKey, isEnvelope, type DeviceKey } from './crypto';
+import { writeZip, ZIP_LIMITS } from '../domain/zip';
+import { createBundle, unlockBundle, rewrapPassphrase, rewrapRecovery, type Bundle, encryptRecord, decryptRecord, encryptBlob, decryptBlob, sha256Hex, WrongKey, isEnvelope, type DeviceKey } from './crypto';
 import { canon, mergeNote, mergeNotebook, mergeFlat, mergeCard, mergeCanvas, type ActivityItem } from './merge';
 
 /** What this run changed locally. `kinds` lists every collection touched, so the app knows what to reload. */
@@ -121,6 +122,41 @@ export async function enableEncryption(deps: SyncDeps, passphrase: string): Prom
   for (let i = 0; i < 40 && (await deps.repo.sync.get<boolean>('reseal')); i++) await syncOnce(deps);
   return { recovery };
 }
+/** K01: a new passphrase (same data key, nothing re-encrypted). Needs the current passphrase and the account password. Returns false when the current passphrase is wrong. */
+export async function changePassphrase(deps: SyncDeps, current: string, next: string, password: string): Promise<boolean> {
+  const acc = await deps.repo.sync.get<{ token: string }>('account'); if (!acc) throw new SyncError('Not signed in to sync.', 'auth');
+  const j = await call(deps, '/api/encryption/get', acc.token, {}); const e = j.enc as { kid: string; bundle: Bundle } | null;
+  if (!e) throw new SyncError('Encryption is not turned on for this account.', 'server');
+  const bundle = await rewrapPassphrase(e.bundle, current, 'passphrase', next); if (!bundle) return false;
+  await call(deps, '/api/encryption/rewrap', acc.token, { kid: e.kid, prev: e.bundle, bundle, password }); return true;
+}
+/** K01: a new recovery key; the old one stops working. Returns the key text, or null when the passphrase is wrong. */
+export async function newRecoveryKey(deps: SyncDeps, passphrase: string, password: string): Promise<string | null> {
+  const acc = await deps.repo.sync.get<{ token: string }>('account'); if (!acc) throw new SyncError('Not signed in to sync.', 'auth');
+  const j = await call(deps, '/api/encryption/get', acc.token, {}); const e = j.enc as { kid: string; bundle: Bundle } | null;
+  if (!e) throw new SyncError('Encryption is not turned on for this account.', 'server');
+  const r = await rewrapRecovery(e.bundle, passphrase); if (!r) return null;
+  await call(deps, '/api/encryption/rewrap', acc.token, { kid: e.kid, prev: e.bundle, bundle: r.bundle, password }); return r.recovery;
+}
+/** K06: everything the server holds for this account, as one ZIP: records exactly as stored (sealed if the account is encrypted) and each attachment. */
+export async function exportServerCopy(deps: SyncDeps, password: string): Promise<{ zip: Uint8Array; skipped: number }> {
+  const acc = await deps.repo.sync.get<{ token: string }>('account'); if (!acc) throw new SyncError('Not signed in to sync.', 'auth');
+  const data = await call(deps, '/api/account/export', acc.token, { password }) as { blobs: { hash: string; size: number }[]; [k: string]: unknown };
+  const entries: { name: string; data: Uint8Array }[] = []; let skipped = 0; let total = 0;
+  for (const b of data.blobs) {
+    if (b.size > ZIP_LIMITS.entryBytes || total + b.size > ZIP_LIMITS.totalBytes * 0.8) { skipped++; continue; }
+    const res = await blobCall(deps, acc.token, 'GET', b.hash); if (!res.ok) { skipped++; continue; }
+    const bytes = new Uint8Array(await res.arrayBuffer()); total += bytes.length; entries.push({ name: `attachments/${b.hash}`, data: bytes });
+  }
+  const meta = { ...data, blobs: data.blobs.map((b) => ({ ...b, included: entries.some((e) => e.name === `attachments/${b.hash}`) })) };
+  entries.unshift({ name: 'README.txt', data: new TextEncoder().encode('This is everything the sync server holds for your account.\nserver-copy.json: your records exactly as stored. If end-to-end encryption is on they are sealed and unreadable without your passphrase; the file also holds your wrapped key bundle.\nattachments/: each attachment as stored (sealed if encryption is on).\nTo put it on a server you run: node server/restore-backup.mjs <email> <file>. For readable notes, use the app\'s own backup or Markdown export.\n') });
+  entries.splice(1, 0, { name: 'server-copy.json', data: new TextEncoder().encode(JSON.stringify(meta)) });
+  return { zip: writeZip(entries), skipped };
+}
+export interface BackupState { mail: boolean; encrypted: boolean; prefs: { email: string; everyDays: number; lastAt: number; lastError: string | null } | null }
+export const backupGet = async (deps: SyncDeps): Promise<BackupState> => { const acc = await deps.repo.sync.get<{ token: string }>('account'); if (!acc) throw new SyncError('Not signed in to sync.', 'auth'); return (await call(deps, '/api/backup/get', acc.token, {})) as unknown as BackupState; };
+export async function backupSet(deps: SyncDeps, body: { off: true } | { email: string; everyDays: number }) { const acc = await deps.repo.sync.get<{ token: string }>('account'); if (!acc) throw new SyncError('Not signed in to sync.', 'auth'); await call(deps, '/api/backup/set', acc.token, body); }
+export async function backupSend(deps: SyncDeps) { const acc = await deps.repo.sync.get<{ token: string }>('account'); if (!acc) throw new SyncError('Not signed in to sync.', 'auth'); await call(deps, '/api/backup/send', acc.token, {}); }
 /** Unlocks this device with the passphrase or the recovery key. Returns false when it is wrong. */
 export async function unlockEncryption(deps: SyncDeps, secret: string, kind: 'passphrase' | 'recovery'): Promise<boolean> {
   const acc = await deps.repo.sync.get<{ token: string }>('account');

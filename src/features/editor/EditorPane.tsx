@@ -273,6 +273,7 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
   const docTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const titleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirtyDoc = useRef(false);
+  const seenDoc = useRef<unknown>(null);
   const dirtyTitle = useRef<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const id = note.id;
@@ -293,6 +294,15 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
       docTimer.current = setTimeout(flush, 600);
     },
   }, [id]);
+
+  /* A change that arrives from elsewhere (a synced device, a file read back from the notes folder) shows up here when nothing is waiting to be saved. */
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const first = seenDoc.current === null; const same = seenDoc.current === note.doc; seenDoc.current = note.doc;
+    if (first || same || dirtyDoc.current || docTimer.current) return;
+    if (JSON.stringify(editor.getJSON()) === JSON.stringify(note.doc)) return; // our own save coming back
+    editor.commands.setContent(note.doc as never, { emitUpdate: false });
+  }, [editor, note.doc]);
 
   const outline = useOutline(editor);
   const lectureOn = useStore((s) => s.lecture);

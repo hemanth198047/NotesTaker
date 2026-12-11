@@ -107,7 +107,7 @@ export function trimCommonFolder<T extends { folder: string[] }>(items: T[]): T[
 
 /* ------------------------------------------------------------------ open-format export */
 
-const cleanSeg = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 80) || 'Untitled';
+export const cleanSeg = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 80) || 'Untitled';
 
 /** Markdown files in folders named like the notebooks, each with front matter for tags and dates. Names are made unique. */
 export function exportMarkdownZip(notes: { id: string; title: string; text: string; tags: string[]; notebookId: string | null; createdAt: number; updatedAt: number; md: string }[], pathOf: (notebookId: string | null) => string[]): Uint8Array {

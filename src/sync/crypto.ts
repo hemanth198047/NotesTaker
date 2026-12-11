@@ -82,6 +82,29 @@ export async function unlockBundle(b: Bundle, secret: string, kind: 'passphrase'
   } catch { return null; }
 }
 
+/** K01: the raw data key out of a bundle, or null when the secret is wrong. Only used to wrap it again. */
+async function rawKey(b: Bundle, secret: string, kind: 'passphrase' | 'recovery'): Promise<Uint8Array | null> {
+  try {
+    if (b?.v !== 1 || b.kdf?.name !== 'argon2id' || b.kdf.m > 1_048_576 || b.kdf.t > 20) return null;
+    let raw: Uint8Array;
+    if (kind === 'passphrase') raw = await open(await aesKey(await argon(secret, unb64(b.kdf.salt), b.kdf), ['decrypt']), b.pass, 'dk-wrap-pass');
+    else { const r = recoveryFromText(secret); if (!r) return null; raw = await open(await aesKey(r, ['decrypt']), b.recovery, 'dk-wrap-recovery'); }
+    return raw.length === 32 ? raw : null;
+  } catch { return null; }
+}
+/** New passphrase for the same data key: nothing already stored has to be re-encrypted. The recovery key keeps working. */
+export async function rewrapPassphrase(b: Bundle, secret: string, kind: 'passphrase' | 'recovery', newPass: string, params = KDF_DEFAULT): Promise<Bundle | null> {
+  const raw = await rawKey(b, secret, kind); if (!raw) return null;
+  const salt = rnd(16); const wrap = await aesKey(await argon(newPass, salt, params), ['encrypt']);
+  return { ...b, kdf: { name: 'argon2id', salt: b64(salt), ...params }, pass: await seal(wrap, raw, 'dk-wrap-pass') };
+}
+/** A fresh recovery key for the same data key; the old recovery key stops working. Returns the text to show once. */
+export async function rewrapRecovery(b: Bundle, passphrase: string): Promise<{ bundle: Bundle; recovery: string } | null> {
+  const raw = await rawKey(b, passphrase, 'passphrase'); if (!raw) return null;
+  const rec = rnd(32); const wrap = await aesKey(rec, ['encrypt']);
+  return { bundle: { ...b, recovery: await seal(wrap, raw, 'dk-wrap-recovery') }, recovery: recoveryToText(rec) };
+}
+
 // ---- records
 const aadRec = (kid: string, coll: string, id: string) => `rec|1|${kid}|${coll}|${id}`;
 /** What goes to the server for a record: its id in the clear (the server needs it) and everything else sealed. */
@@ -106,15 +129,47 @@ export async function sha256Hex(b: Blob | Uint8Array): Promise<string> {
   const ab = b instanceof Blob ? await b.arrayBuffer() : buf(b);
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', ab)));
 }
+// Format 2 (K04): the file is cut into 1 MiB chunks, each sealed on its own, so no step needs the whole file as one buffer.
+// Layout: "MGB2", chunk size (u32), then for every chunk: iv (12), ciphertext length (u32), ciphertext. Each chunk's IV is a keyed hash of
+// everything before it plus the chunk (same file, same bytes out, so the server still keeps one copy), and each chunk's associated data
+// carries its position and whether it is the last, so chunks cannot be reordered, dropped from the end or swapped between files.
+const MAGIC = enc.encode('MGB2'); export const BLOB_CHUNK = 1 << 20;
+const aadChunk = (kid: string, i: number, last: boolean) => enc.encode(`blob|2|${kid}|${i}|${last ? 1 : 0}`);
+const u32 = (n: number) => new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+const rd32 = (b: Uint8Array, o: number) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
 export async function encryptBlob(key: DeviceKey, plain: Blob): Promise<{ bytes: Uint8Array; hash: string }> {
-  const data = new Uint8Array(await plain.arrayBuffer());
-  const iv = new Uint8Array(await crypto.subtle.sign('HMAC', key.mac, buf(data))).subarray(0, 12);
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: buf(iv), additionalData: enc.encode(`blob|1|${key.kid}`) }, key.aes, buf(data)));
-  const bytes = new Uint8Array(12 + ct.length); bytes.set(iv); bytes.set(ct, 12);
+  const n = Math.max(1, Math.ceil(plain.size / BLOB_CHUNK)); const parts: Uint8Array[] = [MAGIC, u32(BLOB_CHUNK)]; let total = 8;
+  let chain: Uint8Array = new Uint8Array(32);
+  for (let i = 0; i < n; i++) {
+    const data = new Uint8Array(await plain.slice(i * BLOB_CHUNK, (i + 1) * BLOB_CHUNK).arrayBuffer());
+    const joined = new Uint8Array(32 + data.length); joined.set(chain); joined.set(data, 32);
+    chain = new Uint8Array(await crypto.subtle.sign('HMAC', key.mac, buf(joined)));
+    const iv = chain.subarray(0, 12);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: buf(iv), additionalData: buf(aadChunk(key.kid, i, i === n - 1)) }, key.aes, buf(data)));
+    parts.push(iv.slice(), u32(ct.length), ct); total += 16 + ct.length;
+  }
+  const bytes = new Uint8Array(total); let o = 0; for (const p of parts) { bytes.set(p, o); o += p.length; }
   return { bytes, hash: await sha256Hex(bytes) };
 }
-export async function decryptBlob(key: DeviceKey, bytes: Uint8Array, mime: string): Promise<Blob | null> {
+async function decryptBlobV1(key: DeviceKey, bytes: Uint8Array, mime: string): Promise<Blob | null> {
   if (bytes.length < 29) return null;
   try { return new Blob([await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf(bytes.subarray(0, 12)), additionalData: enc.encode(`blob|1|${key.kid}`) }, key.aes, buf(bytes.subarray(12)))], { type: mime }); }
   catch { return null; }
+}
+export async function decryptBlob(key: DeviceKey, bytes: Uint8Array, mime: string): Promise<Blob | null> {
+  const v2 = bytes.length >= 8 && MAGIC.every((m, i) => bytes[i] === m);
+  if (!v2) return decryptBlobV1(key, bytes, mime); // files sealed before chunking
+  try {
+    const size = rd32(bytes, 4); if (size !== BLOB_CHUNK) return null;
+    const out: Uint8Array[] = []; let o = 8; let i = 0; let done = false;
+    while (o < bytes.length) {
+      if (bytes.length - o < 12 + 4 + 16) return null;
+      const iv = bytes.subarray(o, o + 12); const len = rd32(bytes, o + 12); o += 16;
+      if (len < 16 || len > BLOB_CHUNK + 16 || o + len > bytes.length) return null;
+      const last = o + len === bytes.length;
+      out.push(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf(iv), additionalData: buf(aadChunk(key.kid, i, last)) }, key.aes, buf(bytes.subarray(o, o + len)))));
+      o += len; i++; done = last;
+    }
+    return done ? new Blob(out.map((u) => buf(u)), { type: mime }) : null;
+  } catch { return null; }
 }

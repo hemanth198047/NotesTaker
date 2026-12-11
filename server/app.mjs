@@ -20,6 +20,9 @@ const SHARE_MAX = 3 * 1024 * 1024;
 const HASH_RE = /^[0-9a-f]{64}$/;
 export const LIMITS = { body: 16 * 1024 * 1024, blob: 52 * 1024 * 1024, record: 6 * 1024 * 1024, batch: 200, page: 200 };
 
+import { validAddress } from './mail.mjs';
+import { sendUserBackup } from './backup.mjs';
+
 class Limiter {
   constructor(max, windowMs) { this.max = max; this.windowMs = windowMs; this.hits = new Map(); }
   take(key, now = Date.now()) {
@@ -68,7 +71,7 @@ export function checkChange(ch, enc = null) {
   return null;
 }
 
-export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
+export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail = null }) {
   installConnect(store); const apiLimit = new Limiter(60, 60_000); const hookLimit = new Limiter(30, 60_000); const aiLimit = new Limiter(20, 60_000); const aiDay = new Map();
   const authLimit = new Limiter(rate.auth, 60_000); const syncLimit = new Limiter(rate.sync, 60_000); const scrubLimit = new Limiter(3, 60_000); const shareMake = new Limiter(30, 3_600_000); const shareRead = new Limiter(120, 60_000); const shareGuess = new Limiter(8, 60_000);
   const bearer = (req) => { const m = /^Bearer\s+([\w-]{20,100})$/.exec(req.headers.authorization ?? ''); return m ? m[1] : null; };
@@ -338,6 +341,34 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
       if (typeof b.kid !== 'string' || !/^[0-9a-f]{16}$/.test(b.kid) || !bd || typeof bd !== 'object' || JSON.stringify(bd).length > 4000) return json(res, 400, { error: 'Bad encryption setup.' });
       if (store.spacesOf(userId).length) return json(res, 409, { error: 'Leave or stop sharing your shared notebooks first. Their notes are readable by the server, so they cannot be end-to-end encrypted.' });
       return store.enableEnc(userId, b.kid, bd) ? json(res, 200, { ok: true }) : json(res, 409, { error: 'Encryption is already on for this account.' });
+    }
+    if (url.pathname === '/api/encryption/rewrap') {
+      if (!authLimit.take(ip)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' });
+      const b = await readBody(req); const bd = b.bundle; const prev = b.prev;
+      if (typeof b.kid !== 'string' || !bd || typeof bd !== 'object' || !prev || typeof prev !== 'object' || JSON.stringify(bd).length > 4000) return json(res, 400, { error: 'Bad request.' });
+      if (!store.checkPassword(userId, b.password)) return json(res, 403, { error: 'Wrong account password.' });
+      return store.rewrapEnc(userId, b.kid, prev, bd) ? json(res, 200, { ok: true }) : json(res, 409, { error: 'The key changed on another device. Unlock again and retry.' });
+    }
+    if (url.pathname === '/api/account/export') {
+      if (!authLimit.take(ip)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' });
+      const b = await readBody(req);
+      if (!store.checkPassword(userId, b.password)) return json(res, 403, { error: 'Wrong password.' });
+      return json(res, 200, store.exportAll(userId));
+    }
+    if (url.pathname === '/api/backup/get') return json(res, 200, { mail: !!mail, prefs: store.backupPrefs(userId), encrypted: !!store.encOf(userId) });
+    if (url.pathname === '/api/backup/set') {
+      const b = await readBody(req);
+      if (b.off) { store.clearBackupPrefs(userId); return json(res, 200, { ok: true }); }
+      if (!mail) return json(res, 409, { error: 'This server is not set up to send email.' });
+      if (!store.encOf(userId)) return json(res, 409, { error: 'Turn on end-to-end encryption first. Backups are only emailed when they are sealed.' });
+      if (!validAddress(b.email) || ![1, 7, 30].includes(b.everyDays)) return json(res, 400, { error: 'Enter an email address and choose daily, weekly or monthly.' });
+      store.setBackupPrefs(userId, b.email, b.everyDays); return json(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/backup/send') {
+      if (!authLimit.take(ip)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' });
+      const p = store.backupPrefs(userId); if (!p || !mail) return json(res, 409, { error: 'Set up the email backup first.' });
+      try { await sendUserBackup(store, mail, userId, p.email); store.markBackup(userId, Date.now(), null); return json(res, 200, { ok: true }); }
+      catch (e) { store.markBackup(userId, p.lastAt, String(e.message).slice(0, 200)); return json(res, 502, { error: e.message }); }
     }
     if (url.pathname === '/api/encryption/scrub') {
       // VACUUM locks the whole database, so it is only for accounts that are encrypted, and rarely

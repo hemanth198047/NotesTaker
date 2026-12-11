@@ -47,6 +47,8 @@ python3 tests/e2e/flow_stage8.py   # accents, languages and right-to-left, locat
 python3 tests/e2e/flow_stage8b.py  # board drag and drop (preview server, 1800 px wide window)
 python3 tests/e2e/flow_batchA.py   # tags, block links, rollups, web embeds, BibTeX
 python3 tests/e2e/flow_batchB.py   # maths tools, shapes, handwriting reading, video (fake camera)
+python3 tests/e2e/flow_batchC.py   # own server on 4180: save retry, conflict compare, server copy, key tools
+python3 tests/e2e/flow_folder.py   # notes folder (private file system stand-in)
 python3 tests/e2e/axe_stage5.py    # axe on the share dialogs, the viewer and the shared-notebook dialogs
 python3 tests/e2e/axe_stage4_3.py    # axe on the sync dialog (also starts its own server)
 python3 tests/e2e/screenshots.py     # writes screenshots/ (git-ignored)

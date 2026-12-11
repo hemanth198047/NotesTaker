@@ -36,6 +36,7 @@ export class SqliteStore {
       CREATE TABLE IF NOT EXISTS members (space_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('owner', 'edit', 'view')), joined_at INTEGER NOT NULL, PRIMARY KEY (space_id, user_id));
       CREATE INDEX IF NOT EXISTS members_user ON members (user_id);
       CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, space_id TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('edit', 'view')), expires_at INTEGER NOT NULL, uses_left INTEGER NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS backup_prefs (user_id TEXT PRIMARY KEY, email TEXT NOT NULL, every_days INTEGER NOT NULL, last_at INTEGER NOT NULL DEFAULT 0, last_error TEXT);
       CREATE TABLE IF NOT EXISTS cids (user_id TEXT NOT NULL, cid TEXT NOT NULL, coll TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY (user_id, cid));
     `);
   }
@@ -68,7 +69,7 @@ export class SqliteStore {
     const u = this.db.prepare('SELECT email, salt, hash FROM users WHERE id = ?').get(userId);
     if (!u || !timingSafeEqual(scryptSync(password, u.salt, 64), Buffer.from(u.hash, 'hex'))) return false;
     this.db.exec('BEGIN IMMEDIATE');
-    try { for (const sp of this.db.prepare('SELECT id FROM spaces WHERE owner_id = ?').all(userId)) this.dropSpace(sp.id); this.db.prepare('DELETE FROM members WHERE user_id = ?').run(userId); for (const t of ['blobs', 'cids', 'records', 'sessions', 'enc', 'mfa', 'passkeys', 'shares', ...(this.tokensOf ? ['api_tokens', 'hooks'] : [])]) this.db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(userId); this.db.prepare('DELETE FROM users WHERE id = ?').run(userId); this.db.exec('COMMIT'); }
+    try { for (const sp of this.db.prepare('SELECT id FROM spaces WHERE owner_id = ?').all(userId)) this.dropSpace(sp.id); this.db.prepare('DELETE FROM members WHERE user_id = ?').run(userId); for (const t of ['backup_prefs', 'blobs', 'cids', 'records', 'sessions', 'enc', 'mfa', 'passkeys', 'shares', ...(this.tokensOf ? ['api_tokens', 'hooks'] : [])]) this.db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(userId); this.db.prepare('DELETE FROM users WHERE id = ?').run(userId); this.db.exec('COMMIT'); }
     catch (e) { this.db.exec('ROLLBACK'); throw e; }
     return true;
   }
@@ -165,6 +166,25 @@ export class SqliteStore {
   deletePasskey(userId, credId) { this.db.prepare('DELETE FROM passkeys WHERE user_id = ? AND cred_id = ?').run(userId, credId); if (!this.mfaOn(userId)) this.db.prepare("UPDATE mfa SET recovery = '[]' WHERE user_id = ?").run(userId); }
   setPasskeyCounter(userId, credId, n) { this.db.prepare('UPDATE passkeys SET counter = ? WHERE user_id = ? AND cred_id = ?').run(n, userId, credId); }
 
+  // ---- account export and backups (K06, I07)
+  /** Everything the server holds for one account, as stored (sealed, if the account is encrypted). Attachment bytes are listed, not included. */
+  exportAll(userId) {
+    const u = this.db.prepare('SELECT email, created_at FROM users WHERE id = ?').get(userId);
+    const records = this.db.prepare('SELECT coll, id, rev, deleted, data FROM records WHERE user_id = ? ORDER BY seq').all(userId).map((r) => ({ coll: r.coll, id: r.id, rev: r.rev, deleted: !!r.deleted, data: r.data ? JSON.parse(r.data) : null }));
+    const blobs = this.db.prepare('SELECT hash, size FROM blobs WHERE user_id = ?').all(userId);
+    return { format: 'marginalia-server-export', v: 1, exportedAt: Date.now(), email: u?.email ?? null, createdAt: u?.created_at ?? null, enc: this.encOf(userId), records, blobs };
+  }
+  blobBytes(userId, hash) { return this.getBlob(userId, hash); }
+  backupPrefs(userId) { const r = this.db.prepare('SELECT email, every_days, last_at, last_error FROM backup_prefs WHERE user_id = ?').get(userId); return r ? { email: r.email, everyDays: r.every_days, lastAt: r.last_at, lastError: r.last_error } : null; }
+  setBackupPrefs(userId, email, everyDays) {
+    this.db.prepare('INSERT INTO backup_prefs (user_id, email, every_days, last_at) VALUES (?, ?, ?, 0) ON CONFLICT(user_id) DO UPDATE SET email = excluded.email, every_days = excluded.every_days').run(userId, email, everyDays);
+  }
+  clearBackupPrefs(userId) { this.db.prepare('DELETE FROM backup_prefs WHERE user_id = ?').run(userId); }
+  markBackup(userId, at, error) { this.db.prepare('UPDATE backup_prefs SET last_at = ?, last_error = ? WHERE user_id = ?').run(at, error, userId); }
+  dueBackups(now) { return this.db.prepare('SELECT user_id, email, every_days FROM backup_prefs WHERE last_at + every_days * 86400000 <= ?').all(now).map((r) => ({ userId: r.user_id, email: r.email, everyDays: r.every_days })); }
+  /** A consistent copy of the whole database (every account) written to a new file. */
+  snapshotTo(path) { this.db.exec(`VACUUM INTO '${String(path).replace(/'/g, "''")}'`); }
+
   // ---- end-to-end encryption. The server only keeps the wrapped key bundle (opaque to it) and a fingerprint.
   encOf(userId) { const r = this.db.prepare('SELECT kid, bundle FROM enc WHERE user_id = ?').get(userId); return r ? { kid: r.kid, bundle: JSON.parse(r.bundle) } : null; }
   /** Turns encryption on. Plaintext attachment bytes are deleted, and free pages are wiped so old readable text does not linger in the file. */
@@ -174,6 +194,16 @@ export class SqliteStore {
     try { this.db.prepare('INSERT INTO enc (user_id, kid, bundle, created_at) VALUES (?, ?, ?, ?)').run(userId, kid, JSON.stringify(bundle), Date.now()); this.db.prepare('DELETE FROM blobs WHERE user_id = ?').run(userId); this.db.exec('COMMIT'); }
     catch (e) { this.db.exec('ROLLBACK'); throw e; }
     return true;
+  }
+  /** Replaces the wrapped key bundle for the same data key (new passphrase or new recovery key). The account password must be right and the client must name the bundle it is replacing, so two devices cannot overwrite each other unseen. */
+  rewrapEnc(userId, kid, prev, bundle) {
+    const cur = this.encOf(userId);
+    if (!cur || cur.kid !== kid || JSON.stringify(cur.bundle) !== JSON.stringify(prev)) return false;
+    this.db.prepare('UPDATE enc SET bundle = ? WHERE user_id = ?').run(JSON.stringify(bundle), userId); return true;
+  }
+  checkPassword(userId, password) {
+    const u = this.db.prepare('SELECT salt, hash FROM users WHERE id = ?').get(userId);
+    return !!u && typeof password === 'string' && timingSafeEqual(scryptSync(password, u.salt, 64), Buffer.from(u.hash, 'hex'));
   }
   /** Run after the client has re-sent everything encrypted: removes the readable leftovers from the database file and its log. */
   scrub() { this.db.exec('PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);'); }

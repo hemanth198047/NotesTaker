@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { SecuritySection } from './SecuritySection';
+import { AccountTools } from './AccountTools';
 import { Icon } from '../../ui/Icon';
 import { useStore, store } from '../../state/store';
-import { closeDialog, syncNow, syncSignIn, syncSignOut, syncDeleteAccount, syncEnableEncryption, syncUnlock, syncSignInMfa, type MfaChallenge } from '../../state/actions';
+import { closeDialog, openDialog, syncNow, syncSignIn, syncSignOut, syncDeleteAccount, syncEnableEncryption, syncUnlock, syncSignInMfa, type MfaChallenge } from '../../state/actions';
 
 const when = (t: number | null) => (t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 const STATUS: Record<string, string> = { off: 'Not signed in', idle: 'Up to date', syncing: 'Syncing…', error: 'Problem', offline: 'Offline: changes are saved here and will sync when you are back online' };
@@ -148,10 +149,11 @@ export function SyncDialog() {
               <button type="submit" className="btn btn-secondary" style={{ marginTop: 10 }} disabled={busy || !pp1 || !pp2}>{busy ? 'Encrypting…' : 'Turn on encryption'}</button>
             </form>
           )}
+          <AccountTools />
           <h3 style={{ marginTop: 18 }} id="sync-activity">Activity</h3>
           {sync.activity.length === 0 ? <p className="muted">No conflicts so far. When two devices change the same note, what happened is listed here.</p> : (
             <ul className="activity" aria-labelledby="sync-activity">
-              {sync.activity.slice(0, 30).map((a) => <li key={a.id}><strong>{a.title}</strong> <span className="muted small">{when(a.at)}</span><br />{a.message}</li>)}
+              {sync.activity.slice(0, 30).map((a) => <li key={a.id}><strong>{a.title}</strong> <span className="muted small">{when(a.at)}</span><br />{a.message}{a.kind === 'conflict-copy' && a.origId && store.get().notes[a.origId] && store.get().notes[a.recId] && <> <button type="button" className="link-btn" onClick={() => openDialog({ kind: 'compare', origId: a.origId!, copyId: a.recId })}>Compare the two versions</button></>}</li>)}
             </ul>
           )}
         </>

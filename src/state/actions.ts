@@ -1,7 +1,7 @@
 import { spacesList, spaceCreate, spaceInvite, spaceJoin, spaceMembers, spaceSetRole, spaceRemove, spaceLeave, spaceDelete, reconcileSpaces, type MemberRow, type SpaceRow } from '../sync/engine';
 import { shareCreate as shareCreateSync, shareUpdate as shareUpdateSync, shareDelete as shareDeleteSync, shareList as shareListSync } from '../sync/engine';
 import { sealShare, resealShare, snapshotOf, shareLink, type PwParams } from '../sync/share';
-import { syncOnce, signIn as signInSync, signInMfa, mfaStatus as mfaStatusSync, totpBegin as totpBeginSync, totpConfirm as totpConfirmSync, totpDisable as totpDisableSync, newRecoveryCodes as newRecoveryCodesSync, passkeyAdd as passkeyAddSync, passkeyDelete as passkeyDeleteSync, passkeyAssert, type MfaChallenge, type MfaStatus, signOut as signOutSync, enableEncryption as enableEncryptionSync, unlockEncryption as unlockEncryptionSync, deleteAccount as deleteAccountSync, readActivity, SyncError, type SyncDeps } from '../sync/engine';
+import { changePassphrase as changePassphraseSync, newRecoveryKey as newRecoveryKeySync, exportServerCopy as exportServerCopySync, backupGet as backupGetSync, backupSet as backupSetSync, backupSend as backupSendSync, syncOnce, signIn as signInSync, signInMfa, mfaStatus as mfaStatusSync, totpBegin as totpBeginSync, totpConfirm as totpConfirmSync, totpDisable as totpDisableSync, newRecoveryCodes as newRecoveryCodesSync, passkeyAdd as passkeyAddSync, passkeyDelete as passkeyDeleteSync, passkeyAssert, type MfaChallenge, type MfaStatus, signOut as signOutSync, enableEncryption as enableEncryptionSync, unlockEncryption as unlockEncryptionSync, deleteAccount as deleteAccountSync, readActivity, SyncError, type SyncDeps } from '../sync/engine';
 import type { SyncState } from './store';
 import { store, DEFAULT_READING, type DbView, type Prefs, type Theme, type ListView, type Reading } from './store';
 import { openRepo, type Repo } from '../data/repo';
@@ -22,6 +22,9 @@ import { tokenList as tokenListSync, tokenCreate as tokenCreateSync, tokenDelete
 import { buildSample } from '../domain/sample';
 import { TEMPLATES } from '../domain/templates';
 import { makeBackup, parseBackup, planRestore } from '../domain/backup';
+import { diffLines } from '../domain/versions';
+import { bodyOf as folderBody, folderFiles, planPull } from '../domain/folderSync';
+import { allowed as folderAllowed, folderSupported, pickFolder, readFolder as folderRead, removeFile as folderRemove, statText as folderStat, writeText as folderWrite } from '../media/folder';
 import { normalizeTag, normalizeTags, renameTagIn, removeTagIn } from '../domain/tags';
 import { formatCitation, parseBibtex, type CiteStyle } from '../domain/citation';
 import { newId } from '../domain/ids';
@@ -1518,6 +1521,41 @@ export async function syncEnableEncryption(passphrase: string): Promise<{ recove
   catch (e) { const m = e instanceof Error ? e.message : 'Could not turn on encryption.'; await refreshSyncState({ status: 'error', error: m }); return { error: m }; }
   finally { syncing = false; }
 }
+/** F06: settle a conflict copy. mine = keep this note and bin the copy; theirs = replace this note's text with the copy's; both-lines = add the lines only the copy has to the end of this note. The copy goes to Trash, so it can be brought back. */
+export function resolveConflict(origId: string, copyId: string, how: 'mine' | 'theirs' | 'add-lines'): boolean {
+  const a = store.get().notes[origId]; const b = store.get().notes[copyId];
+  if (!a || !b || a.lock || b.lock) { toast('One of the notes is locked or gone, so it cannot be combined here.', 'error'); return false; }
+  if (how === 'theirs') editNote(origId, { doc: b.doc });
+  else if (how === 'add-lines') {
+    const added = diffLines(a.text, b.text).filter((d) => d.kind === 'add' && d.text.trim()).map((d) => d.text.trim());
+    if (added.length) editNote(origId, { doc: { ...a.doc, content: [...(a.doc.content ?? []), ...added.map((t) => ({ type: 'paragraph', content: [{ type: 'text', text: t.slice(0, 5000) }] }))] } });
+  }
+  patchMeta(copyId, { state: 'trashed', trashedAt: Date.now(), pinned: false });
+  toast(how === 'mine' ? 'Kept your version. The copy is in Trash.' : how === 'theirs' ? 'Used the other version. The copy is in Trash.' : 'Added the other version’s extra lines. The copy is in Trash.', 'success');
+  return true;
+}
+/** K01: change the encryption passphrase. Returns an error message, or null on success. */
+export async function syncChangePassphrase(current: string, next: string, password: string): Promise<string | null> {
+  if (!repo) return 'Not ready.';
+  try { return (await changePassphraseSync(syncDeps(), current, next, password)) ? null : 'The current passphrase is not right.'; } catch (e) { return e instanceof Error ? e.message : 'Could not change the passphrase.'; }
+}
+/** K01: make a new recovery key (the old one stops working). Returns the key text or an error. */
+export async function syncNewRecoveryKey(passphrase: string, password: string): Promise<{ recovery: string } | { error: string }> {
+  if (!repo) return { error: 'Not ready.' };
+  try { const r = await newRecoveryKeySync(syncDeps(), passphrase, password); return r ? { recovery: r } : { error: 'That passphrase is not right.' }; } catch (e) { return { error: e instanceof Error ? e.message : 'Could not make a new recovery key.' }; }
+}
+/** K06: download everything the server holds. Returns an error message, or null. */
+export async function syncExportServerCopy(password: string): Promise<string | null> {
+  if (!repo) return 'Not ready.';
+  try {
+    const { zip, skipped } = await exportServerCopySync(syncDeps(), password);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([zip as BlobPart], { type: 'application/zip' })); a.download = `marginalia-server-copy-${new Date().toISOString().slice(0, 10)}.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(skipped ? `Downloaded. ${skipped} large attachment${skipped === 1 ? ' was' : 's were'} left out.` : 'Downloaded everything the server holds', skipped ? 'info' : 'success'); return null;
+  } catch (e) { return e instanceof Error ? e.message : 'Could not download.'; }
+}
+export const syncBackupGet = () => backupGetSync(syncDeps());
+export const syncBackupSet = (b: { off: true } | { email: string; everyDays: number }) => backupSetSync(syncDeps(), b);
+export const syncBackupSend = () => backupSendSync(syncDeps());
 /** Unlocks this device. Returns an error message, or null on success. */
 export async function syncUnlock(secret: string, kind: 'passphrase' | 'recovery'): Promise<string | null> {
   if (!repo) return 'Not ready.';
@@ -1733,6 +1771,56 @@ export function exportMarkdownZipFile() {
   a.href = url; a.download = `marginalia-markdown-${new Date().toISOString().slice(0, 10)}.zip`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
   toast(`Exported ${list.length} note${list.length === 1 ? '' : 's'} as Markdown files${Object.values(s.notes).some((n) => n.lock) ? '. Locked notes are not included.' : ''}`, 'success');
 }
+
+/* ------------------------------------------------------- notes folder (I06) */
+
+interface FolderState { handle: FileSystemDirectoryHandle; last: number; written: Record<string, { path: string; text: string }> }
+const folderLoad = async (): Promise<FolderState | null> => { const h = await repo?.sync.get<FileSystemDirectoryHandle>('folderHandle'); if (!h) return null; return { handle: h, last: (await repo!.sync.get<number>('folderLast')) ?? 0, written: (await repo!.sync.get<FolderState['written']>('folderWritten')) ?? {} }; };
+const folderSave = async (st: Pick<FolderState, 'last' | 'written'>) => { await repo!.sync.set('folderLast', st.last); await repo!.sync.set('folderWritten', st.written); };
+export interface FolderReport { wrote: number; removed: number; heldBack: number; updated: number; added: number; copies: number; unchanged: number; skipped: number }
+export const folder = {
+  supported: () => folderSupported(),
+  async status(): Promise<{ name: string; last: number } | null> { const st = await folderLoad(); return st ? { name: st.handle.name, last: st.last } : null; },
+  /** Choose the folder. Must be called from a click. */
+  async link(): Promise<string> {
+    const h = await pickFolder(); if (!(await folderAllowed(h))) throw new Error('Permission to change that folder was not given.');
+    await repo!.sync.set('folderHandle', h); await folderSave({ last: 0, written: {} }); return h.name;
+  },
+  async unlink() { await repo?.sync.del('folderHandle'); await repo?.sync.del('folderLast'); await repo?.sync.del('folderWritten'); },
+  /** Writes every note that is not locked or in the Trash. A file that was changed in the folder since the last sync is never overwritten. */
+  async push(): Promise<FolderReport> {
+    const st = await folderLoad(); if (!st) throw new Error('No folder is chosen.'); if (!(await folderAllowed(st.handle))) throw new Error('Permission to change that folder was not given. Press the button again and allow it.');
+    const s = store.get(); const nbs = s.notebooks; const r: FolderReport = { wrote: 0, removed: 0, heldBack: 0, updated: 0, added: 0, copies: 0, unchanged: 0, skipped: 0 };
+    const pathOf = (id: string | null): string[] => { const out: string[] = []; let cur = id ? nbs[id] : undefined; let g = 0; while (cur && g++ < 10) { out.unshift(cur.name); cur = cur.parentId ? nbs[cur.parentId] : undefined; } return out; };
+    const notes = Object.values(s.notes).filter((n) => n.state !== 'trashed' && !n.lock).map((n) => ({ id: n.id, title: n.title, text: n.text, tags: n.tags, notebookId: n.notebookId, createdAt: n.createdAt, updatedAt: n.updatedAt, md: noteToMarkdown({ title: '', doc: n.doc }) }));
+    const next: FolderState['written'] = {}; const files = folderFiles(notes, pathOf); const now = Date.now();
+    for (const f of files) {
+      const prev = st.written[f.id]; const there = await folderStat(st.handle, f.path);
+      if (prev && prev.path !== f.path) { // renamed or moved: remove the old file only if nobody edited it
+        const old = await folderStat(st.handle, prev.path); if (old && old.text === prev.text) { await folderRemove(st.handle, prev.path); r.removed++; }
+      }
+      if (there && there.text === f.text) { next[f.id] = { path: f.path, text: f.text }; r.unchanged++; continue; }
+      const adopted = !prev && !!there && !there.text.includes('marginalia-id:') && folderBody(there.text) === folderBody(f.text); // a plain file we imported from the folder: same words, safe to give it its id
+      if (there && !adopted && (!prev || prev.path !== f.path || prev.text !== there.text)) { if (prev) next[f.id] = prev; r.heldBack++; continue; } // changed in the folder (or a different file with that name): read it first
+      await folderWrite(st.handle, f.path, f.text); next[f.id] = { path: f.path, text: f.text }; r.wrote++;
+    }
+    for (const [id, w] of Object.entries(st.written)) if (!next[id] && !files.some((f) => f.id === id)) { /* trashed or locked now: its file is left alone */ void w; }
+    await folderSave({ last: now, written: next }); return r;
+  },
+  /** Brings in what changed in the folder: edited files update their notes, new files become notes, and a note changed in both places keeps both. */
+  async pull(): Promise<FolderReport> {
+    const st = await folderLoad(); if (!st) throw new Error('No folder is chosen.'); if (!(await folderAllowed(st.handle))) throw new Error('Permission to read that folder was not given. Press the button again and allow it.');
+    const { files } = await folderRead(st.handle); const s = store.get();
+    const plan = planPull(files, s.notes, st.written, (id) => noteToMarkdown({ title: '', doc: s.notes[id].doc }));
+    const r: FolderReport = { wrote: 0, removed: 0, heldBack: 0, updated: plan.updates.length, added: plan.adds.length, copies: plan.conflicts.length, unchanged: plan.unchanged, skipped: plan.skipped };
+    for (const u of plan.updates) { const n = store.get().notes[u.id]; if (!n || n.lock) continue; const { title, doc } = markdownToDoc(u.md, n.title); editNote(u.id, { doc, ...(title && title !== n.title ? { title } : {}) }); }
+    for (const c of plan.conflicts) { const n = store.get().notes[c.id]; const { title, doc } = markdownToDoc(c.md, n?.title ?? 'Untitled'); commit(createNote({ title: `${title || n?.title || 'Untitled'} (from folder)`, doc, deviceId, notebookId: n?.notebookId ?? null, tags: n?.tags ?? [], properties: {} })); }
+    if (plan.adds.length) await applyImportPlan({ notes: plan.adds.map((a) => ({ title: a.title, md: a.md, tags: [], folder: a.folder, pairs: [] })) as never, skipped: [], attachmentsLost: 0 });
+    const written = { ...st.written }; // what each file says now is the new starting point, so the next write may bring it up to date
+    for (const u of [...plan.updates, ...plan.conflicts]) { const f = files.find((x) => x.path === u.path); if (f) written[u.id] = { path: u.path, text: f.text }; }
+    await folderSave({ last: Date.now(), written }); return r;
+  },
+};
 
 /* --------------------------------------------------------------- reminders (G04) */
 
