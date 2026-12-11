@@ -26,6 +26,7 @@ function reportState() {
   const active: Record<string, boolean> = {};
   for (const m of MARKS) active[m] = editor.isActive(m);
   for (const [k, n, a] of NODES) active[k] = editor.isActive(n, a);
+  { const { $from } = editor.state.selection; post({ t: 'cursor', start: $from.parentOffset === 0 || /[.!?]\s*$/.test($from.parent.textBetween(0, $from.parentOffset)) }); }
   post({ t: 'state', active, canUndo: editor.can().undo(), canRedo: editor.can().redo() });
 }
 
@@ -82,6 +83,8 @@ function run(c: Cmd) {
     case 'setFootnote': { const a = c.arg as { pos: number; text: string }; const n = editor.state.doc.nodeAt(a.pos); if (n?.type.name === 'footnote') editor.view.dispatch(editor.state.tr.setNodeMarkup(a.pos, undefined, { text: a.text.slice(0, MAX_FOOTNOTE) })); sendFootnotes(); break; }
     case 'removeFootnote': { const p = Number(c.arg); editor.chain().focus().deleteRange({ from: p, to: p + 1 }).run(); sendFootnotes(); break; }
     case 'footnotes': sendFootnotes(); break;
+    case 'insertNode': ch.insertContentAt(editor.state.selection.to, c.arg as never).run(); break;
+    case 'cursorAtStart': post({ t: 'cursor', start: (() => { const { $from } = editor.state.selection; return $from.parentOffset === 0 || /[.!?]\s*$/.test($from.parent.textBetween(0, $from.parentOffset)); })() }); break;
     case 'setDoc': editor.commands.setContent(c.arg as PMNode, { emitUpdate: true }); break;
     case 'selection': post({ t: 'selection', text: editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, ' ') }); break;
     case 'blur': editor.commands.blur(); break;
@@ -108,12 +111,13 @@ function receive(raw: string) {
   const m = JSON.parse(raw) as { t: string; [k: string]: unknown };
   if (m.t === 'init') {
     document.documentElement.dataset.theme = m.theme === 'dark' ? 'dark' : 'light';
-    store.set((s) => ({ ...s, notes: (m.notes ?? {}) as never }));
+    store.set((s) => ({ ...s, notes: (m.notes ?? {}) as never, files: (m.files ?? {}) as never }));
     create(m.doc as PMNode, m.editable !== false);
   } else if (m.t === 'cmd') run(m.cmd as Cmd);
   else if (m.t === 'reading') { const r = m.reading as { font: string; size: number; width: number }; const st = document.documentElement.style; st.setProperty('--reading-font', r.font); st.setProperty('--reading-size', `${r.size}px`); st.setProperty('--reading-width', `${r.width}px`); root.style.fontFamily = r.font; root.style.fontSize = `${r.size}px`; root.style.maxWidth = r.width ? `${r.width}px` : 'none'; root.style.margin = '0 auto'; }
   else if (m.t === 'theme') document.documentElement.dataset.theme = m.theme === 'dark' ? 'dark' : 'light';
   else if (m.t === 'file') setFileUrl(String(m.id), String(m.url));
+  else if (m.t === 'files') store.set((s) => ({ ...s, files: (m.files ?? {}) as never }));
   else if (m.t === 'notes') store.set((s) => ({ ...s, notes: (m.notes ?? {}) as never }));
 }
 // the web editor opens a linked note by changing the address; on the phone that becomes a message

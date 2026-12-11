@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { Image, Text, TextInput, View } from 'react-native';
+import Svg, { Rect as SvgRect } from 'react-native-svg';
+import { dataUrlOf } from '../files';
 import type { Ctx } from '../ctx';
 import { THEME } from '../theme';
 import { Btn, H, Row, Sheet, s } from '../ui';
@@ -23,18 +25,26 @@ export function useStudyData(c: Ctx) {
   return { prefs, states, setStates, log, setLog, used, setUsed, ready, savePrefs };
 }
 
+function PictureCard({ c, card, revealed }: { c: Ctx; card: Card; revealed: boolean }) {
+  const [url, setUrl] = useState<string | null>(null); const [dim, setDim] = useState<{ w: number; h: number } | null>(null); const img = card.image!; const W = 300;
+  useEffect(() => { void dataUrlOf(c.repo, img.fileId).then(setUrl); void c.repo.getFile(img.fileId).then((f) => f && setDim({ w: f.w ?? 4, h: f.h ?? 3 })); }, [c.repo, img.fileId]);
+  const H_ = dim ? Math.round((W * dim.h) / dim.w) : 200;
+  return url ? <View accessible accessibilityLabel={revealed ? 'Picture with the answer shown' : 'Picture with boxes covering parts. What is hidden under the highlighted box?'}><Image source={{ uri: url }} style={{ width: W, height: H_ }} resizeMode="stretch" />
+    <Svg width={W} height={H_} style={{ position: 'absolute' }}>{img.rects.map((r, i) => (revealed && i === img.target ? null : <SvgRect key={i} x={r.x * W} y={r.y * H_} width={r.w * W} height={r.h * H_} fill="#E8590C" opacity={0.9} stroke={i === img.target ? '#FFFFFF' : 'none'} strokeWidth={3} />))}</Svg></View> : <Text style={{ color: THEME.muted }}>The picture is not on this phone yet. Sync, then try again.</Text>;
+}
 const partText = (ps: Part[], side: 'front' | 'back') => ps.map((p, i) => <Text key={i} style={p.kind === 'hidden' ? (side === 'front' ? { color: THEME.accent, fontWeight: '800' } : { color: THEME.muted }) : p.kind === 'answer' ? { color: THEME.accent, fontWeight: '800' } : undefined}>{p.kind === 'hidden' && side === 'front' ? '[…]' : p.text}</Text>);
 
 /** Flashcard review: due cards first, then new ones up to today's limit. Each answer is saved straight away. */
 export function ReviewSheet({ c, scope, onClose }: { c: Ctx; scope?: { noteId?: string; notebookId?: string }; onClose: () => void }) {
   const d = useStudyData(c);
+  const [fmeta, setFmeta] = useState<Record<string, never> | null>(null); useEffect(() => { void c.repo.allFileMetas().then((l) => setFmeta(Object.fromEntries(l.filter((f) => f.occlusions?.length).map((f) => [f.id, f])) as never)); }, [c.repo]);
   const cards = useMemo(() => {
     let ns = c.notes; if (scope?.noteId) ns = ns.filter((n) => n.id === scope.noteId);
     if (scope?.notebookId) { const ids = new Set([scope.notebookId]); for (let g = true; g;) { g = false; for (const b of c.notebooks) if (b.parentId && ids.has(b.parentId) && !ids.has(b.id)) { ids.add(b.id); g = true; } } ns = ns.filter((n) => n.notebookId && ids.has(n.notebookId)); }
-    return cardsFrom(ns);
-  }, [c.notes, c.notebooks, scope]);
+    return cardsFrom(ns, fmeta ?? {});
+  }, [c.notes, c.notebooks, scope, fmeta]);
   const [q, setQ] = useState<Card[] | null>(null); const [i, setI] = useState(0); const [flip, setFlip] = useState(false); const [done, setDone] = useState(0);
-  useEffect(() => { if (d.ready && q === null) setQ(queue(cards, d.states, Date.now(), newLeftToday(d.prefs, d.used))); }, [d.ready, q, cards, d]);
+  useEffect(() => { if (d.ready && fmeta !== null && q === null) setQ(queue(cards, d.states, Date.now(), newLeftToday(d.prefs, d.used))); }, [d.ready, fmeta, q, cards, d]);
   const card = q?.[i]; const prev = card ? d.states[card.id] ?? null : null;
   const grade = async (g: Grade) => {
     if (!card) return; const r = answer(card, prev, g, d.prefs);
@@ -47,7 +57,7 @@ export function ReviewSheet({ c, scope, onClose }: { c: Ctx; scope?: { noteId?: 
       <Text style={[s.muted, { marginTop: 8 }]}>{cards.length ? `${cards.length} cards in this set. New cards today: ${newLeftToday(d.prefs, d.used)} left.` : 'Write cards in a note: type {{c1::the hidden part}} for a cloze, or "Q: question" then "A: answer".'}</Text></View> : <View>
       <Text style={s.muted} accessibilityLiveRegion="polite">{i + 1} of {q.length}</Text>
       <View style={{ backgroundColor: THEME.card, borderRadius: 14, borderWidth: 1, borderColor: THEME.line, padding: 18, minHeight: 160, marginTop: 8 }}>
-        {card.image ? <Text style={{ color: THEME.muted }}>Picture card (shown once pictures are supported on the phone).</Text> : <Text style={{ color: THEME.ink, fontSize: 20, lineHeight: 30 }}>{partText(flip ? card.back : card.front, flip ? 'back' : 'front')}</Text>}</View>
+        {card.image ? <PictureCard c={c} card={card} revealed={flip} /> : <Text style={{ color: THEME.ink, fontSize: 20, lineHeight: 30 }}>{partText(flip ? card.back : card.front, flip ? 'back' : 'front')}</Text>}</View>
       {!flip ? <View style={{ marginTop: 14 }}><Btn label="Show answer" onPress={() => setFlip(true)} /></View> : <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
         {([1, 2, 3, 4] as Grade[]).map((g) => <View key={g} style={{ flex: 1 }}><Btn kind={g === 3 ? 'primary' : 'quiet'} label={`${['Again', 'Hard', 'Good', 'Easy'][g - 1]}, ${labelsFor(card, prev, d.prefs)[g]}`} onPress={() => grade(g)} /></View>)}</View>}
       <View style={{ marginTop: 14, alignItems: 'flex-start' }}><Btn small kind="quiet" label="Open the note" onPress={() => { onClose(); c.open(card.noteId); }} /></View></View>}

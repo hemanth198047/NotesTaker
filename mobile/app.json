@@ -25,7 +25,37 @@
     },
     "scheme": "notecary",
     "plugins": [
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Notecary uses the camera to add pictures, scan pages and record video to your notes.",
+          "photosPermission": "Notecary lets you choose pictures to add to notes.",
+          "microphonePermission": "Notecary uses the microphone for video with sound."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Notecary records lectures and voice notes when you tap Record."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Notecary listens when you dictate or record with a transcript.",
+          "speechRecognitionPermission": "Notecary turns your speech into text only when you tap Dictate or Record with transcript."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Notecary tags a note with where you are only when you tap Tag place."
+        }
+      ],
+      "expo-video",
+      "expo-document-picker",
+      "expo-sharing"
     ]
   }
 }

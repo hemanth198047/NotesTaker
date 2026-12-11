@@ -2,7 +2,7 @@
 
 Rule: every web feature gets a row here. A row is only "Verified" after a test or a run proved it, and "Written" means the code exists but nobody has run it on a phone yet.
 
-**138 features.** Verified: 11. Written: 50. Not started: 77.
+**138 features.** Verified: 11. Written: 68. Not started: 59.
 
 | ID | Feature | Web app | Phone app | Note |
 |---|---|---|---|---|
@@ -56,24 +56,24 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | D03 | Saved searches | Done | Not started |  |
 | D04 | Quick switcher and command palette | Done | Written | Tools > Go to note: prefix, word-start and tag matching. Logic tested in Node. |
 | D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Done | Not started |  |
-| D06 | Handwriting search | Done | Not started |  |
+| D06 | Handwriting search | Done | Written | Handwriting can be read into text and put in the note. Searching inside handwriting is not on the phone yet. |
 | D07 | Queries embedded in notes | Done | Not started |  |
 | D08 | Find within a note | Done | Not started |  |
-| E01 | Images in notes (paste, drop, camera) | Done | Not started |  |
-| E02 | File attachments and PDF viewing | Done | Not started |  |
-| E03 | Audio recording inside a note | Done | Not started |  |
-| E04 | Recording synced to what you typed (tap text to jump to audio) | Done | Not started |  |
-| E05 | Transcription | Done | Not started |  |
-| E06 | Dictation into the editor | Done | Not started |  |
-| E07 | Video or webcam recording | Done | Not started |  |
-| E08 | Handwriting and sketches (stylus and finger) | Done | Not started |  |
-| E09 | Ink to text, shapes and math | Done | Not started |  |
-| E10 | Document scanning (camera → cropped PDF) | Done | Not started |  |
-| E11 | OCR: grab text from an image | Done | Not started |  |
+| E01 | Images in notes (paste, drop, camera) | Done | Written | Attach > Take a photo / Choose pictures; shrunk to 2048 px; shown in the note (editor page loads them as data addresses). Pasting is not applicable on a phone. |
+| E02 | File attachments and PDF viewing | Done | Written | Attach > Attach files; opening a PDF or any file hands it to another app. Reading a PDF inside Notecary is not on the phone yet. |
+| E03 | Audio recording inside a note | Done | Written | Attach > Record audio, with a recording bar; saved as an attachment. Needs a development build (microphone). |
+| E04 | Recording synced to what you typed (tap text to jump to audio) | Done | Written | What you type while recording is marked by time; the player lists those lines and jumps to them. Tapping a line inside the note itself is not wired on the phone. |
+| E05 | Transcription | Done | Written | Recording with transcript uses the phone's speech recognition and keeps the lines with the recording. Needs a development build. |
+| E06 | Dictation into the editor | Done | Written | More > Dictate into the note. Needs a development build. |
+| E07 | Video or webcam recording | Done | Written | Attach > Record a video (camera app, up to 3 minutes). Playing it inside Notecary is not on the phone yet; it opens in another app. |
+| E08 | Handwriting and sketches (stylus and finger) | Done | Written | Attach > Handwriting page: finger or stylus (pressure used where the phone reports it), colours, thickness, undo. |
+| E09 | Ink to text, shapes and math | Done | Written | Clean shape (line, box, oval, triangle) and Read with the AI assistant (your server, only when tapped). Offline handwriting recognition is not on the phone. |
+| E10 | Document scanning (camera → cropped PDF) | Done | Written | Attach > Scan a document: camera or photos, trim edges, turn, then one PDF or pictures. Automatic edge detection is not on the phone. |
+| E11 | OCR: grab text from an image | Done | Written | Mark up > Read text: your server's AI assistant reads the picture (only when tapped). Offline OCR is not on the phone. |
 | E12 | PDF annotation: highlight and note on slides/textbooks | Done | Not started |  |
-| E13 | Image annotation | Done | Not started |  |
-| E14 | Math solver / graphing | Done | Not started |  |
-| E15 | Location tagging | Done | Not started |  |
+| E13 | Image annotation | Done | Written | Mark up a picture: strokes saved as a layer, the original is not changed. |
+| E14 | Math solver / graphing | Done | Written | More > Maths: graph, solve, slope, area with the same safe parser as the web. |
+| E15 | Location tagging | Done | Written | More > Place: tag where you are (asked only when tapped), open in maps, remove. |
 | F01 | Version history with restore | Done | Written | More > Version history: list, line diff against now, restore (restore itself is kept in history). Snapshots every 5 minutes of editing. |
 | F02 | Long retention of history | Done | Written | Choose 30 days, one year or forever in Version history. |
 | F03 | Offline-first operation | Done | Written | All notes live in the phone database; the list and editor work with no connection. |
@@ -92,10 +92,10 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | G08 | Cloze deletions | Done | Written | Cloze cards are found and reviewed; writing one is by typing {{c1::text}} (no select-to-cloze button yet). |
 | G09 | Spaced repetition scheduler (FSRS default, SM-2 option) | Done | Written | Review screen with FSRS or SM-2, new-card limit and answer preview. Scheduling logic tested in Node. |
 | G10 | Exam scheduler: set date, get daily study plan | Done | Written | Tools > Courses and exams: set an exam date and see the daily plan. |
-| G11 | Image occlusion cards | Done | Not started |  |
+| G11 | Image occlusion cards | Done | Written | Picture cards: drag boxes over a picture; Review shows them. |
 | G12 | Review statistics and streaks | Done | Written | Tools > Study statistics: streak, retention, 14-day charts, card breakdown. |
-| G13 | Lecture mode (audio + notes + slides side by side) | Done | Not started |  |
-| G14 | Citation and reference manager link | Done | Not started |  |
+| G13 | Lecture mode (audio + notes + slides side by side) | Done | Written | More > Lecture recordings: playback with typed lines and transcript to jump around. No slides or PDF pane. |
+| G14 | Citation and reference manager link | Done | Written | More > Citation: DOI lookup (through your server, with a consent tap) or BibTeX, four styles. |
 | G15 | Kanban board of tasks | Done | Written | Tasks has a Board view with one column per group. Cards are moved by changing the date, not by dragging. |
 | G16 | Study session timer | Done | Written | Tools > Focus timer, with a daily total. Runs only while the screen is open. |
 | H01 | Share by link (read-only) and publish as web page | Done | Not started |  |

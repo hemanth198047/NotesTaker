@@ -15,6 +15,11 @@ import { MoreSheet } from './src/screens/More';
 import type { Ctx } from './src/ctx';
 import { Row, Sheet, Ask, Confirm } from './src/ui';
 import { FindBar, FootnotesSheet, HistorySheet, InsertSheet, OutlineSheet, PresentSheet, ReadingSheet, SourceSheet } from './src/screens/NoteTools';
+import { AttachSheet, ScanSheet, SketchSheet } from './src/screens/Media';
+import { AudioTools, LectureSheet, type AudioHandle } from './src/screens/Audio';
+import { CiteSheet, MathSheet, PlaceSheet } from './src/screens/Extras';
+import { dataUrlOf } from './src/files';
+import type { FileMeta } from '../src/domain/files';
 import { GraphSheet, FilterSheet } from './src/screens/Organise';
 import { applyBulk, cleanDensity, type Density, type Bulk } from './src/organise';
 import { applyFilter, NO_FILTER, isFiltering, type ListFilter } from '../src/domain/listFilter';
@@ -147,8 +152,13 @@ function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload,
   const [title, setTitle] = useState(note?.title ?? ''); const docRef = useRef<PMNode | null>(note?.doc ?? null); const [dirty, setDirty] = useState(false); const [saved, setSaved] = useState(''); const [words, setWords] = useState(0);
   const noteRef = useRef(note); noteRef.current = note ?? noteRef.current; const titleRef = useRef(title); titleRef.current = title;
   const editor = useRef<EditorHandle>(null); const [details, setDetails] = useState(false);
-  const [panel, setPanel] = useState<null | 'insert' | 'menu' | 'outline' | 'footnotes' | 'source' | 'reading' | 'present' | 'history' | 'graph'>(null); const [find, setFind] = useState<{ on: boolean; count: number; index: number }>({ on: false, count: 0, index: -1 });
+  const [panel, setPanel] = useState<null | 'attach' | 'sketch' | 'scan' | 'math' | 'place' | 'cite' | 'lecture' | 'insert' | 'menu' | 'outline' | 'footnotes' | 'source' | 'reading' | 'present' | 'history' | 'graph'>(null); const [find, setFind] = useState<{ on: boolean; count: number; index: number }>({ on: false, count: 0, index: -1 });
   const [fns, setFns] = useState<{ pos: number; text: string }[]>([]); const [focus, setFocus] = useState(false); const [reading, setReading] = useState<Reading>(DEFAULT_READING); const [retention, setRetention] = useState(30); const lastSnap = useRef<number | null | undefined>(undefined);
+  const audio = useRef<AudioHandle>(null); const [fileMeta, setFileMeta] = useState<Record<string, FileMeta>>({}); const startFlag = useRef(true);
+  const loadFiles = useCallback(async () => { const ids = new Set(await repo.fileIdsOfNote(id)); const m: Record<string, FileMeta> = {}; for (const f of await repo.allFileMetas()) if (ids.has(f.id)) m[f.id] = f; setFileMeta(m); editor.current?.files(m); }, [repo, id]);
+  useEffect(() => { void loadFiles(); }, [loadFiles]);
+  const insertNode = (n: PMNode) => { editor.current?.cmd('insertNode', n); void loadFiles(); };
+  const insertText = (t: string) => editor.current?.cmd('insertText', t);
   useEffect(() => { (async () => { setReading(cleanReading(await repo.getSetting<unknown>('reading', null))); const d = await repo.getSetting<number>('versionRetentionDays', 30); setRetention(typeof d === 'number' ? d : 30); })(); }, [repo]);
   const known = useMemo(() => Object.fromEntries(notes.map((n) => [n.id, { id: n.id, title: n.title, state: n.state }])), [notes]);
   const save = useCallback(async (patch?: Partial<Note>) => {
@@ -166,18 +176,26 @@ function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload,
   const leave = async (then: () => void) => { if (dirty) await save(); then(); };
   return <SafeAreaView style={st.root}><KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
     {!focus && <View style={st.bar}><Button kind="quiet" label="Back" onPress={() => leave(onBack)} /><Text style={st.muted} accessibilityLiveRegion="polite">{dirty ? 'Editing…' : saved ? `${saved} · ${words || wordCountOf(note.text)} words` : `${wordCountOf(note.text)} words`}</Text>
-      <View style={{ flexDirection: 'row', gap: 8 }}>{!locked && !trashed && <Button kind="quiet" label="Insert" onPress={() => setPanel('insert')} />}{!locked && <Button kind="quiet" label="More" onPress={() => setPanel('menu')} />}<Button kind="quiet" label="Details" onPress={async () => { if (dirty) await save(); await reload(); setDetails(true); }} /><Button kind="quiet" label={note.pinned ? 'Unpin' : 'Pin'} onPress={async () => { await save({ pinned: !note.pinned }); onBack(); }} />
+      <View style={{ flexDirection: 'row', gap: 8 }}>{!locked && !trashed && <Button kind="quiet" label="Insert" onPress={() => setPanel('insert')} />}{!locked && !trashed && <Button kind="quiet" label="Attach" onPress={() => setPanel('attach')} />}{!locked && <Button kind="quiet" label="More" onPress={() => setPanel('menu')} />}<Button kind="quiet" label="Details" onPress={async () => { if (dirty) await save(); await reload(); setDetails(true); }} /><Button kind="quiet" label={note.pinned ? 'Unpin' : 'Pin'} onPress={async () => { await save({ pinned: !note.pinned }); onBack(); }} />
         <Button kind="danger" label={trashed ? 'Restore' : 'Trash'} onPress={async () => { await save(trashed ? { state: 'active', trashedAt: null } : { state: 'trashed', trashedAt: Date.now() }); onBack(); }} /></View></View>}
     {focus && <View style={{ alignItems: 'flex-end', paddingHorizontal: 12 }}><Button kind="quiet" label="Exit focus mode" onPress={() => setFocus(false)} /></View>}
+    <AudioTools ref={audio} c={ctx()} noteId={id} getDoc={() => docRef.current!} insert={insertNode} insertText={insertText} onSaved={() => void loadFiles()} atSentenceStart={() => startFlag.current} />
     {find.on && <FindBar ed={editor} count={find.count} index={find.index} onClose={() => setFind({ on: false, count: 0, index: -1 })} />}
     {locked ? <Text style={[st.muted, { padding: 16 }]}>This note is locked with a passcode. Unlocking is not on the phone yet.</Text> : <>
       <TextInput style={[st.titleInput, { paddingHorizontal: 16 }]} value={title} editable={!trashed} onChangeText={(t) => { setTitle(t); setDirty(true); }} placeholder="Title" placeholderTextColor={THEME.muted} accessibilityLabel="Note title" />
-      <View style={{ flex: 1, paddingHorizontal: 12 }}><EditorView ref={editor} doc={docRef.current} editable={!trashed} notes={known} reading={reading} hideBar={focus} onFind={(count, index) => setFind((f) => ({ ...f, count, index }))} onFootnotes={setFns}
-        onDoc={(d, _t, w) => { docRef.current = d; setWords(w); setDirty(true); }} onOpenNote={(nid) => leave(() => onOpen(nid))} /></View></>}
+      <View style={{ flex: 1, paddingHorizontal: 12 }}><EditorView ref={editor} doc={docRef.current} editable={!trashed} notes={known} fileMeta={fileMeta} onNeedFile={async (fid) => { const u = await dataUrlOf(repo, fid); if (u) editor.current?.file(fid, u); }} onCursor={(st0) => { startFlag.current = st0; }} reading={reading} hideBar={focus} onFind={(count, index) => setFind((f) => ({ ...f, count, index }))} onFootnotes={setFns}
+        onDoc={(d, _t, w) => { docRef.current = d; setWords(w); setDirty(true); audio.current?.onDoc(d); }} onOpenNote={(nid) => leave(() => onOpen(nid))} /></View></>}
   </KeyboardAvoidingView>
 
+    {panel === 'attach' && <AttachSheet c={ctx()} note={note} insert={insertNode} onClose={() => setPanel(null)} tool={(k) => { if (k === 'record') { setPanel(null); void audio.current?.startRecording(false); } else setPanel(k); }} />}
+    {panel === 'sketch' && <SketchSheet c={ctx()} noteId={id} insert={insertNode} onClose={() => { setPanel(null); void loadFiles(); }} />}
+    {panel === 'scan' && <ScanSheet c={ctx()} noteId={id} insert={insertNode} onClose={() => { setPanel(null); void loadFiles(); }} />}
+    {panel === 'math' && <MathSheet insertText={insertText} onClose={() => setPanel(null)} />}
+    {panel === 'place' && <PlaceSheet c={ctx()} note={note} onSaved={(n) => { noteRef.current = n; }} onClose={() => setPanel(null)} />}
+    {panel === 'cite' && <CiteSheet c={ctx()} insertText={insertText} onClose={() => setPanel(null)} />}
+    {panel === 'lecture' && <LectureSheet c={ctx()} noteId={id} note={{ doc: docRef.current! }} onClose={() => setPanel(null)} />}
     {panel === 'insert' && <InsertSheet ed={editor} notes={notes} onClose={() => setPanel(null)} />}
-    {panel === 'menu' && <Sheet title="Note tools" onClose={() => setPanel(null)}>{([['find', 'Find in note'], ['outline', 'Outline'], ['footnotes', 'Footnotes'], ['source', 'Markdown source'], ['reading', 'Reading settings'], ['present', 'Present as slides'], ['focus', 'Focus mode'], ['history', 'Version history'], ['graph', 'Links and graph']] as const).map(([k, l]) => <Row key={k} label={l} onPress={() => { if (k === 'find') { setFind({ on: true, count: 0, index: -1 }); setPanel(null); } else if (k === 'focus') { setFocus(true); setPanel(null); } else setPanel(k); }}><Text style={{ color: THEME.ink, fontSize: 17 }}>{l}</Text></Row>)}</Sheet>}
+    {panel === 'menu' && <Sheet title="Note tools" onClose={() => setPanel(null)}>{([['find', 'Find in note'], ['outline', 'Outline'], ['footnotes', 'Footnotes'], ['source', 'Markdown source'], ['reading', 'Reading settings'], ['present', 'Present as slides'], ['focus', 'Focus mode'], ['history', 'Version history'], ['graph', 'Links and graph'], ['lecture', 'Lecture recordings'], ['dictate', 'Dictate into the note'], ['place', 'Place'], ['cite', 'Citation'], ['math', 'Maths']] as const).map(([k, l]) => <Row key={k} label={l} onPress={() => { if (k === 'find') { setFind({ on: true, count: 0, index: -1 }); setPanel(null); } else if (k === 'focus') { setFocus(true); setPanel(null); } else if (k === 'dictate') { setPanel(null); void audio.current?.toggleDictation(); } else setPanel(k); }}><Text style={{ color: THEME.ink, fontSize: 17 }}>{l}</Text></Row>)}</Sheet>}
     {panel === 'outline' && <OutlineSheet note={note} ed={editor} onClose={() => setPanel(null)} />}
     {panel === 'footnotes' && <FootnotesSheet list={fns} ed={editor} onClose={() => setPanel(null)} />}
     {panel === 'source' && <SourceSheet note={{ ...note, doc: docRef.current! }} ed={editor} onClose={() => setPanel(null)} />}
