@@ -10,7 +10,7 @@ def ok(n, c): res.append((n, bool(c))); print(('PASS ' if c else 'FAIL ') + n)
 srv = None
 def start_server():
     global srv
-    env = dict(os.environ, SYNC_DB=DB, PORT='4180')
+    env = dict(os.environ, SYNC_DB=DB, PORT='4180', AI_API_KEY='test-key', AI_BASE_URL='http://127.0.0.1:4197')
     srv = subprocess.Popen(['node', '--disable-warning=ExperimentalWarning', 'server/index.mjs'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(50):
         try:
@@ -92,6 +92,7 @@ PW = 'correct horse battery'
 async def main():
     subprocess.run(['pkill', '-f', 'server/index.mjs']); time.sleep(0.5)
     if os.path.exists(DB): os.remove(DB)
+    ai = subprocess.Popen(['node', 'tests/helpers/fakeAi.mjs', '4197'], stdout=subprocess.PIPE, text=True); ai.stdout.readline()
     start_server()
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])
@@ -199,6 +200,51 @@ async def main():
         enc = sqlite3.connect(DB).execute("select count(*) from enc").fetchone()[0]
         ok('the server holds the note readable again and has no key bundle', rows >= 1 and enc == 0)
         ok('the encryption form is gone', await E.locator('#kp-cur').count() == 0)
+        # ---- D06/E09: handwriting read by the AI assistant
+        H = await blank(await ctx()); H.on('pageerror', lambda e: errs.append(str(e))); H.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
+        await sign_in(H, 'register', f'h{pid}@example.com', PW)
+        await new_note(H, 'Ink', '')
+        await H.get_by_role('button', name='Handwriting page').click(); await H.wait_for_timeout(800)
+        hd = H.get_by_role('dialog'); cv = hd.locator('.ink-stage canvas'); bb = await cv.bounding_box()
+        await H.mouse.move(bb['x'] + bb['width'] * 0.2, bb['y'] + bb['height'] * 0.4); await H.mouse.down()
+        for i in range(1, 12): await H.mouse.move(bb['x'] + bb['width'] * (0.2 + 0.05 * i), bb['y'] + bb['height'] * (0.4 + 0.05 * (i % 3)), steps=2)
+        await H.mouse.up(); await H.wait_for_timeout(500)
+        await hd.get_by_role('button', name='Read with the AI assistant').click(); await H.wait_for_timeout(2500)
+        txt = await hd.inner_text(); val = await hd.locator('#sk-text').input_value(); ok('the AI reading is shown for correcting', 'Meet Sam at 3pm' in val and 'x^2 + 1 = 5' in val)
+        import urllib.request
+        seen = json.loads(urllib.request.urlopen('http://127.0.0.1:4197/__seen').read())
+        blk = seen['messages'][0]['content'][0]
+        ok('the provider got a PNG picture and the server\'s own instructions', blk['type'] == 'image' and blk['source']['media_type'] == 'image/png' and 'Transcribe' in seen['messages'][0]['content'][1]['text'] and 'handwriting' in seen['system'])
+        await axe(H, 'handwriting dialog with AI reading')
+        await close_dialogs(H)
+
+        # ---- F07: WebDAV mirror
+        dav = subprocess.Popen(['node', 'tests/helpers/fakeDavServer.mjs', '4198'], stdout=subprocess.PIPE, text=True); dav.stdout.readline()
+        try:
+            W = await blank(await ctx()); W.on('pageerror', lambda e: errs.append(str(e)))
+            await new_note(W, 'Dav note', 'first words')
+            await W.get_by_role('button', name='Settings').first.click(); await W.wait_for_timeout(300)
+            await W.get_by_text('Import and export').locator('xpath=ancestor::div[contains(@class,"set-row")]').get_by_role('button', name='Open').click(); await W.wait_for_timeout(500)
+            d = W.locator('.dialog').last
+            await d.locator('#dav-url').fill('http://127.0.0.1:4198/dav/Notes'); await d.locator('#dav-user').fill('me'); await d.locator('#dav-pass').fill('wrong')
+            await d.get_by_role('button', name='Connect').click(); await W.wait_for_timeout(1200)
+            ok('a wrong password is explained', 'did not accept the user name and password' in await d.inner_text())
+            await d.locator('#dav-pass').fill('pw'); await d.get_by_role('button', name='Connect').click(); await W.wait_for_timeout(1200)
+            ok('connected', 'Folder:' in await d.locator('#dav-tools').inner_text())
+            await axe(W, 'import and export with WebDAV')
+            await d.get_by_role('button', name='Write notes to WebDAV').click(); await W.wait_for_timeout(1500)
+            import urllib.request
+            files = json.loads(urllib.request.urlopen('http://127.0.0.1:4198/__files').read())
+            ok('the note is a Markdown file on the WebDAV server', any(k == '/dav/Notes/Dav note.md' and 'first words' in v and 'marginalia-id:' in v for k, v in files))
+            text = [v for k, v in files if k.endswith('Dav note.md')][0]
+            req = urllib.request.Request('http://127.0.0.1:4198/__put?path=/dav/Notes/Dav%20note.md', data=text.replace('first words', 'first words EDITED ELSEWHERE').encode(), method='PUT'); urllib.request.urlopen(req)
+            req = urllib.request.Request('http://127.0.0.1:4198/__put?path=/dav/Notes/Brand%20new.md', data=b'# Brand new\n\nmade in another editor', method='PUT'); urllib.request.urlopen(req)
+            await d.get_by_role('button', name='Read changes from WebDAV').click(); await W.wait_for_timeout(1500)
+            ok('a change made elsewhere is read back', 'Updated 1' in await d.locator('#dav-tools').inner_text() and 'new 1' in await d.locator('#dav-tools').inner_text())
+            await close_dialogs(W); await W.wait_for_timeout(500)
+            t = await texts(W); ok('the edited note and the new one are in the app', any('EDITED ELSEWHERE' in x for x in t) and any('made in another editor' in x for x in t))
+        finally: dav.kill()
+        ai.kill()
         ok('no page errors', not errs)
         if errs: print(errs[:5])
         await b.close()

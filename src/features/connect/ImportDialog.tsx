@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { t } from '../../i18n';
 import { Dialog } from '../../ui/Dialog';
 import { CITE_STYLES, type CiteStyle } from '../../domain/citation';
-import { FolderTools } from './FolderTools';
+import { FolderTools, DavTools } from './FolderTools';
 import { closeDialog, importBibtexFile, planImportFiles, applyImportPlan, toast, exportMarkdownZipFile, tools } from '../../state/actions';
 import type { ImportPlan, ImportSource } from '../../domain/importers';
 
@@ -51,6 +51,7 @@ export function ImportDialog() {
       <p className="muted">One Markdown file per note, in folders named like your notebooks, with tags and dates in the front matter. Obsidian, Logseq and most editors open them. Locked notes are left out; pictures and files are not included.</p>
       <button type="button" className="btn btn-secondary" onClick={exportMarkdownZipFile}>Download Markdown (.zip)</button>
       <FolderTools />
+      <DavTools />
       <h3 className="h-sub">Calendar file</h3>
       <h3 className="h-sm">References (.bib)</h3>
       <p className="muted">A BibTeX file from Zotero, Mendeley or Google Scholar becomes one note per reference, tagged “reference”, written in the style you pick.</p>

@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
 const SHARE_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'";
+/** Origins the page may contact for the WebDAV mirror (F07). Empty unless the person building the app lists them (VITE_DAV_ORIGINS=https://cloud.example.org,...). Only plain origins are accepted. */
+const DAV = (process.env.VITE_DAV_ORIGINS ?? '').split(',').map((s) => s.trim()).filter((s) => { try { const u = new URL(s); return (u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname))) && u.origin === s.replace(/\/$/, ''); } catch { return false; } }).map((s) => s.replace(/\/$/, ''));
 const CSP = [
   "default-src 'self'",
   "img-src 'self' data: blob:",
@@ -12,7 +14,7 @@ const CSP = [
   "font-src 'self' data:",
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "connect-src 'self'",
+  `connect-src 'self'${DAV.length ? ' ' + DAV.join(' ') : ''}`,
   "frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com https://www.google.com/maps/embed",
   "manifest-src 'self'",
   "worker-src 'self'",

@@ -531,7 +531,7 @@ export const hookDelete = async (deps: SyncDeps, id: string) => { await authed(d
 /* ---------------------------------------------------------------- AI (M01 to M05) */
 export interface AiStatus { on: boolean; provider?: string; model?: string }
 export type AiRequest = { task: 'summarize' | 'explain' | 'meeting'; text: string } | { task: 'rewrite'; text: string; style: string } | { task: 'translate'; text: string; lang: string }
-  | { task: 'flashcards'; text: string } | { task: 'tags'; text: string; vocab: string[]; fields?: { name: string; type: string; options: string[] }[] } | { task: 'ask'; question: string; passages: { title: string; text: string }[] };
+  | { task: 'flashcards'; text: string } | { task: 'tags'; text: string; vocab: string[]; fields?: { name: string; type: string; options: string[] }[] } | { task: 'ask'; question: string; passages: { title: string; text: string }[] } | { task: 'handwriting'; image: string };
 export const aiStatus = async (deps: SyncDeps) => (await authed(deps, '/api/ai/status')) as unknown as AiStatus;
 export const aiRun = async (deps: SyncDeps, req: AiRequest) => (await authed(deps, '/api/ai/run', req)) as { text?: string; data?: unknown };
 
