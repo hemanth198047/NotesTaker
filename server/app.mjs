@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize, sep } from 'node:path';
 import { COLLECTIONS, SHARE_MAX_PER_USER, SPACE_COLLECTIONS } from './store.mjs';
+import { aiConfig, buildPrompt, callProvider, extractJson } from './ai.mjs';
 import { installConnect, noteRecord, fireHooks, checkHookUrl, SCOPES, API_TEXT_MAX } from './connect.mjs';
 import { checkTotp, newTotpSecret, otpauth, base32, newRecoveryCodes, newChallenge, verifyRegistration, verifyAssertion } from './mfa.mjs';
 
@@ -68,7 +69,7 @@ export function checkChange(ch, enc = null) {
 }
 
 export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
-  installConnect(store); const apiLimit = new Limiter(60, 60_000); const hookLimit = new Limiter(30, 60_000);
+  installConnect(store); const apiLimit = new Limiter(60, 60_000); const hookLimit = new Limiter(30, 60_000); const aiLimit = new Limiter(20, 60_000); const aiDay = new Map();
   const authLimit = new Limiter(rate.auth, 60_000); const syncLimit = new Limiter(rate.sync, 60_000); const scrubLimit = new Limiter(3, 60_000); const shareMake = new Limiter(30, 3_600_000); const shareRead = new Limiter(120, 60_000); const shareGuess = new Limiter(8, 60_000);
   const bearer = (req) => { const m = /^Bearer\s+([\w-]{20,100})$/.exec(req.headers.authorization ?? ''); return m ? m[1] : null; };
 
@@ -243,6 +244,20 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
     }
     const token = bearer(req); const userId = store.userForToken(token);
     if (!userId) return json(res, 401, { error: 'Not signed in.' });
+    if (url.pathname === '/api/ai/status') { const c = aiConfig(); return json(res, 200, c ? { on: true, provider: c.provider, model: c.model } : { on: false }); }
+    if (url.pathname === '/api/ai/run') {
+      const cfg = aiConfig(); if (!cfg) return json(res, 404, { error: 'AI is not set up on this server. The server owner sets AI_API_KEY.' });
+      if (!aiLimit.take(userId)) return json(res, 429, { error: 'Slow down: 20 requests a minute.' });
+      const day = new Date().toISOString().slice(0, 10); const used = aiDay.get(userId); const n = used && used.day === day ? used.n : 0;
+      if (n >= cfg.daily) return json(res, 429, { error: `The daily limit of ${cfg.daily} AI requests is used up.` });
+      const b = await readBody(req); const p = buildPrompt(b); if (p.error) return json(res, 400, { error: p.error });
+      aiDay.set(userId, { day, n: n + 1 }); if (aiDay.size > 5000) aiDay.clear();
+      try {
+        const text = await callProvider(cfg, p); let data;
+        if (b.task === 'flashcards' || b.task === 'tags') { data = extractJson(text); if (!data) return json(res, 502, { error: 'The AI answer could not be read. Try again.' }); return json(res, 200, { data }); }
+        return json(res, 200, { text });
+      } catch (e) { return json(res, 502, { error: e instanceof Error ? e.message : 'The AI service failed.' }); }
+    }
     if (/^\/api\/(tokens|hooks)\//.test(url.pathname)) {
       const b = await readBody(req); const sub = url.pathname.slice(5);
       if (sub === 'tokens/list') return json(res, 200, { tokens: store.tokensOf(userId) });

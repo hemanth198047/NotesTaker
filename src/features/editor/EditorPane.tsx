@@ -484,6 +484,7 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
     note.state === 'archived'
       ? { label: 'Unarchive', icon: 'archive' as const, onSelect: () => unarchiveNote(note.id) }
       : { label: 'Archive', icon: 'archive' as const, onSelect: () => { flush(); archiveNote(note.id); }, disabled: trashed },
+    { label: 'AI assistant…', icon: 'star' as const, onSelect: () => { const sel = editor && !editor.state.selection.empty ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, '\n') : ''; flush(); openDialog({ kind: 'ai', noteId: note.id, selection: sel }); }, disabled: trashed },
     { label: 'Remind me…', icon: 'calendar' as const, onSelect: () => { flush(); openDialog({ kind: 'remind', id: note.id }); }, disabled: trashed },
     { label: 'Share a link…', icon: 'share' as const, onSelect: () => { flush(); openDialog({ kind: 'share', id: note.id }); }, disabled: trashed },
     { label: 'Markdown source…', icon: 'code' as const, onSelect: () => { flush(); setSourceOpen(true); }, disabled: trashed },

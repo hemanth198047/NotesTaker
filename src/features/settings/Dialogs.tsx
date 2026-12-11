@@ -71,6 +71,10 @@ export function SettingsDialog() {
           <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'import' })}>Open</button>
         </div>
         <div className="set-row">
+          <div><strong>AI assistant</strong><p className="muted">Summarise, rewrite, translate, ask your notes, make flashcards. Needs a sync server with an AI key.</p></div>
+          <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'ai' })}>Open</button>
+        </div>
+        <div className="set-row">
           <div><strong>Connections</strong><p className="muted">Web clipper, email-in, API tokens and webhooks.</p></div>
           <button type="button" className="btn btn-secondary" onClick={() => openDialog({ kind: 'connections' })}>Open</button>
         </div>

@@ -465,3 +465,10 @@ export const tokenDelete = async (deps: SyncDeps, id: string) => { await authed(
 export const hookList = async (deps: SyncDeps) => (await authed(deps, '/api/hooks/list')).hooks as HookRow[];
 export const hookCreate = async (deps: SyncDeps, url: string) => (await authed(deps, '/api/hooks/create', { url })) as unknown as { secret: string; row: HookRow };
 export const hookDelete = async (deps: SyncDeps, id: string) => { await authed(deps, '/api/hooks/delete', { id }); };
+
+/* ---------------------------------------------------------------- AI (M01 to M05) */
+export interface AiStatus { on: boolean; provider?: string; model?: string }
+export type AiRequest = { task: 'summarize' | 'explain' | 'meeting'; text: string } | { task: 'rewrite'; text: string; style: string } | { task: 'translate'; text: string; lang: string }
+  | { task: 'flashcards'; text: string } | { task: 'tags'; text: string; vocab: string[] } | { task: 'ask'; question: string; passages: { title: string; text: string }[] };
+export const aiStatus = async (deps: SyncDeps) => (await authed(deps, '/api/ai/status')) as unknown as AiStatus;
+export const aiRun = async (deps: SyncDeps, req: AiRequest) => (await authed(deps, '/api/ai/run', req)) as { text?: string; data?: unknown };

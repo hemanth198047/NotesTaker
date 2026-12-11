@@ -218,11 +218,11 @@ All AI features are off by default. When enabled, the UI shows which text leaves
 
 | ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
 |---|---|---|---|---|---|---|
-| M01 | Summarise, rewrite, translate selection | Notion AI S1; Craft S15; Evernote Pro S4 | selection toolbar | provider key held server-side or entered by user, never in the bundle | S7 | Planned |
-| M02 | Ask questions across your notes | Notability S12; Notion S1 | chat panel | retrieval over local index first, send only matching passages | S7 | Planned |
-| M03 | Meeting/lecture summary from transcript | Notion S1; Notability S12; Apple S6 | after E05 | audio never uploaded without a second confirmation | S7 | Planned |
-| M04 | Generate flashcards and quizzes from a note | RemNote AI Tutor S11; Notability S12 | review gate: user accepts each card | accuracy warning in UI | S7 | Planned |
-| M05 | Auto-fill properties and tags | Notion S1 | suggestion chips | depends on C10 | S7 | Backlog |
+| M01 | Summarise, rewrite, translate selection | Notion AI S1; Craft S15; Evernote Pro S4 | selection toolbar | provider key held server-side or entered by user, never in the bundle. Stage 7: summarise, explain, rewrite (4 styles), translate for the selection or note; shown first, sent on request after a one-time agreement; result is added to the end of the note, not swapped in. Tested against a fake provider only | S7 | Done |
+| M02 | Ask questions across your notes | Notability S12; Notion S1 | chat panel | retrieval over local index first, send only matching passages. Stage 7: matching on this device, up to 6 note passages sent, answer cites them and links back. Tested against a fake provider only | S7 | Done |
+| M03 | Meeting/lecture summary from transcript | Notion S1; Notability S12; Apple S6 | after E05 | audio never uploaded without a second confirmation. Stage 7: meeting or lecture notes (summary, key points, action items) from text. Audio is never uploaded; transcription stays the browser dictation. Fake provider only | S7 | Done |
+| M04 | Generate flashcards and quizzes from a note | RemNote AI Tutor S11; Notability S12 | review gate: user accepts each card | accuracy warning in UI. Stage 7: up to 10 suggested cards, each accepted by the person, added in the existing "question :: answer" format; accuracy warning shown. Fake provider only | S7 | Done |
+| M05 | Auto-fill properties and tags | Notion S1 | suggestion chips | depends on C10. Stage 7: tags only (properties are not filled); suggestions preferring existing tags, each accepted by the person. Fake provider only | S7 | In progress |
 
 ---
 

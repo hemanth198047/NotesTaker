@@ -32,6 +32,7 @@ export type DialogState =
   | { kind: 'join' }
   | { kind: 'remind'; id: string }
   | { kind: 'import' }
+  | { kind: 'ai'; noteId?: string; selection?: string }
   | { kind: 'connections' }
   | { kind: 'shortcuts' }
   | { kind: 'palette' }

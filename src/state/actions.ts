@@ -12,6 +12,7 @@ import { markdownToDoc } from '../domain/markdown';
 import { readZip } from '../domain/zip';
 import { parseEnex, planMarkdownFiles, trimCommonFolder, exportMarkdownZip, type ImportPlan, type ImportSource } from '../domain/importers';
 import { withReminder, markReminded, dueReminders, reminderOf } from '../domain/reminders';
+import { aiStatus as aiStatusSync, aiRun as aiRunSync, type AiRequest, type AiStatus } from '../sync/engine';
 import { tokenList as tokenListSync, tokenCreate as tokenCreateSync, tokenDelete as tokenDeleteSync, hookList as hookListSync, hookCreate as hookCreateSync, hookDelete as hookDeleteSync, type TokenRow } from '../sync/engine';
 import { buildSample } from '../domain/sample';
 import { TEMPLATES } from '../domain/templates';
@@ -1707,4 +1708,24 @@ export const connections = {
   hooks: () => hookListSync(syncDeps()),
   createHook: (url: string) => hookCreateSync(syncDeps(), url),
   deleteHook: (id: string) => hookDeleteSync(syncDeps(), id),
+};
+
+
+/* --------------------------------------------------------------- AI assistant (M01 to M05) */
+
+/** What may be sent: the shown text only, after the person agreed once. The key never leaves the server. */
+export const ai = {
+  status: (): Promise<AiStatus> => aiStatusSync(syncDeps()),
+  consented: async () => !!(repo && (await repo.sync.get<boolean>('aiConsent'))),
+  async consent() { await repo?.sync.set('aiConsent', true); },
+  async run(req: AiRequest): Promise<{ text?: string; data?: unknown }> { if (!(await ai.consented())) throw new Error('Agree to send this text first.'); return aiRunSync(syncDeps(), req); },
+  /** The notes most likely to hold the answer, with short passages, found on this device. Locked notes are never sent. */
+  passages(question: string): { id: string; title: string; text: string }[] {
+    const notes = store.get().notes;
+    return index.search(question).map((h) => notes[h.id]).filter((n): n is Note => !!n && n.state !== 'trashed' && !n.lock).slice(0, 6)
+      .map((n) => ({ id: n.id, title: n.title || 'Untitled', text: n.text.slice(0, 1500) }));
+  },
+  vocab: (): string[] => [...new Set(Object.values(store.get().notes).flatMap((n) => n.tags))].slice(0, 60),
+  insert(noteId: string, paragraphs: string[]) { window.dispatchEvent(new CustomEvent('marginalia:insert-text', { detail: { noteId, paragraphs } })); },
+  addTags(noteId: string, tags: string[]) { bulkAddTags([noteId], tags); },
 };
