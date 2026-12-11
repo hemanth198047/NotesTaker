@@ -67,3 +67,7 @@ Settings → Your data → Download. This writes one JSON file with all notes an
 See the coverage table in [docs/ROADMAP.md](docs/ROADMAP.md). Stage 1 is the foundation; later stages (study tools, media, accounts and sync, collaboration, integrations, AI, native wrappers) are planned and tracked in the inventory. They are not built yet.
 
 Licence: see [LICENSE](LICENSE).
+
+## Sharing
+
+Signed in to your own sync server (`npm run server`), a note's menu has **Share a link…**: a read-only copy sealed in your browser, opened at `/share.html#…` without an account, optionally behind a password. A notebook's menu has **Share with people…**: invite links give each person read or edit access, enforced by the server. Shared notebooks are readable by the server and are not available on an end-to-end encrypted account. Details and limits: `docs/SHARING.md`.

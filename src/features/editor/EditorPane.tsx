@@ -22,6 +22,7 @@ import { toggleFocus, toggleOutline, closeSplit, openInNewWindow, openDay, expor
 import type { Note } from '../../domain/types';
 import type { FileMeta } from '../../domain/files';
 import { useStore, store } from '../../state/store';
+import { roleForNote } from '../../state/actions';
 import { LANGUAGES } from '../../editor/code';
 import { SourceDialog } from './SourceDialog';
 import { LockedNotePane } from './LockedNotePane';
@@ -199,7 +200,7 @@ function TagBar({ note }: { note: Note }) {
   const notes = useStore((s) => s.notes);
   const [draft, setDraft] = useState('');
   const suggestions = useMemo(() => [...new Set(Object.values(notes).flatMap((n) => n.tags))].sort(), [notes]);
-  const locked = note.state === 'trashed';
+  const locked = note.state === 'trashed' || roleForNote(note) === 'view';
   const inline = inlineTagsOf(note);
   const add = () => {
     const t = normalizeTag(draft);
@@ -253,7 +254,10 @@ export function EditorPane({ note, secondary = false }: { note: Note; secondary?
 function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: boolean }) {
   const retention = useStore((s) => s.prefs.retentionDays);
   const nbHue = useStore((s) => (note.notebookId ? s.notebooks[note.notebookId]?.hue : undefined));
-  const trashed = note.state === 'trashed';
+  const inTrash = note.state === 'trashed';
+  const myRole = useStore((s) => { const nb = note.notebookId ? s.notebooks[note.notebookId] : null; return nb?.spaceId ? s.sync.spaces.find((x) => x.id === nb.spaceId)?.role ?? null : null; });
+  const readOnlyShared = myRole === 'view';
+  const trashed = inTrash || readOnlyShared; // a note you may only read behaves like one in Trash: nothing can be changed
   const [linkOpen, setLinkOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
@@ -480,6 +484,7 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
     note.state === 'archived'
       ? { label: 'Unarchive', icon: 'archive' as const, onSelect: () => unarchiveNote(note.id) }
       : { label: 'Archive', icon: 'archive' as const, onSelect: () => { flush(); archiveNote(note.id); }, disabled: trashed },
+    { label: 'Share a link…', icon: 'share' as const, onSelect: () => { flush(); openDialog({ kind: 'share', id: note.id }); }, disabled: trashed },
     { label: 'Markdown source…', icon: 'code' as const, onSelect: () => { flush(); setSourceOpen(true); }, disabled: trashed },
     note.lock
       ? { label: 'Remove the lock', icon: 'lock' as const, onSelect: () => { flush(); void removeLock(note.id); } }
@@ -507,7 +512,10 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
         <MenuButton label="More actions" items={menu} />
       </header>
 
-      {trashed && (
+      {readOnlyShared && !inTrash && (
+        <div className="banner banner-info" role="note"><Icon name="lock" size={18} /><span>You can read this note but not change it. It is in a shared notebook where you have read access.</span></div>
+      )}
+      {inTrash && (
         <div className="banner banner-warn" role="note">
           <Icon name="trash" size={18} />
           <span>This note is in Trash{note.trashedAt ? ` and will be deleted in ${daysLeft(note.trashedAt, retention)} days` : ''}. Restore it to edit.</span>

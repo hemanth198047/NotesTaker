@@ -35,6 +35,7 @@ export function cleanNotebook(d: unknown): Notebook | null {
     id: r.id as string, name: str(r.name, 120, 'Notebook') || 'Notebook', emoji: typeof r.emoji === 'string' ? r.emoji.slice(0, 8) : null,
     hue: Math.min(7, Math.max(0, Math.trunc(num(r.hue)))), parentId: idOrNull(r.parentId), sort: num(r.sort), examDate: typeof r.examDate === 'number' ? r.examDate : null,
     createdAt: num(r.createdAt, Date.now()), updatedAt: num(r.updatedAt, Date.now()), state: r.state === 'trashed' ? 'trashed' : 'active',
+    ...(typeof r.spaceId === 'string' && /^s[0-9a-f]{24}$/.test(r.spaceId) ? { spaceId: r.spaceId } : {}),
   };
 }
 

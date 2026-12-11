@@ -1,3 +1,6 @@
+import { spacesList, spaceCreate, spaceInvite, spaceJoin, spaceMembers, spaceSetRole, spaceRemove, spaceLeave, spaceDelete, reconcileSpaces, type MemberRow, type SpaceRow } from '../sync/engine';
+import { shareCreate as shareCreateSync, shareUpdate as shareUpdateSync, shareDelete as shareDeleteSync, shareList as shareListSync } from '../sync/engine';
+import { sealShare, resealShare, snapshotOf, shareLink, type PwParams } from '../sync/share';
 import { syncOnce, signIn as signInSync, signInMfa, mfaStatus as mfaStatusSync, totpBegin as totpBeginSync, totpConfirm as totpConfirmSync, totpDisable as totpDisableSync, newRecoveryCodes as newRecoveryCodesSync, passkeyAdd as passkeyAddSync, passkeyDelete as passkeyDeleteSync, passkeyAssert, type MfaChallenge, type MfaStatus, signOut as signOutSync, enableEncryption as enableEncryptionSync, unlockEncryption as unlockEncryptionSync, deleteAccount as deleteAccountSync, readActivity, SyncError, type SyncDeps } from '../sync/engine';
 import type { SyncState } from './store';
 import { store, DEFAULT_READING, type DbView, type Prefs, type Theme, type ListView, type Reading } from './store';
@@ -920,6 +923,10 @@ export function receiveShare(): string | null {
 /* --------------------------------------------------------------- app level */
 
 export function handleRouteChange() {
+  const join = /^#\/join\/([\w-]{10,60})$/.exec(location.hash);
+  if (join && !store.get().ready) return; // the app is still loading: init() calls this again when it is ready
+  // The invitation stays in the address until the person answers, so a reload (the first visit installs the offline worker and reloads once) does not lose it.
+  if (join) { if (store.get().dialog?.kind !== 'join') { store.set({ pendingJoin: join[1] }); openDialog({ kind: 'join' }); } return; }
   const r = parseRoute(location.hash);
   if (r.create) { history.replaceState(null, '', '#/all'); store.set({ route: { ...r, create: false } }); newNote(); return; }
   const prev = store.get().route;
@@ -1283,7 +1290,7 @@ async function refreshSyncState(patch: Partial<SyncState> = {}) {
   const last = (await repo.sync.get<number>('lastSync')) ?? null;
   const activity = acc ? await readActivity(repo) : [];
   const encryption: SyncState['encryption'] = !acc ? 'off' : (await repo.sync.get('key')) ? 'on' : (await repo.sync.get<boolean>('encOn')) ? 'locked' : 'off';
-  store.set((s) => ({ sync: { ...s.sync, encryption, account: acc?.email ?? null, pending, last, activity, status: acc ? (s.sync.status === 'off' ? 'idle' : s.sync.status) : 'off', ...patch } }));
+  store.set((s) => ({ sync: { ...s.sync, spaces: acc ? s.sync.spaces : [], encryption, account: acc?.email ?? null, pending, last, activity, status: acc ? (s.sync.status === 'off' ? 'idle' : s.sync.status) : 'off', ...patch } }));
 }
 
 /** Called once the database is open: turns on change tracking if this device is signed in, and starts syncing. */
@@ -1319,6 +1326,7 @@ export async function syncNow(): Promise<boolean> {
     await settleWrites();
     const r = await syncOnce(syncDeps());
     ok = true;
+    await refreshSpaces();
     await refreshSyncState({ status: 'idle', error: null });
     if (r.conflicts) toast('Some changes from another device were merged. See Activity in Sync settings.', 'info');
   } catch (e) {
@@ -1365,6 +1373,44 @@ export const security = {
   newCodes: (pw: string) => newRecoveryCodesSync(syncDeps(), pw), passkeyAdd: (name: string) => passkeyAddSync(syncDeps(), name), passkeyDelete: (id: string, pw: string) => passkeyDeleteSync(syncDeps(), id, pw),
 };
 export type { MfaChallenge, MfaStatus };
+
+/* --------------------------------------------------------------- share links (H01, H06) */
+
+export interface ShareLocal { id: string; key: string | null; pw?: PwParams; created: number; updated: number }
+const shareKey = (noteId: string) => `share/${noteId}`;
+export const shareOf = async (noteId: string): Promise<ShareLocal | null> => (repo ? (await repo.sync.get<ShareLocal>(shareKey(noteId))) ?? null : null);
+const originOf = () => (syncDeps().base ?? '') || location.origin;
+export const sharing = {
+  link: (s: ShareLocal) => shareLink(originOf(), s.id, s.key),
+  async create(noteId: string, password?: string): Promise<ShareLocal> {
+    const n = store.get().notes[noteId]; if (!n || !repo) throw new Error('No such note.');
+    if (n.lock) throw new Error('Locked notes cannot be shared. Remove the lock first.');
+    if (password !== undefined && password.length < 8) throw new Error('Use a password of at least 8 characters.');
+    const sealed = await sealShare(snapshotOf(n), password || undefined);
+    const id = await shareCreateSync(syncDeps(), sealed.ct, sealed.pw, sealed.verifier);
+    const now = Date.now(); const rec: ShareLocal = { id, key: sealed.key, pw: sealed.pw, created: now, updated: now };
+    await repo.sync.set(shareKey(noteId), rec); return rec;
+  },
+  /** Sends the current text of the note to the same link. A password link needs its password again. */
+  async update(noteId: string, password?: string): Promise<ShareLocal> {
+    const n = store.get().notes[noteId]; const rec = await shareOf(noteId); if (!n || !rec || !repo) throw new Error('This note has no link.');
+    if (n.lock) throw new Error('Locked notes cannot be shared. Remove the lock first.');
+    const r = await resealShare(snapshotOf(n), rec.key ? { key: rec.key } : { password: password ?? '', pw: rec.pw! });
+    await shareUpdateSync(syncDeps(), rec.id, r.ct, r.verifier);
+    const next = { ...rec, updated: Date.now() }; await repo.sync.set(shareKey(noteId), next); return next;
+  },
+  async stop(noteId: string) {
+    const rec = await shareOf(noteId); if (!rec || !repo) return;
+    try { await shareDeleteSync(syncDeps(), rec.id); } catch (e) { if (!(e instanceof Error) || !/No such link/.test(e.message)) throw e; }
+    await repo.sync.del(shareKey(noteId));
+  },
+  list: () => shareListSync(syncDeps()),
+  /** Turns off a link by its id, for links made on another device. */
+  async revoke(id: string) {
+    await shareDeleteSync(syncDeps(), id);
+    if (repo) for (const n of Object.keys(store.get().notes)) { const r = await shareOf(n); if (r?.id === id) await repo.sync.del(shareKey(n)); }
+  },
+};
 
 export async function syncDeleteAccount(password: string): Promise<boolean> {
   if (!repo) return false;
@@ -1487,3 +1533,44 @@ export async function removeLock(id: string): Promise<void> {
   store.set((s) => { const u = { ...s.unlocked }; delete u[id]; return { unlocked: u, editorEpoch: s.editorEpoch + 1 }; });
   toast('The lock was removed.', 'success');
 }
+
+
+/* --------------------------------------------------------------- shared notebooks (H05, H04) */
+
+/** Asks the server which shared notebooks this person is in, and turns notebooks they are no longer in back into their own copies. */
+export async function refreshSpaces(): Promise<void> {
+  if (!repo || !store.get().sync.account) { store.set((s) => ({ sync: { ...s.sync, spaces: [] } })); return; }
+  let list: SpaceRow[];
+  try { list = await spacesList(syncDeps()); } catch { return; } // keep what we knew; a failed look must not unshare anything
+  const changed = await reconcileSpaces(syncDeps(), list);
+  store.set((s) => ({ sync: { ...s.sync, spaces: list } }));
+  if (changed.length) { await reloadFromStorage(); scheduleSync(200); toast('A shared notebook is no longer shared with you. You kept your own copy.', 'info'); }
+}
+/** The person's role in the shared notebook a note lives in, or null when it is not shared. */
+export function roleForNote(n: { notebookId: string | null }): 'owner' | 'edit' | 'view' | null {
+  const nb = n.notebookId ? store.get().notebooks[n.notebookId] : null;
+  if (!nb?.spaceId) return null;
+  return store.get().sync.spaces.find((s) => s.id === nb.spaceId)?.role ?? null;
+}
+export const spaceOf = (nbId: string): SpaceRow | null => { const nb = store.get().notebooks[nbId]; return nb?.spaceId ? store.get().sync.spaces.find((s) => s.id === nb.spaceId) ?? null : null; };
+
+export const spaces = {
+  async share(nbId: string) {
+    const nb = store.get().notebooks[nbId]; if (!nb || !repo) throw new Error('No such notebook.');
+    const id = await spaceCreate(syncDeps(), nb.name);
+    await repo.putNotebook({ ...nb, spaceId: id, updatedAt: Date.now() });
+    for (const n of Object.values(store.get().notes)) if (n.notebookId === nbId) await repo.sync.dirtyForce('notes', n.id);
+    await reloadFromStorage(); await syncNow(); await refreshSpaces();
+  },
+  invite: (nbId: string, role: 'view' | 'edit', days: number, uses: number) => spaceInvite(syncDeps(), store.get().notebooks[nbId]?.spaceId ?? '', role, days, uses),
+  link: (token: string) => `${((syncDeps().base ?? '') || location.origin)}/#/join/${token}`,
+  members: (nbId: string): Promise<MemberRow[]> => spaceMembers(syncDeps(), store.get().notebooks[nbId]?.spaceId ?? ''),
+  setRole: (nbId: string, user: string, role: 'view' | 'edit') => spaceSetRole(syncDeps(), store.get().notebooks[nbId]?.spaceId ?? '', user, role),
+  removeMember: (nbId: string, user: string) => spaceRemove(syncDeps(), store.get().notebooks[nbId]?.spaceId ?? '', user),
+  async leave(nbId: string) { await spaceLeave(syncDeps(), store.get().notebooks[nbId]?.spaceId ?? ''); await refreshSpaces(); },
+  async stop(nbId: string) { await spaceDelete(syncDeps(), store.get().notebooks[nbId]?.spaceId ?? ''); await refreshSpaces(); },
+  async join(token: string) { const r = await spaceJoin(syncDeps(), token); store.set({ pendingJoin: null }); await syncNow(); await refreshSpaces(); return r; },
+};
+
+/** Closes the invitation dialog and clears the invitation from the address. */
+export function closeJoin() { if (/^#\/join\//.test(location.hash)) history.replaceState(null, '', '#/all'); store.set({ pendingJoin: null }); closeDialog(); }

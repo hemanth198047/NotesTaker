@@ -72,6 +72,7 @@ function NotebookRow({ node, current, counts }: { node: NotebookNode; current: V
         <NavLink view={{ kind: 'notebook', id: b.id }} label={b.name} count={counts[b.id]} current={current} dot={`var(--hue-${b.hue % 8})`} />
         <MenuButton label={`Options for ${b.name}`} buttonClassName="icon-btn small nb-more" items={[
           { label: 'Add sub-notebook', icon: 'plus', disabled: node.depth + 1 >= 4, hint: node.depth + 1 >= 4 ? 'Max depth' : undefined, onSelect: () => openDialog({ kind: 'notebook', id: null, parentId: b.id }) },
+          { label: b.spaceId ? 'Sharing…' : 'Share with people…', icon: 'share', onSelect: () => openDialog({ kind: 'shareNotebook', id: b.id }) },
           { label: 'Rename, recolour or move', icon: 'edit', onSelect: () => openDialog({ kind: 'notebook', id: b.id }) },
           { label: 'Delete notebook', icon: 'trash', danger: true, onSelect: () => openDialog({
             kind: 'confirm', title: `Delete “${b.name}”?`, body: hasKids ? 'Its notes and sub-notebooks are kept and move up one level.' : 'The notes inside are kept and moved to your Inbox.', confirmLabel: 'Delete notebook', danger: true, run: () => deleteNotebook(b.id),

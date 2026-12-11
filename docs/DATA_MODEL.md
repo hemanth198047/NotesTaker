@@ -168,3 +168,17 @@ Later versions add `revisions`, `attachments`, `links`, `cards`, `reviews`, `tas
 
 - **Note** gains an optional `lock` envelope `{ v: 1, salt, m, t, p, iv, ct }` (see ARCHITECTURE 5b). When present, `title` is "Locked note", `doc` is an empty document and `text` is empty. It is carried through sync, backups and merges.
 - **Server tables:** `mfa(user_id, totp, pending, last_step, recovery)` (recovery holds SHA-256 hashes) and `passkeys(user_id, cred_id, jwk, counter, name, created_at)`. Both are deleted with the account.
+
+## Additions in Stage 5
+
+**Server (SQLite).**
+| Table | Columns | Notes |
+|---|---|---|
+| `shares` | `id` (22 chars, random), `user_id`, `ct` (sealed JSON envelope), `pw` (KDF settings or null), `verifier` (SHA-256 of the client verifier, or null), `views`, `created_at`, `updated_at` | at most 100 per account, 3 MiB each; deleted with the account |
+| `spaces` | `id` (`s` + 24 hex), `owner_id`, `name`, `created_at` | records of a space live in `records` under `user_id = space id` |
+| `members` | `space_id`, `user_id`, `role` (`owner`, `edit`, `view`), `joined_at` | at most 50 per space |
+| `invites` | `hash` (SHA-256 of a random token), `space_id`, `role`, `expires_at`, `uses_left`, `created_at` | the token itself is never stored |
+
+**Sync protocol.** A pushed change may carry `space`; a result may be `forbidden` or `encrypted`; a pulled change carries `space` when it came from a shared notebook. Only the `notes` and `notebooks` collections can be in a space.
+
+**Client.** `Notebook.spaceId?` (set when shared); sync base records carry `scope?` (the space the server last held the record in; absent means the person's own space); `sync/share/<noteId>` holds `{id, key, pw, created, updated}` for links made on this device. No IndexedDB schema change.

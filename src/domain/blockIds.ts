@@ -50,3 +50,30 @@ export function listBlocks(doc: J): { id: string; type: string; text: string }[]
   walk(doc);
   return out;
 }
+
+const textOf = (n: J): string => (typeof n.text === 'string' ? n.text : (n.content ?? []).map(textOf).join(''));
+
+/**
+ * After a note is rewritten from outside the editor (Markdown source mode), hands each new block the id of an old block of the same
+ * type and identical text, so block embeds and references in other notes keep resolving. Each old id is used once, in reading order.
+ */
+export function carryBlockIds<T extends J>(oldDoc: J, newDoc: T): T {
+  const pool = new Map<string, string[]>();
+  const collect = (n: J) => {
+    if (n.type && SET.has(n.type) && isBlockId(n.attrs?.bid)) { const k = `${n.type}\u0000${textOf(n)}`; const a = pool.get(k) ?? []; a.push(n.attrs!.bid as string); pool.set(k, a); }
+    n.content?.forEach(collect);
+  };
+  collect(oldDoc);
+  const used = new Set<string>();
+  const walk = (n: J): J => {
+    let out = n;
+    if (n.type && SET.has(n.type)) {
+      const a = pool.get(`${n.type}\u0000${textOf(n)}`);
+      const id = a?.shift();
+      if (id && !used.has(id)) { used.add(id); out = { ...n, attrs: { ...(n.attrs ?? {}), bid: id } }; }
+    }
+    if (Array.isArray(out.content)) out = { ...out, content: out.content.map(walk) };
+    return out;
+  };
+  return walk(newDoc) as T;
+}

@@ -6,6 +6,10 @@ import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypt
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 export const COLLECTIONS = ['notes', 'notebooks', 'canvases', 'propdefs', 'queries', 'cards', 'revlog', 'files'];
+export const SHARE_MAX_PER_USER = 100;
+export const SPACE_MAX_OWNED = 20;
+export const SPACE_MAX_MEMBERS = 50;
+export const SPACE_COLLECTIONS = ['notes', 'notebooks'];
 export const BLOB_QUOTA = 512 * 1024 * 1024; // bytes of attachments per account
 
 export class SqliteStore {
@@ -26,6 +30,12 @@ export class SqliteStore {
       CREATE TABLE IF NOT EXISTS enc (user_id TEXT PRIMARY KEY, kid TEXT NOT NULL, bundle TEXT NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS mfa (user_id TEXT PRIMARY KEY, totp BLOB, pending BLOB, last_step INTEGER NOT NULL DEFAULT -1, recovery TEXT NOT NULL DEFAULT '[]');
       CREATE TABLE IF NOT EXISTS passkeys (user_id TEXT NOT NULL, cred_id TEXT NOT NULL, jwk TEXT NOT NULL, counter INTEGER NOT NULL, name TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, cred_id));
+      CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, ct BLOB NOT NULL, pw TEXT, verifier TEXT, views INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS shares_user ON shares (user_id);
+      CREATE TABLE IF NOT EXISTS spaces (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS members (space_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('owner', 'edit', 'view')), joined_at INTEGER NOT NULL, PRIMARY KEY (space_id, user_id));
+      CREATE INDEX IF NOT EXISTS members_user ON members (user_id);
+      CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, space_id TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('edit', 'view')), expires_at INTEGER NOT NULL, uses_left INTEGER NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS cids (user_id TEXT NOT NULL, cid TEXT NOT NULL, coll TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY (user_id, cid));
     `);
   }
@@ -58,9 +68,76 @@ export class SqliteStore {
     const u = this.db.prepare('SELECT email, salt, hash FROM users WHERE id = ?').get(userId);
     if (!u || !timingSafeEqual(scryptSync(password, u.salt, 64), Buffer.from(u.hash, 'hex'))) return false;
     this.db.exec('BEGIN IMMEDIATE');
-    try { for (const t of ['blobs', 'cids', 'records', 'sessions', 'enc', 'mfa', 'passkeys']) this.db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(userId); this.db.prepare('DELETE FROM users WHERE id = ?').run(userId); this.db.exec('COMMIT'); }
+    try { for (const sp of this.db.prepare('SELECT id FROM spaces WHERE owner_id = ?').all(userId)) this.dropSpace(sp.id); this.db.prepare('DELETE FROM members WHERE user_id = ?').run(userId); for (const t of ['blobs', 'cids', 'records', 'sessions', 'enc', 'mfa', 'passkeys', 'shares']) this.db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(userId); this.db.prepare('DELETE FROM users WHERE id = ?').run(userId); this.db.exec('COMMIT'); }
     catch (e) { this.db.exec('ROLLBACK'); throw e; }
     return true;
+  }
+
+  // ---- shared notebooks. A space keeps its records under its own id, in the same table as a user's, so one set of rules serves both.
+  newSeq() { return this.db.prepare('UPDATE counter SET seq = seq + 1 WHERE k = 1 RETURNING seq').get().seq; }
+  roleOf(userId, spaceId) { return this.db.prepare('SELECT role FROM members WHERE space_id = ? AND user_id = ?').get(spaceId, userId)?.role ?? null; }
+  canEdit(userId, spaceId) { const r = this.roleOf(userId, spaceId); return r === 'owner' || r === 'edit'; }
+  createSpace(userId, name) {
+    if (this.db.prepare('SELECT COUNT(*) AS n FROM spaces WHERE owner_id = ?').get(userId).n >= SPACE_MAX_OWNED) return null;
+    const id = 's' + randomBytes(12).toString('hex'); const now = Date.now();
+    this.db.prepare('INSERT INTO spaces (id, owner_id, name, created_at) VALUES (?, ?, ?, ?)').run(id, userId, name, now);
+    this.db.prepare("INSERT INTO members (space_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)").run(id, userId, now);
+    return id;
+  }
+  spacesOf(userId) {
+    return this.db.prepare('SELECT s.id, s.name, m.role, (SELECT COUNT(*) FROM members x WHERE x.space_id = s.id) AS members FROM members m JOIN spaces s ON s.id = m.space_id WHERE m.user_id = ? ORDER BY s.created_at').all(userId).map((r) => ({ id: r.id, name: r.name, role: r.role, members: r.members }));
+  }
+  scopes(userId) { return [userId, ...this.db.prepare('SELECT space_id FROM members WHERE user_id = ?').all(userId).map((r) => r.space_id)]; }
+  membersOf(spaceId) { return this.db.prepare('SELECT user_id, role, joined_at FROM members WHERE space_id = ? ORDER BY joined_at').all(spaceId).map((r) => ({ user: r.user_id, email: this.emailOf(r.user_id), role: r.role, joined: r.joined_at })); }
+  /** An invite is a random token shown once; only its hash is kept. */
+  createInvite(spaceId, role, days, uses) {
+    const token = randomBytes(18).toString('base64url'); const now = Date.now();
+    this.db.prepare('INSERT INTO invites (hash, space_id, role, expires_at, uses_left, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(sha(token), spaceId, role, now + days * 864e5, uses, now);
+    return token;
+  }
+  redeemInvite(userId, token) {
+    const inv = this.db.prepare('SELECT space_id, role, expires_at, uses_left FROM invites WHERE hash = ?').get(sha(String(token)));
+    if (!inv || inv.expires_at < Date.now() || inv.uses_left < 1) return null;
+    const sp = this.db.prepare('SELECT id, name FROM spaces WHERE id = ?').get(inv.space_id); if (!sp) return null;
+    const had = this.roleOf(userId, sp.id);
+    if (!had) {
+      if (this.db.prepare('SELECT COUNT(*) AS n FROM members WHERE space_id = ?').get(sp.id).n >= SPACE_MAX_MEMBERS) return 'full';
+      this.db.prepare('INSERT INTO members (space_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)').run(sp.id, userId, inv.role, Date.now());
+      this.db.prepare('UPDATE invites SET uses_left = uses_left - 1 WHERE hash = ?').run(sha(String(token)));
+      this.resequence(sp.id); // the joiner's cursor is already past these records, so they are numbered again, in order, to be sent to everyone once more
+    }
+    return { id: sp.id, name: sp.name, role: had ?? inv.role };
+  }
+  resequence(spaceId) { for (const r of this.db.prepare('SELECT coll, id FROM records WHERE user_id = ? ORDER BY seq').all(spaceId)) this.db.prepare('UPDATE records SET seq = ? WHERE user_id = ? AND coll = ? AND id = ?').run(this.newSeq(), spaceId, r.coll, r.id); }
+  setRole(spaceId, userId, role) { return this.db.prepare("UPDATE members SET role = ? WHERE space_id = ? AND user_id = ? AND role != 'owner'").run(role, spaceId, userId).changes === 1; }
+  removeMember(spaceId, userId) { return this.db.prepare("DELETE FROM members WHERE space_id = ? AND user_id = ? AND role != 'owner'").run(spaceId, userId).changes === 1; }
+  dropSpace(spaceId) { for (const t of ['records', 'cids']) this.db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(spaceId); this.db.prepare('DELETE FROM invites WHERE space_id = ?').run(spaceId); this.db.prepare('DELETE FROM members WHERE space_id = ?').run(spaceId); this.db.prepare('DELETE FROM spaces WHERE id = ?').run(spaceId); }
+  hasRecord(scope, coll, id) { const r = this.db.prepare('SELECT deleted FROM records WHERE user_id = ? AND coll = ? AND id = ?').get(scope, coll, id); return !!r && !r.deleted; }
+
+  // ---- share links: the server holds only ciphertext sealed in the browser with a key it never sees
+  shareCount(userId) { return this.db.prepare('SELECT COUNT(*) AS n FROM shares WHERE user_id = ?').get(userId).n; }
+  createShare(userId, ct, pw, verifier) {
+    if (this.shareCount(userId) >= SHARE_MAX_PER_USER) return null;
+    const id = randomBytes(16).toString('base64url'); const now = Date.now();
+    this.db.prepare('INSERT INTO shares (id, user_id, ct, pw, verifier, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, userId, ct, pw ? JSON.stringify(pw) : null, verifier ? sha(verifier) : null, now, now);
+    return id;
+  }
+  /** A password link keeps its password: the new snapshot must come with the same verifier, so visitors' password still opens it. */
+  updateShare(userId, id, ct, verifier) {
+    const r = this.db.prepare('SELECT verifier FROM shares WHERE id = ? AND user_id = ?').get(id, userId); if (!r) return 'none';
+    if (r.verifier && !(typeof verifier === 'string' && timingSafeEqual(Buffer.from(sha(verifier), 'hex'), Buffer.from(r.verifier, 'hex')))) return 'password';
+    this.db.prepare('UPDATE shares SET ct = ?, updated_at = ? WHERE id = ?').run(ct, Date.now(), id); return 'ok';
+  }
+  deleteShare(userId, id) { const r = this.db.prepare('DELETE FROM shares WHERE id = ? AND user_id = ?').run(id, userId).changes === 1; return r; }
+  listShares(userId) { return this.db.prepare('SELECT id, pw IS NOT NULL AS locked, views, created_at, updated_at, length(ct) AS size FROM shares WHERE user_id = ? ORDER BY created_at DESC').all(userId).map((r) => ({ id: r.id, password: !!r.locked, views: r.views, created: r.created_at, updated: r.updated_at, size: r.size })); }
+  /** What a visitor may learn before opening: only whether a password is needed and how to derive its key. */
+  shareMeta(id) { const r = this.db.prepare('SELECT pw FROM shares WHERE id = ?').get(id); return r ? { password: !!r.pw, kdf: r.pw ? JSON.parse(r.pw) : null } : null; }
+  /** Returns the ciphertext, or null when the share is gone or the password check fails. */
+  openShare(id, verifier) {
+    const r = this.db.prepare('SELECT ct, verifier FROM shares WHERE id = ?').get(id); if (!r) return null;
+    if (r.verifier) { const got = Buffer.from(sha(String(verifier ?? '')), 'hex'); if (!timingSafeEqual(got, Buffer.from(r.verifier, 'hex'))) return null; }
+    this.db.prepare('UPDATE shares SET views = views + 1 WHERE id = ?').run(id);
+    return r.ct;
   }
 
   // ---- two-step sign-in
@@ -126,7 +203,7 @@ export class SqliteStore {
     const curRev = cur?.rev ?? 0;
     if (ch.baseRev !== curRev) return { status: 'conflict', rev: curRev, current: cur ? { rev: cur.rev, deleted: !!cur.deleted, data: cur.data ? JSON.parse(cur.data) : null } : null };
     const rev = curRev + 1;
-    const seq = this.db.prepare('UPDATE counter SET seq = seq + 1 WHERE k = 1 RETURNING seq').get().seq;
+    const seq = this.newSeq();
     this.db.prepare('INSERT INTO records (user_id, coll, id, rev, deleted, data, seq) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, coll, id) DO UPDATE SET rev = excluded.rev, deleted = excluded.deleted, data = excluded.data, seq = excluded.seq')
       .run(userId, ch.coll, ch.id, rev, ch.deleted ? 1 : 0, ch.deleted ? null : JSON.stringify(ch.data), seq);
     this.db.prepare('INSERT INTO cids (user_id, cid, coll, id, rev) VALUES (?, ?, ?, ?, ?)').run(userId, ch.cid, ch.coll, ch.id, rev);
@@ -138,9 +215,10 @@ export class SqliteStore {
   }
   /** The latest state of every record changed after the cursor (at most `limit`), oldest first. */
   changesSince(userId, cursor, limit = 200) {
-    const rows = this.db.prepare('SELECT coll, id, rev, deleted, data, seq FROM records WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT ?').all(userId, cursor, limit + 1);
+    const scopes = this.scopes(userId);
+    const rows = this.db.prepare(`SELECT user_id, coll, id, rev, deleted, data, seq FROM records WHERE user_id IN (${scopes.map(() => '?').join(',')}) AND seq > ? ORDER BY seq LIMIT ?`).all(...scopes, cursor, limit + 1);
     const more = rows.length > limit; const use = more ? rows.slice(0, limit) : rows;
-    return { changes: use.map((r) => ({ coll: r.coll, id: r.id, rev: r.rev, deleted: !!r.deleted, data: r.data ? JSON.parse(r.data) : null, seq: r.seq })), cursor: use.length ? use[use.length - 1].seq : cursor, more };
+    return { changes: use.map((r) => ({ coll: r.coll, id: r.id, rev: r.rev, deleted: !!r.deleted, data: r.data ? JSON.parse(r.data) : null, seq: r.seq, ...(r.user_id !== userId ? { space: r.user_id } : {}) })), cursor: use.length ? use[use.length - 1].seq : cursor, more };
   }
   /** Every record of one user, as a canonical list (used by tests and by account export). */
   dump(userId) {

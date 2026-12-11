@@ -27,6 +27,9 @@ export type DialogState =
   | { kind: 'settings' }
   | { kind: 'sync' }
   | { kind: 'lockNote'; id: string }
+  | { kind: 'share'; id: string }
+  | { kind: 'shareNotebook'; id: string }
+  | { kind: 'join' }
   | { kind: 'shortcuts' }
   | { kind: 'palette' }
   | { kind: 'templates' }
@@ -67,6 +70,8 @@ export interface SyncState {
   error: string | null;
   pending: number;
   activity: import('../sync/merge').ActivityItem[];
+  /** Shared notebooks this person belongs to, with their role in each (H05, H04). */
+  spaces: import('../sync/engine').SpaceRow[];
 }
 
 export interface AppState {
@@ -102,6 +107,8 @@ export interface AppState {
   sync: SyncState;
   /** Locked notes that are open right now: their real title and body, kept in memory only. */
   unlocked: Record<string, { title: string; doc: PMNode; iv: string }>;
+  /** An invitation token from a link, held in memory until the person confirms joining. */
+  pendingJoin: string | null;
   cardStates: Record<string, CardState>;
   /** How many new cards have been started today, so the daily allowance holds across sessions. */
   newToday: { date: string; count: number };
@@ -149,7 +156,8 @@ const initial: AppState = {
   splitId: null,
   editorEpoch: 0,
   unlocked: {},
-  sync: { account: null, encryption: 'off', status: 'off', last: null, error: null, pending: 0, activity: [] },
+  sync: { account: null, encryption: 'off', status: 'off', last: null, error: null, pending: 0, activity: [], spaces: [] },
+  pendingJoin: null,
   cardStates: {},
   newToday: { date: '', count: 0 },
   files: {},

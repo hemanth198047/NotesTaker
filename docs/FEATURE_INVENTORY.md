@@ -150,12 +150,12 @@ Notion, Obsidian, Evernote, Microsoft OneNote, Apple Notes, Google Keep, Joplin,
 
 | ID | Feature | Offered by | D / T / M | Constraints · privacy | Stage | Status |
 |---|---|---|---|---|---|---|
-| H01 | Share by link (read-only) and publish as web page | Notion Sites S1; Obsidian Publish S2; Craft S15 | share sheet | server renders sanitised HTML; unguessable IDs; revocable | S5 | Planned |
+| H01 | Share by link (read-only) and publish as web page | Notion Sites S1; Obsidian Publish S2; Craft S15 | share sheet | Changed design: the browser seals a snapshot with a key kept in the link's # part, so the server never sees the text and the viewer page is a separate, locked-down entry (`share.html`); 128-bit ids; revocable; pictures and files not included; pages cannot be found by search engines (see SHARING.md) | S5 | Done |
 | H02 | Real-time co-editing | Notion S1; Craft S15; Apple shared notes S6 | cursors + presence | Yjs over WebSocket | S5 | Planned |
 | H03 | Comments and @mentions | Notion S1 | margin thread; M sheet | notifications need S6 | S5 | Planned |
-| H04 | Per-person permissions (view / edit) | Apple Notes S6 | share dialog | enforced server-side only | S5 | Planned |
-| H05 | Shared notebooks / team workspaces | Notion teamspaces S1; OneNote S5; Apple shared folders S6 | workspace switcher | tenancy in data model from S4 | S5 | Planned |
-| H06 | Password-protected links and view analytics | Craft S15 | share settings | analytics must be privacy-light (counts only) | S5 | Backlog |
+| H04 | Per-person permissions (view / edit) | Apple Notes S6 | share dialog | Read / edit per person, enforced on the server for every sync (see SHARING.md); applies per shared notebook | S5 | Done |
+| H05 | Shared notebooks / team workspaces | Notion teamspaces S1; OneNote S5; Apple shared folders S6 | workspace switcher | Shared notebooks done (invite links, members, leave, stop). Not built: team workspaces with a switcher, shared sub-notebooks, shared pictures and files, end-to-end encryption inside shared notebooks (see SHARING.md) | S5 | In progress |
+| H06 | Password-protected links and view analytics | Craft S15 | share settings | Password links done (Argon2id; the server holds only a hash of a separate verifier). View count only, no addresses or times | S5 | Done |
 | H07 | Teacher distributes pages to students | OneNote Class Notebook S5 | education mode | depends on H05 | S8 | Backlog |
 | H08 | Custom domain for published notes | Craft S15 | settings | needs DNS and TLS automation | S8 | Backlog |
 

@@ -36,6 +36,11 @@ python3 tests/e2e/flow_stage4_4.py  # end-to-end encryption: three browser profi
 python3 tests/e2e/axe_stage4_4.py   # axe on the unlock form states
 python3 tests/e2e/flow_stage4_5.py  # locked notes, authenticator codes, recovery codes, passkeys with a virtual authenticator (uses http://localhost:4180)
 python3 tests/e2e/axe_stage4_5.py   # axe on the lock and two-step screens
+python3 tests/e2e/flow_stage1_polish.py  # code highlighting, Markdown source, share target, list filters (preview server on 4173)
+python3 tests/e2e/axe_stage1_polish.py   # axe on those screens
+python3 tests/e2e/flow_offline.py        # app opens, shows notes and edits with no network (preview server on 4173)
+python3 tests/e2e/flow_stage5.py   # share links, password links, the public viewer, shared notebooks with roles (own server on 4180)
+python3 tests/e2e/axe_stage5.py    # axe on the share dialogs, the viewer and the shared-notebook dialogs
 python3 tests/e2e/axe_stage4_3.py    # axe on the sync dialog (also starts its own server)
 python3 tests/e2e/screenshots.py     # writes screenshots/ (git-ignored)
 ```

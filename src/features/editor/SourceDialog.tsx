@@ -3,6 +3,7 @@ import type { Editor } from '@tiptap/react';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Dialog } from '../../ui/Dialog';
 import { docToMarkdown, markdownLoss, markdownToDoc } from '../../domain/markdown';
+import { carryBlockIds } from '../../domain/blockIds';
 import { sanitizeDoc } from '../../domain/sanitize';
 
 /** Markdown source mode (B02): edit the note as plain Markdown, then apply it back to the rich editor. */
@@ -16,7 +17,7 @@ export function SourceDialog({ editor, onClose }: { editor: Editor; onClose: () 
   const apply = () => {
     if (!changed) { onClose(); return; }
     if (lost.length && !confirm) { setConfirm(true); return; }
-    const doc = sanitizeDoc(markdownToDoc(text).doc) as unknown as PMNode;
+    const doc = carryBlockIds(editor.getJSON() as never, sanitizeDoc(markdownToDoc(text).doc) as never) as unknown as PMNode;
     editor.chain().focus().setContent(doc as never, { emitUpdate: true }).run();
     onClose();
   };

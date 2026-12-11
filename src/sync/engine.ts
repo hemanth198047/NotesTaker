@@ -22,7 +22,7 @@ export class SyncError extends Error {
   constructor(message: string, public kind: 'auth' | 'network' | 'server' | 'rate' | 'locked') { super(message); }
 }
 
-interface RemoteChange { coll: SyncColl; id: string; rev: number; deleted: boolean; data: unknown }
+interface RemoteChange { coll: SyncColl; id: string; rev: number; deleted: boolean; data: unknown; space?: string }
 const ACTIVITY_CAP = 200;
 
 export async function readActivity(repo: Repo): Promise<ActivityItem[]> { return (await repo.sync.get<ActivityItem[]>('activity')) ?? []; }
@@ -207,6 +207,13 @@ async function park(deps: SyncDeps, d: Dirty, rec: Record<string, unknown> | nul
   if (!had || had.why !== why) await addActivity(deps, [{ kind: 'skipped', recId: d.id, title: nameOf(d.coll, { id: d.id, ...(rec ?? {}) } as AnyRec), message: `This ${LABEL[d.coll]} ${why}, so it was not synced. Everything else was. Editing it tries again.` }]);
 }
 const SERVER_ID = /^[0-9A-Za-z_.:-]{3,128}$/;
+/** The shared notebook a record belongs to, or '' for the person's own space. Only notes and notebooks can be shared. */
+async function scopeOf(repo: Repo, coll: SyncColl, rec: Rec, key: DeviceKey | null): Promise<string> {
+  if (coll === 'notebooks') return (rec as unknown as Notebook).spaceId ?? '';
+  if (coll !== 'notes') return '';
+  const nb = (rec as unknown as Note).notebookId; if (!nb) return '';
+  return ((await getLocal(repo, 'notebooks', nb, key)) as unknown as Notebook | undefined)?.spaceId ?? '';
+}
 
 export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
   const { repo } = deps;
@@ -222,31 +229,39 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
   for (let round = 0; round < 12; round++) {
     report.rounds++;
     // ---- gather what to send
-    const sent: { coll: SyncColl; id: string; n: number; json: string; rec: Record<string, unknown> | null }[] = [];
+    const sent: { coll: SyncColl; id: string; n: number; json: string; rec: Record<string, unknown> | null; tomb?: boolean; scope?: string }[] = [];
     const changes: Record<string, unknown>[] = [];
     let bytes = 0;
     for (const d of await dirtyToSend(repo)) {
       if (sent.length >= 150 || (sent.length > 0 && bytes > MAX_BATCH_BYTES)) break;
-      const base = await repo.sync.base(d.coll, d.id);
+      let base = await repo.sync.base(d.coll, d.id);
       const rec = await getLocal(repo, d.coll, d.id, key);
       // One record the server would refuse must not stop everything else: set it aside, say so, carry on.
       if (!SERVER_ID.test(d.id)) { await park(deps, d, rec, 'has an id the sync server does not accept'); continue; }
       if (rec && JSON.stringify(rec).length > MAX_RECORD_CHARS) { await park(deps, d, rec, 'is too large to sync'); continue; }
       bytes += rec ? JSON.stringify(rec).length : 100;
+      // Which shared notebook (if any) the record belongs to now, and where the server last saw it.
+      const cur = rec ? await scopeOf(repo, d.coll, rec, key) : (base?.scope ?? '');
+      const was = base?.scope ?? '';
+      if (rec && base && !base.deleted && was !== cur) { // moved between "mine" and a shared notebook: remove it from the old place, add it to the new one
+        changes.push({ cid: deps.newId(), coll: d.coll, id: d.id, baseRev: base.rev, deleted: true, ...(was ? { space: was } : {}) });
+        sent.push({ ...d, json: 'moved', rec: null, tomb: true });
+        base = undefined;
+      }
       if (!rec) {
         if (!base || base.deleted) { await repo.sync.clearDirty(d.coll, d.id, d.n); continue; } // never synced, or already deleted
-        changes.push({ cid: deps.newId(), coll: d.coll, id: d.id, baseRev: base.rev, deleted: true });
-        sent.push({ ...d, json: 'deleted', rec: null });
+        changes.push({ cid: deps.newId(), coll: d.coll, id: d.id, baseRev: base.rev, deleted: true, ...(cur ? { space: cur } : {}) });
+        sent.push({ ...d, json: 'deleted', rec: null, scope: cur });
       } else {
         if (!reseal && base && !base.deleted && canon(stable(base.data)) === canon(stable(rec))) { await repo.sync.clearDirty(d.coll, d.id, d.n); continue; } // nothing really changed
-        changes.push({ cid: deps.newId(), coll: d.coll, id: d.id, baseRev: base?.rev ?? 0, deleted: false, data: key ? await encryptRecord(key, d.coll, d.id, rec) : rec });
-        sent.push({ ...d, json: canon(rec), rec });
+        changes.push({ cid: deps.newId(), coll: d.coll, id: d.id, baseRev: base?.rev ?? 0, deleted: false, data: key ? await encryptRecord(key, d.coll, d.id, rec) : rec, ...(cur ? { space: cur } : {}) });
+        sent.push({ ...d, json: canon(rec), rec, scope: cur });
       }
     }
     const failed = await uploadBlobs(deps, acc.token, key, sent.filter((x) => x.coll === 'files' && x.rec).map((x) => ({ id: x.id, hash: (x.rec as unknown as { blobHash: string }).blobHash })));
     for (let i = sent.length - 1; i >= 0; i--) {
       const why = failed.get(sent[i].id);
-      if (sent[i].coll === 'files' && why) { await park(deps, sent[i], sent[i].rec, why); sent.splice(i, 1); changes.splice(i, 1); }
+      if (sent[i].coll === 'files' && why && !sent[i].tomb) { await park(deps, sent[i], sent[i].rec, why); sent.splice(i, 1); changes.splice(i, 1); }
     }
     const res = await call(deps, '/api/sync', acc.token, { cursor, changes });
     const results = (res.results as { cid: string; status: string; rev: number; current?: { rev: number; deleted: boolean; data: unknown } | null }[]) ?? [];
@@ -267,19 +282,24 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
     let skipped = false;
     for (let i = 0; i < results.length; i++) {
       const r = results[i]; const s = sent[i];
+      if (s.tomb) { await repo.sync.del(`base/${s.coll}/${s.id}`); continue; } // the old copy is gone, or was not ours to remove; either way the new place starts fresh
+      if (r.status === 'forbidden' || r.status === 'encrypted') {
+        const why = r.status === 'encrypted' ? 'is in a shared notebook, which an end-to-end encrypted account cannot use' : 'is in a shared notebook where you can only read';
+        await park(deps, s, s.rec, why); continue;
+      }
       if (r.status === 'ok') {
         report.pushed++;
-        await repo.sync.setBase(s.coll, s.id, { rev: r.rev, deleted: s.rec === null, data: s.rec }); // exactly what the server now holds
+        await repo.sync.setBase(s.coll, s.id, { rev: r.rev, deleted: s.rec === null, data: s.rec, ...(s.scope ? { scope: s.scope } : {}) }); // exactly what the server now holds
         await repo.sync.clearDirty(s.coll, s.id, s.n); await repo.sync.del(`parked/${s.coll}/${s.id}`);
       } else if (r.current) {
-        remote.push(await openRemote({ coll: s.coll, id: s.id, rev: r.current.rev, deleted: r.current.deleted, data: r.current.data }));
+        remote.push(await openRemote({ coll: s.coll, id: s.id, rev: r.current.rev, deleted: r.current.deleted, data: r.current.data, ...(s.scope ? { space: s.scope } : {}) }));
       } else {
         await repo.sync.del(`base/${s.coll}/${s.id}`); // the server has no such record: push it as new next round
       }
     }
 
     // ---- merge what the server has
-    remote.sort((a, b) => a.rev - b.rev);
+    // Pulled changes arrive in server order, which already puts a move's removal before its new copy; do not reorder them by revision (revisions of different places are unrelated).
     for (const c of remote) {
       const done = await processRemote(deps, c, touch, report, acc.token, key);
       if (!done) skipped = true;
@@ -317,11 +337,14 @@ const nameOf = (coll: SyncColl, r: AnyRec): string => String(r.title ?? r.name ?
 
 async function processRemote(deps: SyncDeps, c: RemoteChange, touch: (c: SyncColl, id: string) => void, report: SyncReport, token: string, key: DeviceKey | null): Promise<boolean> {
   const { repo } = deps;
-  const base = await repo.sync.base(c.coll, c.id);
+  const base0 = await repo.sync.base(c.coll, c.id);
+  if (c.deleted && base0 && !base0.deleted && (base0.scope ?? '') !== (c.space ?? '')) return true; // the echo of our own move out of that place: the record lives where we last put it
+  const base = base0 && (base0.scope ?? '') === (c.space ?? '') ? base0 : undefined; // a record from another place starts from nothing, whatever revision it had before
   if (base && base.rev >= c.rev) return true; // already known (our own push, or seen before)
   const n = await repo.sync.dirtyN(c.coll, c.id);
   const local = (await getLocal(repo, c.coll, c.id, key)) as AnyRec | undefined;
   const clean = c.deleted ? null : cleanFor(c.coll, c.data);
+  if (clean && c.coll === 'notebooks') { if (c.space) (clean as unknown as Notebook).spaceId = c.space; else delete (clean as unknown as Notebook).spaceId; }
   let blob: Blob | undefined; let gone = false;
   /** Attachments: fetch the bytes before the record is written, so a record never exists without its file. */
   const needBlob = async (): Promise<boolean> => {
@@ -340,9 +363,9 @@ async function processRemote(deps: SyncDeps, c: RemoteChange, touch: (c: SyncCol
   };
   const stripped = (r: AnyRec | null): AnyRec | null => { if (!r || c.coll !== 'files') return r; const { blobHash: _h, ...m } = r; return m; };
   const write = async (rec: AnyRec | null) => repo.sync.applyRec(c.coll, c.id, stripped(rec), n, blob);
-  const setBase = (deleted: boolean) => repo.sync.setBase(c.coll, c.id, { rev: c.rev, deleted, data: c.deleted ? null : (clean ?? null) });
+  const setBase = (deleted: boolean) => repo.sync.setBase(c.coll, c.id, { rev: c.rev, deleted, data: c.deleted ? null : (clean ?? null), ...(c.space ? { scope: c.space } : {}) });
 
-  if (!c.deleted && !clean) { await repo.sync.setBase(c.coll, c.id, { rev: c.rev, deleted: false, data: null }); return true; } // unusable record: remember we saw it
+  if (!c.deleted && !clean) { await repo.sync.setBase(c.coll, c.id, { rev: c.rev, deleted: false, data: null, ...(c.space ? { scope: c.space } : {}) }); return true; } // unusable record: remember we saw it
   if (!(await needBlob())) return false; // retry next time; the cursor does not move past it
   if (gone) { // remember we saw it so the cursor can move on, and say so
     await repo.sync.setBase(c.coll, c.id, { rev: c.rev, deleted: false, data: null });
@@ -393,4 +416,38 @@ async function processRemote(deps: SyncDeps, c: RemoteChange, touch: (c: SyncCol
   await setBase(false); touch(c.coll, c.id); report.conflicts += activity.length ? 1 : 0;
   await addActivity(deps, activity);
   return true;
+}
+
+/* ---------------------------------------------------------------- share links (H01, H06) */
+export interface ShareRow { id: string; password: boolean; views: number; created: number; updated: number; size: number }
+export const shareCreate = async (deps: SyncDeps, ct: string, pw?: unknown, verifier?: string) => (await authed(deps, '/api/share/create', { ct, ...(pw ? { pw, verifier } : {}) })).id as string;
+export const shareUpdate = async (deps: SyncDeps, id: string, ct: string, verifier?: string) => { await authed(deps, '/api/share/update', { id, ct, verifier }); };
+export const shareDelete = async (deps: SyncDeps, id: string) => { await authed(deps, '/api/share/delete', { id }); };
+export const shareList = async (deps: SyncDeps) => (await authed(deps, '/api/share/list')).shares as ShareRow[];
+
+/* ---------------------------------------------------------------- shared notebooks (H05, H04) */
+export interface SpaceRow { id: string; name: string; role: 'owner' | 'edit' | 'view'; members: number }
+export interface MemberRow { user: string; email: string | null; role: 'owner' | 'edit' | 'view'; joined: number }
+export const spacesList = async (deps: SyncDeps) => (await authed(deps, '/api/spaces/list')).spaces as SpaceRow[];
+export const spaceCreate = async (deps: SyncDeps, name: string) => (await authed(deps, '/api/spaces/create', { name })).id as string;
+export const spaceInvite = async (deps: SyncDeps, id: string, role: 'view' | 'edit', days = 7, uses = 1) => (await authed(deps, '/api/spaces/invite', { id, role, days, uses })).token as string;
+export const spaceJoin = async (deps: SyncDeps, token: string) => (await authed(deps, '/api/spaces/join', { token })) as unknown as { id: string; name: string; role: SpaceRow['role'] };
+export const spaceMembers = async (deps: SyncDeps, id: string) => (await authed(deps, '/api/spaces/members', { id })).members as MemberRow[];
+export const spaceSetRole = async (deps: SyncDeps, id: string, user: string, role: 'view' | 'edit') => { await authed(deps, '/api/spaces/role', { id, user, role }); };
+export const spaceRemove = async (deps: SyncDeps, id: string, user: string) => { await authed(deps, '/api/spaces/remove', { id, user }); };
+export const spaceLeave = async (deps: SyncDeps, id: string) => { await authed(deps, '/api/spaces/leave', { id }); };
+export const spaceDelete = async (deps: SyncDeps, id: string) => { await authed(deps, '/api/spaces/delete', { id }); };
+
+/** Notebooks marked as shared whose space no longer lists this person (removed, left, or deleted) go back to being their own copies. */
+export async function reconcileSpaces(deps: SyncDeps, spaces: SpaceRow[]): Promise<string[]> {
+  const live = new Set(spaces.map((s) => s.id)); const changed: string[] = [];
+  const notes = await deps.repo.allNotes();
+  for (const nb of await deps.repo.allNotebooks()) {
+    if (!nb.spaceId || live.has(nb.spaceId)) continue;
+    const { spaceId: _gone, ...rest } = nb;
+    await deps.repo.putNotebook({ ...rest, updatedAt: (deps.now ?? Date.now)() } as Notebook);
+    for (const n of notes) if (n.notebookId === nb.id) await deps.repo.sync.dirtyForce('notes', n.id);
+    changed.push(nb.id);
+  }
+  return changed;
 }

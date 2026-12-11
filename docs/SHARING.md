@@ -1,0 +1,56 @@
+# Sharing and collaboration (Stage 5)
+
+Status of the rows: H01 and H06 (share links), H05 and H04 (shared notebooks with read / edit roles) are built. H03 (comments) and H02 (real-time co-editing) are **not built**; the reasons and the plan are at the end.
+
+## 1. Share links (H01, H06)
+
+**What it is.** A read-only snapshot of one note, opened at `https://<server>/share.html#<id>.<key>`.
+
+**How it is protected.**
+- The browser makes a random 256-bit key, seals `{title, doc, time}` with AES-256-GCM (additional data `share|1|key`) and uploads only the sealed bytes. The server stores the sealed bytes under a random 128-bit id it chose. It never sees the key or the text.
+- The key sits after the `#`. Browsers do not send that part to any server, so it is absent from server logs and from the `Referer` header (the viewer also sets `Referrer-Policy: no-referrer`).
+- Because the key is made on the device, the same design works when the account is end-to-end encrypted.
+- **Password links (H06).** The key is not in the link. Argon2id (19 MiB, 2 passes) turns the password into 32 bytes; HKDF splits those into a *verifier* and an *encryption key*. The server keeps a SHA-256 of the verifier and hands over the ciphertext only to a visitor who sends the verifier (8 wrong tries a minute per address and link). The server cannot get from the verifier to the key. Brute-force guessing is therefore online and slow, though a weak password can still be guessed in time; the dialog asks for 8 characters or more and nothing stronger.
+- Visitors' views are counted (a number only); no address, agent or time is stored.
+
+**The viewer page** is a separate entry (`share.html`, `src/share/`). It does not start the app: no notes database, no service worker, no storage. It is served with `default-src 'none'`, `frame-ancestors 'none'`, `X-Robots-Tag: noindex, nofollow, noarchive`, `Referrer-Policy: no-referrer`. After decrypting it runs the document through the same sanitiser as every other import, because the sharer controls what is inside. Links in the note open only with safe schemes.
+
+**Decisions.**
+| Question | Decision |
+|---|---|
+| Snapshot or live? | Snapshot. The sharer chooses **Update with latest text** to replace what the link shows. |
+| Pictures and files | Not included (the viewer says so). Sealing them with the same key is possible later; sizes are capped at 2 MiB of text per link. |
+| Locked notes | Cannot be shared. |
+| Who can see a link exists | Only the owner (`/api/share/list` needs sign-in and returns only the caller's links). A missing and a turned-off link give the same 404. |
+| Revoking | Delete on the server. Visitors who already opened it keep what they saw. |
+| Other devices | The key is kept on the device that made the link. Other devices can list the account's links and turn them off but cannot show the key again or update the link. |
+| Search engines | The viewer is noindex and the key is never in a crawlable address; a page cannot be found by searching for its text. |
+| Limits | 100 links per account, 30 created per hour, 3 MiB per sealed note. |
+
+## 2. Shared notebooks (H05) with roles (H04)
+
+**What it is.** The owner shares one notebook. Others join by a one-time invitation link and either **read** or **edit**. Everyone keeps a local copy and works offline; sync carries the changes.
+
+**Server model.** A *space* is a pseudo-account: its records live in the same `records` table under the space id (`s` + 24 hex). Members are rows in `members(space_id, user_id, role)`; roles are `owner`, `edit`, `view`. Invitations are random tokens; only a hash is stored; each has a role, an expiry (default 7 days) and a use count (default 1).
+
+**Routing.** A note belongs to the space of its notebook; a notebook belongs to the space named by its `spaceId`. Each pushed change carries `space`. Pulls return one stream ordered by one global sequence number, so the existing cursor still works; each pulled change that came from a space carries `space`. When someone joins, the space's records are numbered again so the joiner's cursor does not hide them.
+
+**Roles are enforced on the server.** Every change aimed at a space is checked against the sender's current role in `/api/sync`: a reader's write comes back `forbidden` whatever the app did, a note must belong to a notebook of the same space, only notes and notebooks can be shared. The app also makes a reader's note read-only, but that is a courtesy.
+
+**Moves.** Moving a note between a shared and a personal notebook sends a removal to the old place and a new record to the new place. Removals that echo back are ignored, so a move is never mistaken for a deletion.
+
+**Leaving or being removed.** The notebook becomes the person's own copy and its notes sync to their own space again. A removed person keeps what was already on their device; a server cannot take that back, and the dialog says so. Deleting the space gives every member their own copy.
+
+**Decisions and limits (honest).**
+- **No end-to-end encryption inside shared notebooks.** The server reads them. An account that has turned encryption on cannot create or join one (the server refuses, the dialog says why). Giving each space its own key, wrapped to each member's public key, needs a key-exchange design with a fingerprint comparison to stop the server substituting keys; it is not built.
+- Sub-notebooks, pictures and files are not shared. A note in a shared notebook that contains a picture shows the placeholder to others.
+- Preferences, flashcards and review history stay personal.
+- An invitation needs the person to have an account on the same server. There is no email, so the owner sends the link.
+- Owners see members' email addresses; members see only a count.
+- Comments, mentions and real-time cursors are not built (below).
+
+## 3. Not built, and why
+
+**H03 comments and @mentions.** They would be a new record collection inside spaces (a thread per note or block, author, text, resolved flag) with a margin panel and a phone sheet. Mentions need notifications (Stage 6 reminders / email). Nothing of this exists yet.
+
+**H02 real-time co-editing.** The note body is a ProseMirror JSON document merged three ways per sync. A real-time editor needs one source of truth: either Yjs replaces the JSON as the stored form (a data model change affecting export, search, versions, sync and encryption) or the JSON stays and a CRDT is layered on only while two people have the note open. A WebSocket server is also needed; Node has none built in, so it means adding a dependency (`ws`) or a hand-written upgrade handler, and Yjs and `y-prosemirror` (MIT). Collaboration replaces the editor's own undo history. It is deliberately left out rather than shipped fragile. What exists today is near-real-time: a shared note syncs within seconds, and two people editing the same note are merged field by field with a conflict copy for the body.

@@ -75,3 +75,37 @@ describe('list filters (D02)', () => {
     expect(ids({ kind: 'links', age: 'week' })).toEqual([]);
   });
 });
+
+import { carryBlockIds, findBlock } from '../src/domain/blockIds';
+import { getSchema } from '@tiptap/core';
+import { buildExtensions } from '../src/editor/extensions';
+describe('source mode keeps block ids', () => {
+  const para = (text: string, bid?: string) => ({ type: 'paragraph', ...(bid ? { attrs: { bid } } : {}), content: [{ type: 'text', text }] });
+  it('a block embed in another note still resolves after editing a different paragraph', () => {
+    const old = { type: 'doc', content: [para('keep me', 'blockAAA1'), para('edit me', 'blockBBB2'), para('keep me too', 'blockCCC3')] };
+    const edited = sanitizeDoc(markdownToDoc('keep me\n\nedited!\n\nkeep me too').doc);
+    const next = carryBlockIds(old, edited as never);
+    expect(findBlock(next as never, 'blockAAA1')).not.toBeNull();
+    expect(findBlock(next as never, 'blockCCC3')).not.toBeNull();
+    expect(findBlock(next as never, 'blockBBB2')).toBeNull();
+  });
+  it('uses each old id once when text repeats', () => {
+    const old = { type: 'doc', content: [para('same', 'idOne111'), para('same', 'idTwo222')] };
+    const next = carryBlockIds(old, { type: 'doc', content: [para('same'), para('same'), para('same')] } as never) as never as { content: { attrs?: { bid?: string } }[] };
+    expect(next.content.map((c) => c.attrs?.bid)).toEqual(['idOne111', 'idTwo222', undefined]);
+  });
+});
+
+describe('Markdown loss warning covers every node Markdown cannot hold', () => {
+  it('names each non-Markdown node of the editor schema', () => {
+    const md = new Set(['doc', 'text', 'paragraph', 'heading', 'blockquote', 'codeBlock', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem', 'horizontalRule', 'hardBreak', 'table', 'tableRow', 'tableHeader', 'tableCell']);
+    const nodes = Object.keys(getSchema(buildExtensions()).nodes).filter((n) => !md.has(n));
+    // every remaining node must either be covered by the warning or be listed here as plain structure inside a covered node
+    const structural = new Set(['detailsSummary', 'detailsContent']);
+    const names = markdownLossKinds();
+    const missing = nodes.filter((n) => !structural.has(n) && !names.includes(n));
+    expect(missing).toEqual([]);
+  });
+});
+import { LOSSY_NODE_TYPES } from '../src/domain/markdown';
+function markdownLossKinds() { return LOSSY_NODE_TYPES; }

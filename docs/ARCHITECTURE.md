@@ -144,3 +144,11 @@ Semantic landmarks (`nav`, `main`, `aside`), a skip link, visible focus ring (2 
 | Apple Pencil squeeze/hover (L06) | not exposed | native wrapper |
 
 **Native path**: because the app is plain web code with a clean `data/` boundary, S8 wraps it with Capacitor for iOS/Android, adding plugins for widgets, geofencing, share extensions and background tasks, with no rewrite of `domain/` or `features/`.
+
+## 5c. Sharing (Stage 5)
+
+Full design and decisions: `docs/SHARING.md`. In short:
+
+- **Share links** (`src/sync/share.ts`, `src/share/`, `share.html`, `/api/share/*`): the browser seals a snapshot with AES-256-GCM; the key stays in the link's `#` part (or comes from a password through Argon2id + HKDF, with a separate verifier the server checks). The server stores ciphertext only. The viewer is a second Vite entry with its own CSP, no storage and no app code, and sanitises after decrypting.
+- **Shared notebooks** (`/api/spaces/*`, `spaces`, `members`, `invites` tables; `src/sync/engine.ts` routing): a space is stored like a user, under its own id. Every pushed change names its space; the server checks the sender's role on each one. One global sequence number keeps the single sync cursor. The engine remembers where the server last held each record (`base.scope`), so moving a note between "mine" and a shared notebook is a removal plus an addition, and the echo of its own removal is ignored.
+- Not built: comments (H03) and real-time co-editing (H02); see SHARING.md section 3.

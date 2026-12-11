@@ -5,6 +5,9 @@ import {
 } from '../state/actions';
 import { Sidebar } from '../features/sidebar/Sidebar';
 import { NoteList, listIds } from '../features/list/NoteList';
+import { ShareNotebookDialog } from '../features/sidebar/ShareNotebookDialog';
+import { JoinDialog } from '../features/sidebar/JoinDialog';
+import { ShareDialog } from '../features/editor/ShareDialog';
 import { LockDialog } from '../features/editor/LockDialog';
 import { EditorPane } from '../features/editor/EditorPane';
 import { Palette } from '../features/palette/Palette';
@@ -109,6 +112,9 @@ function DialogHost() {
     case 'settings': return <SettingsDialog />;
     case 'sync': return <SyncDialog />;
     case 'lockNote': return <LockDialog id={d.id} />;
+    case 'share': return <ShareDialog id={d.id} />;
+    case 'shareNotebook': return <ShareNotebookDialog id={d.id} />;
+    case 'join': return <JoinDialog />;
     case 'shortcuts': return <ShortcutsDialog />;
     case 'palette': return <Palette />;
     case 'templates': return <TemplatesDialog />;

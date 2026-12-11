@@ -3,11 +3,18 @@ import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize, sep } from 'node:path';
-import { COLLECTIONS } from './store.mjs';
+import { COLLECTIONS, SHARE_MAX_PER_USER, SPACE_COLLECTIONS } from './store.mjs';
 import { checkTotp, newTotpSecret, otpauth, base32, newRecoveryCodes, newChallenge, verifyRegistration, verifyAssertion } from './mfa.mjs';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm', '.txt': 'text/plain', '.map': 'application/json', '.gz': 'application/gzip' };
 const ID_RE = /^[0-9A-Za-z_.:-]{3,128}$/;
+const VIEWER_HEADERS = {
+  'content-security-policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'x-robots-tag': 'noindex, nofollow, noarchive', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
+};
+const SPACE_ID = /^s[0-9a-f]{24}$/;
+const SHARE_ID = /^[0-9A-Za-z_-]{22}$/;
+const SHARE_MAX = 3 * 1024 * 1024;
 const HASH_RE = /^[0-9a-f]{64}$/;
 export const LIMITS = { body: 16 * 1024 * 1024, blob: 52 * 1024 * 1024, record: 6 * 1024 * 1024, batch: 200, page: 200 };
 
@@ -48,6 +55,7 @@ export function checkChange(ch, enc = null) {
   if (!COLLECTIONS.includes(ch.coll)) return 'bad collection';
   if (typeof ch.id !== 'string' || !ID_RE.test(ch.id)) return 'bad id';
   if (!Number.isInteger(ch.baseRev) || ch.baseRev < 0) return 'bad baseRev';
+  if (ch.space !== undefined && (typeof ch.space !== 'string' || !SPACE_ID.test(ch.space) || !SPACE_COLLECTIONS.includes(ch.coll))) return 'bad space';
   if (!ch.deleted) {
     if (!ch.data || typeof ch.data !== 'object' || Array.isArray(ch.data)) return 'bad data';
     if (ch.data.id !== ch.id) return 'data id mismatch';
@@ -59,13 +67,68 @@ export function checkChange(ch, enc = null) {
 }
 
 export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
-  const authLimit = new Limiter(rate.auth, 60_000); const syncLimit = new Limiter(rate.sync, 60_000); const scrubLimit = new Limiter(3, 60_000);
+  const authLimit = new Limiter(rate.auth, 60_000); const syncLimit = new Limiter(rate.sync, 60_000); const scrubLimit = new Limiter(3, 60_000); const shareMake = new Limiter(30, 3_600_000); const shareRead = new Limiter(120, 60_000); const shareGuess = new Limiter(8, 60_000);
   const bearer = (req) => { const m = /^Bearer\s+([\w-]{20,100})$/.exec(req.headers.authorization ?? ''); return m ? m[1] : null; };
 
   const tickets = new Map(); const regChallenges = new Map();
   const hostOf = (req) => String(req.headers.host ?? 'localhost');
   const rpIdOf = (req) => hostOf(req).replace(/:\d+$/, '');
   const originOf = (req) => process.env.PUBLIC_ORIGIN || `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${hostOf(req)}`;
+
+  /** Share links the signed-in owner manages. A user can only see and change their own. */
+  async function shareApi(req, res, url) {
+    const userId = store.userForToken(bearer(req)); if (!userId) return json(res, 401, { error: 'Not signed in.' });
+    const b = await readBody(req); const sub = url.pathname.slice('/api/share/'.length);
+    const sealed = (v) => { if (typeof v !== 'string' || v.length > SHARE_MAX || v.length < 20) return null; try { const e = JSON.parse(v); return e && e.v === 1 && typeof e.iv === 'string' && typeof e.ct === 'string' && Object.keys(e).length === 3 ? Buffer.from(v, 'utf8') : null; } catch { return null; } };
+    if (sub === 'list') return json(res, 200, { shares: store.listShares(userId) });
+    if (sub === 'create' || sub === 'update') {
+      const ct = sealed(b.ct); if (!ct) return json(res, 400, { error: 'That snapshot is not valid or is too large.' });
+      if (sub === 'update') { const r = store.updateShare(userId, String(b.id), ct, typeof b.verifier === 'string' ? b.verifier.slice(0, 200) : ''); return r === 'ok' ? json(res, 200, { ok: true }) : r === 'password' ? json(res, 403, { error: 'That is not the password this link was made with.' }) : json(res, 404, { error: 'No such link.' }); }
+      let pw = null, verifier = null;
+      if (b.pw !== undefined) {
+        const k = b.pw;
+        if (!k || typeof k.salt !== 'string' || k.salt.length > 64 || !Number.isInteger(k.m) || k.m < 8192 || k.m > 65536 || !Number.isInteger(k.t) || k.t < 1 || k.t > 6 || k.p !== 1 || typeof b.verifier !== 'string' || b.verifier.length < 20 || b.verifier.length > 100) return json(res, 400, { error: 'Bad password settings.' });
+        pw = { salt: k.salt, m: k.m, t: k.t, p: 1 }; verifier = b.verifier;
+      }
+      if (!shareMake.take(userId)) return json(res, 429, { error: 'You are creating links too fast. Try again later.' });
+      const id = store.createShare(userId, ct, pw, verifier);
+      return id ? json(res, 200, { id }) : json(res, 409, { error: `You can have up to ${SHARE_MAX_PER_USER} links. Turn some off first.` });
+    }
+    if (sub === 'delete') return store.deleteShare(userId, String(b.id)) ? json(res, 200, { ok: true }) : json(res, 404, { error: 'No such link.' });
+    return json(res, 404, { error: 'No such endpoint.' });
+  }
+
+  /** Shared notebooks: create, invite, join, change roles, leave. Roles are checked here and again on every sync. */
+  async function spacesApi(req, res, url, userId) {
+    const b = await readBody(req); const sub = url.pathname.slice('/api/spaces/'.length);
+    const sid = typeof b.id === 'string' && SPACE_ID.test(b.id) ? b.id : null;
+    const isOwner = () => !!sid && store.roleOf(userId, sid) === 'owner';
+    if (sub !== 'list' && store.encOf(userId)) return json(res, 409, { error: 'Shared notebooks are not available on an end-to-end encrypted account yet: the server would have to read them.' });
+    if (sub === 'list') return json(res, 200, { spaces: store.spacesOf(userId) });
+    if (sub === 'create') {
+      const name = typeof b.name === 'string' ? b.name.trim().slice(0, 120) : ''; if (!name) return json(res, 400, { error: 'Give it a name.' });
+      const id = store.createSpace(userId, name); return id ? json(res, 200, { id }) : json(res, 409, { error: 'You own as many shared notebooks as this server allows.' });
+    }
+    if (sub === 'join') {
+      if (!authLimit.take(req.socket.remoteAddress ?? 'x')) return json(res, 429, { error: 'Too many attempts. Wait a minute.' });
+      store.db.exec('BEGIN IMMEDIATE'); let r; try { r = store.redeemInvite(userId, typeof b.token === 'string' ? b.token.slice(0, 100) : ''); store.db.exec('COMMIT'); } catch (e) { store.db.exec('ROLLBACK'); throw e; }
+      if (r === 'full') return json(res, 409, { error: 'This shared notebook has as many people as it can hold.' });
+      return r ? json(res, 200, r) : json(res, 404, { error: 'This invitation is not valid any more.' });
+    }
+    if (!sid || !store.roleOf(userId, sid)) return json(res, 404, { error: 'No such shared notebook.' });
+    if (sub === 'leave') { if (isOwner()) return json(res, 409, { error: 'The owner cannot leave. Delete the shared notebook instead.' }); store.removeMember(sid, userId); return json(res, 200, { ok: true }); }
+    if (!isOwner()) return json(res, 403, { error: 'Only the owner can do that.' });
+    if (sub === 'members') return json(res, 200, { members: store.membersOf(sid) });
+    if (sub === 'invite') {
+      if (!authLimit.take(userId)) return json(res, 429, { error: 'Slow down.' });
+      const role = b.role === 'edit' ? 'edit' : 'view'; const days = Math.min(30, Math.max(1, Number.isInteger(b.days) ? b.days : 7)); const uses = Math.min(50, Math.max(1, Number.isInteger(b.uses) ? b.uses : 1));
+      return json(res, 200, { token: store.createInvite(sid, role, days, uses) });
+    }
+    if (sub === 'role') return store.setRole(sid, String(b.user), b.role === 'edit' ? 'edit' : 'view') ? json(res, 200, { ok: true }) : json(res, 404, { error: 'No such member.' });
+    if (sub === 'remove') return store.removeMember(sid, String(b.user)) ? json(res, 200, { ok: true }) : json(res, 404, { error: 'No such member.' });
+    if (sub === 'delete') { store.db.exec('BEGIN IMMEDIATE'); try { store.dropSpace(sid); store.db.exec('COMMIT'); } catch (e) { store.db.exec('ROLLBACK'); throw e; } return json(res, 200, { ok: true }); }
+    return json(res, 404, { error: 'No such endpoint.' });
+  }
 
   async function api(req, res, url) {
     const ip = req.socket.remoteAddress ?? 'x';
@@ -88,6 +151,20 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
       return json(res, 405, { error: 'method' });
     }
     if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+    // Public: what a visitor with a link may ask. Every answer for a missing or revoked share is the same 404.
+    if (url.pathname === '/api/share/meta' || url.pathname === '/api/share/open') {
+      if (!shareRead.take(ip)) return json(res, 429, { error: 'Too many requests. Try again in a minute.' });
+      const b = await readBody(req); const id = typeof b.id === 'string' && SHARE_ID.test(b.id) ? b.id : null;
+      const gone = () => json(res, 404, { error: 'This link does not exist or has been turned off.' });
+      if (!id) return gone();
+      if (url.pathname === '/api/share/meta') { const m = store.shareMeta(id); return m ? json(res, 200, m) : gone(); }
+      const meta = store.shareMeta(id); if (!meta) return gone();
+      if (meta.password && !shareGuess.take(`${ip}|${id}`)) return json(res, 429, { error: 'Too many wrong passwords. Wait a minute.' });
+      const ct = store.openShare(id, typeof b.verifier === 'string' ? b.verifier.slice(0, 200) : '');
+      if (!ct) return meta.password ? json(res, 403, { error: 'Wrong password.' }) : gone();
+      return json(res, 200, { ct: Buffer.from(ct).toString('utf8') });
+    }
+    if (url.pathname.startsWith('/api/share/')) return await shareApi(req, res, url);
     if (url.pathname === '/api/register' || url.pathname === '/api/login') {
       if (!authLimit.take(ip)) return json(res, 429, { error: 'Too many attempts. Wait a minute.' });
       const b = await readBody(req);
@@ -164,6 +241,7 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
       if (sub === 'passkey/delete') { if (!store.checkPassword(userId, pw)) return json(res, 403, { error: 'Wrong password.' }); store.deletePasskey(userId, String(b.id)); return json(res, 200, store.mfaStatus(userId)); }
       return json(res, 404, { error: 'No such endpoint.' });
     }
+    if (url.pathname.startsWith('/api/spaces/')) return await spacesApi(req, res, url, userId);
     if (url.pathname === '/api/logout') { store.endSession(token); return json(res, 200, { ok: true }); }
     if (url.pathname === '/api/blobs/missing') {
       const b = await readBody(req);
@@ -200,7 +278,15 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
       if (list.length > LIMITS.batch) return json(res, 400, { error: 'Too many changes in one request.' });
       const enc = store.encOf(userId);
       for (const ch of list) { const bad = checkChange(ch, enc); if (bad) return json(res, bad.startsWith('readable') ? 409 : 400, { error: `Rejected a change: ${bad}.`, code: bad.startsWith('readable') ? 'encrypted' : undefined }); }
-      const results = store.applyChanges(userId, list);
+      // A change aimed at a shared notebook is checked against the sender's role here, on the server, whatever the app showed.
+      const spaceErr = (ch) => {
+        if (!ch.space) return null;
+        if (enc) return 'encrypted';
+        if (!store.canEdit(userId, ch.space)) return 'forbidden';
+        if (ch.coll === 'notes' && !ch.deleted && !store.hasRecord(ch.space, 'notebooks', ch.data.notebookId)) return 'forbidden';
+        return null;
+      };
+      const results = list.map((ch) => { const bad = spaceErr(ch); return bad ? { cid: ch.cid, status: bad, rev: 0 } : store.applyChanges(ch.space ?? userId, [ch])[0]; });
       return json(res, 200, { results, ...store.changesSince(userId, cursor, LIMITS.page), enc: enc ? { on: true, kid: enc.kid } : { on: false } });
     }
     return json(res, 404, { error: 'No such endpoint.' });
@@ -216,7 +302,8 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 } }) {
     if (!st?.isFile()) { file = join(distDir, 'index.html'); st = await stat(file).catch(() => null); if (!st) return json(res, 404, { error: 'Build the app first (npm run build).' }); }
     const body = await readFile(file);
     const isSw = file.endsWith(`${sep}sw.js`);
-    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': isSw || file.endsWith('index.html') ? 'no-cache' : 'public, max-age=3600', 'x-content-type-options': 'nosniff' });
+    const viewer = file.endsWith(`${sep}share.html`);
+    res.writeHead(200, { ...(viewer ? VIEWER_HEADERS : {}), 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': isSw || file.endsWith('index.html') ? 'no-cache' : 'public, max-age=3600', 'x-content-type-options': 'nosniff' });
     res.end(req.method === 'HEAD' ? undefined : body);
   }
 

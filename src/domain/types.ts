@@ -35,6 +35,8 @@ export interface Note {
 
 export interface Notebook {
   id: ID;
+  /** Set when this notebook is shared with other people (H05): the server-side space its notes live in. */
+  spaceId?: string;
   name: string;
   emoji: string | null;
   hue: number; // 0-7 index into the notebook palette

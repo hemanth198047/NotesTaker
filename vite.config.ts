@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
+const SHARE_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'";
 const CSP = [
   "default-src 'self'",
   "img-src 'self' data: blob:",
@@ -25,7 +26,7 @@ function pwa(): Plugin {
     apply: 'build',
     transformIndexHtml: {
       order: 'post',
-      handler: (html) => html.replace('<!--CSP-->', `<meta http-equiv="Content-Security-Policy" content="${CSP}" />`),
+      handler: (html) => html.replace('<!--CSP-->', `<meta http-equiv="Content-Security-Policy" content="${CSP}" />`).replace('<!--SHARE_CSP-->', `<meta http-equiv="Content-Security-Policy" content="${SHARE_CSP}" />`),
     },
     generateBundle(_opts, bundle) {
       // Fonts: every browser that can run this app takes woff2, so the woff and ttf fallbacks KaTeX ships are not cached.
@@ -46,6 +47,6 @@ function pwa(): Plugin {
 
 export default defineConfig({
   plugins: [react(), pwa()],
-  build: { target: 'es2022', sourcemap: false },
+  build: { target: 'es2022', sourcemap: false, rollupOptions: { input: { main: 'index.html', share: 'share.html' } } },
   test: { environment: 'node', include: ['tests/**/*.test.ts'] },
 });

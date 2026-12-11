@@ -12,7 +12,8 @@ import type { FileMeta } from '../domain/files';
 /** The only module that talks to IndexedDB. Everything else goes through this. */
 export type SyncColl = 'notes' | 'notebooks' | 'canvases' | 'propdefs' | 'queries' | 'cards' | 'revlog' | 'files';
 export const SYNC_COLLS: SyncColl[] = ['notes', 'notebooks', 'canvases', 'propdefs', 'queries', 'cards', 'revlog', 'files'];
-export interface SyncBase { rev: number; deleted: boolean; data: unknown }
+/** `scope` is the shared notebook the record lives in on the server; absent means the person's own space. */
+export interface SyncBase { rev: number; deleted: boolean; data: unknown; scope?: string }
 export interface SyncAccount { email: string; token: string; since: number }
 
 export function createRepo(db: IDBPDatabase<MarginaliaDB>) {
