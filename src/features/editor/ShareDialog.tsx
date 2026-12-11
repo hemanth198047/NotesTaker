@@ -15,6 +15,7 @@ export function ShareDialog({ id }: { id: string }) {
   const [rows, setRows] = useState<ShareRow[] | null>(null);
 
   useEffect(() => { void shareOf(id).then(setRec); }, [id]);
+  useEffect(() => { void sharing.init().then(() => setRec((r) => (r ? { ...r } : r))); }, []);
   useEffect(() => { if (account) sharing.list().then(setRows, () => setRows(null)); }, [account, rec]);
 
   const run = async (fn: () => Promise<void>) => { setBusy(true); setErr(null); try { await fn(); } catch (e) { setErr(e instanceof Error ? e.message : 'Something went wrong.'); } finally { setBusy(false); } };

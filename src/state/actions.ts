@@ -1,4 +1,4 @@
-import { spacesList, spaceCreate, spaceInvite, spaceJoin, spaceMembers, spaceSetRole, spaceRemove, spaceLeave, spaceDelete, reconcileSpaces, type MemberRow, type SpaceRow } from '../sync/engine';
+import { spacesList, spaceCreate, spaceInvite, spaceJoin, spaceMembers, spaceSetRole, spaceRemove, spaceLeave, spaceDelete, spacePresence, spaceInviteMany, publishOriginGet, reconcileSpaces, type MemberRow, type SpaceRow } from '../sync/engine';
 import { shareCreate as shareCreateSync, shareUpdate as shareUpdateSync, shareDelete as shareDeleteSync, shareList as shareListSync } from '../sync/engine';
 import { sealShare, resealShare, snapshotOf, shareLink, type PwParams } from '../sync/share';
 import { changePassphrase as changePassphraseSync, newRecoveryKey as newRecoveryKeySync, exportServerCopy as exportServerCopySync, backupGet as backupGetSync, backupSet as backupSetSync, backupSend as backupSendSync, syncOnce, signIn as signInSync, signInMfa, mfaStatus as mfaStatusSync, totpBegin as totpBeginSync, totpConfirm as totpConfirmSync, totpDisable as totpDisableSync, newRecoveryCodes as newRecoveryCodesSync, passkeyAdd as passkeyAddSync, passkeyDelete as passkeyDeleteSync, passkeyAssert, type MfaChallenge, type MfaStatus, signOut as signOutSync, enableEncryption as enableEncryptionSync, unlockEncryption as unlockEncryptionSync, deleteAccount as deleteAccountSync, readActivity, SyncError, type SyncDeps } from '../sync/engine';
@@ -23,6 +23,7 @@ import { buildSample } from '../domain/sample';
 import { TEMPLATES } from '../domain/templates';
 import { makeBackup, parseBackup, planRestore } from '../domain/backup';
 import { diffLines } from '../domain/versions';
+import { commentsOf, withComment, withCommentPatch, type Comment } from '../domain/comments';
 import { bodyOf as folderBody, folderFiles, planPull } from '../domain/folderSync';
 import { allowed as folderAllowed, folderSupported, pickFolder, readFolder as folderRead, removeFile as folderRemove, statText as folderStat, writeText as folderWrite } from '../media/folder';
 import { normalizeTag, normalizeTags, renameTagIn, removeTagIn } from '../domain/tags';
@@ -1470,8 +1471,11 @@ export type { MfaChallenge, MfaStatus };
 export interface ShareLocal { id: string; key: string | null; pw?: PwParams; created: number; updated: number }
 const shareKey = (noteId: string) => `share/${noteId}`;
 export const shareOf = async (noteId: string): Promise<ShareLocal | null> => (repo ? (await repo.sync.get<ShareLocal>(shareKey(noteId))) ?? null : null);
-const originOf = () => (syncDeps().base ?? '') || location.origin;
+let publishOrigin: string | null = null;
+const originOf = () => publishOrigin ?? ((syncDeps().base ?? '') || location.origin);
 export const sharing = {
+  /** H08: when the server publishes on its own domain, links use it. */
+  async init() { publishOrigin = await publishOriginGet(syncDeps()); },
   link: (s: ShareLocal) => shareLink(originOf(), s.id, s.key),
   async create(noteId: string, password?: string): Promise<ShareLocal> {
     const n = store.get().notes[noteId]; if (!n || !repo) throw new Error('No such note.');
@@ -1692,6 +1696,10 @@ export const spaces = {
   },
   invite: (nbId: string, role: 'view' | 'edit', days: number, uses: number) => spaceInvite(syncDeps(), store.get().notebooks[nbId]?.spaceId ?? '', role, days, uses),
   link: (token: string) => `${((syncDeps().base ?? '') || location.origin)}/#/join/${token}`,
+  /** H07: one single-use link per student. */
+  async inviteMany(nbId: string, role: 'view' | 'edit', days: number, count: number): Promise<string[]> { return (await spaceInviteMany(syncDeps(), store.get().notebooks[nbId]?.spaceId ?? '', role, days, count)).map((t) => `${((syncDeps().base ?? '') || location.origin)}/#/join/${t}`); },
+  /** H02: how many other people have this note open right now. */
+  presence: (nbId: string, noteId: string | null): Promise<number> => spacePresence(syncDeps(), store.get().notebooks[nbId]?.spaceId ?? '', noteId),
   members: (nbId: string): Promise<MemberRow[]> => spaceMembers(syncDeps(), store.get().notebooks[nbId]?.spaceId ?? ''),
   setRole: (nbId: string, user: string, role: 'view' | 'edit') => spaceSetRole(syncDeps(), store.get().notebooks[nbId]?.spaceId ?? '', user, role),
   removeMember: (nbId: string, user: string) => spaceRemove(syncDeps(), store.get().notebooks[nbId]?.spaceId ?? '', user),
@@ -1917,3 +1925,29 @@ export const tools = {
     toast(`Exported ${events} calendar item${events === 1 ? '' : 's'}. Locked notes are left out.`, 'success');
   },
 };
+
+
+/* ------------------------------------------------------- comments and mentions (H03) */
+
+export const authorName = (): string => store.get().prefs.authorName?.trim() || (store.get().sync.account?.split('@')[0] ?? '') || 'Me';
+export const setAuthorName = (name: string) => void savePrefs({ authorName: name.trim().slice(0, 60) });
+export const comments = {
+  list: (noteId: string): Comment[] => { const n = store.get().notes[noteId]; return n ? commentsOf(n) : []; },
+  add(noteId: string, text: string, anchor?: { blockId: string; quote: string }): Comment | null {
+    const n = store.get().notes[noteId]; if (!n || n.state === 'trashed') return null;
+    if (n.lock) { toast('Unlock this note to comment on it.', 'error'); return null; }
+    const r = withComment(n.properties, { by: authorName(), text, ...(anchor ?? {}) });
+    if (!r) { toast('Write something first (and a note can hold up to 300 comments).', 'error'); return null; }
+    commit(touch(n, { properties: r.properties })); return r.comment;
+  },
+  patch(noteId: string, id: string, patch: Parameters<typeof withCommentPatch>[2]) {
+    const n = store.get().notes[noteId]; if (!n) return; const props = withCommentPatch(n.properties, id, patch); if (props) commit(touch(n, { properties: props }));
+  },
+};
+
+/** H07: a student keeps a private, editable copy of a page the teacher handed out. */
+export function copyToMine(id: string) {
+  const n = store.get().notes[id]; if (!n) return;
+  const copy = { ...duplicateNote(n, deviceId), notebookId: null as string | null, title: n.title };
+  commit(copy); toast('A copy is in your notes now. Changes you make to it stay with you.', 'success'); openNote(copy.id);
+}

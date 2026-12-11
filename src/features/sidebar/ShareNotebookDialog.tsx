@@ -76,6 +76,7 @@ export function ShareNotebookDialog({ id }: { id: string }) {
                 </div>
               )}
               {link && <p className="muted">The link works once and for 7 days. They need an account on the same sync server.</p>}
+              <ClassLinks id={id} role={role} />
             </>
           )}
           {err && <p className="field-error" role="alert">{err}</p>}
@@ -88,5 +89,30 @@ export function ShareNotebookDialog({ id }: { id: string }) {
         </>
       )}
     </Dialog>
+  );
+}
+
+
+/** H07: a teacher pastes a class list and gets one single-use link per student, ready to copy or save as a file. */
+function ClassLinks({ id, role }: { id: string; role: 'view' | 'edit' }) {
+  const [names, setNames] = useState(''); const [rows, setRows] = useState<{ name: string; link: string }[] | null>(null);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const list = names.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 60);
+  const make = async () => { setBusy(true); setErr(null); try { const links = await spaces.inviteMany(id, role, 14, list.length); setRows(list.map((name, i) => ({ name, link: links[i] }))); } catch (e) { setErr(e instanceof Error ? e.message : 'Something went wrong.'); } finally { setBusy(false); } };
+  const text = (rows ?? []).map((r) => `${r.name}\t${r.link}`).join('\n');
+  return (
+    <details style={{ marginTop: 14 }}>
+      <summary>Invite a whole class (one link per student)</summary>
+      <p className="muted">One name per line, up to 60. Each student gets their own link that works once for 14 days, with the access chosen above. “Can read” suits handouts: students can read the page and make their own editable copy.</p>
+      <label className="label" htmlFor="class-names">Student names</label>
+      <textarea id="class-names" className="field" rows={4} value={names} onChange={(e) => { setNames(e.target.value); setRows(null); }} />
+      {err && <p className="field-error" role="alert">{err}</p>}
+      <div className="row-gap" style={{ marginTop: 8 }}>
+        <button type="button" className="btn" disabled={busy || !list.length} onClick={() => void make()}>{busy ? 'Making links…' : `Make ${list.length || ''} link${list.length === 1 ? '' : 's'}`}</button>
+        {rows && <button type="button" className="btn btn-secondary" onClick={() => void navigator.clipboard?.writeText(text).then(() => toast('Names and links copied.', 'success'))}><Icon name="copy" size={16} /> Copy all</button>}
+        {rows && <button type="button" className="btn btn-secondary" onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([`name\tlink\n${text}\n`], { type: 'text/tab-separated-values' })); a.download = 'class-invitations.tsv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }}>Download list</button>}
+      </div>
+      {rows && <textarea className="field invite-list" readOnly rows={Math.min(8, rows.length + 1)} aria-label="Names and links" value={text} onFocus={(e) => e.currentTarget.select()} />}
+    </details>
   );
 }

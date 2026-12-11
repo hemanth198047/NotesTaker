@@ -1,6 +1,6 @@
 # Sharing and collaboration (Stage 5)
 
-Status of the rows: H01 and H06 (share links), H05 and H04 (shared notebooks with read / edit roles) are built. H03 (comments) and H02 (real-time co-editing) are **not built**; the reasons and the plan are at the end.
+Status of the rows: H01 and H06 (share links), H05 and H04 (shared notebooks with read / edit roles) are built. Batch D adds H03 (comments and mentions), a block-level form of H02 (see section 4), H07 (class links) and H08 (publishing domain). Character-level real-time co-editing is **not built**; section 3 says why.
 
 ## 1. Share links (H01, H06)
 
@@ -54,3 +54,14 @@ Status of the rows: H01 and H06 (share links), H05 and H04 (shared notebooks wit
 **H03 comments and @mentions.** They would be a new record collection inside spaces (a thread per note or block, author, text, resolved flag) with a margin panel and a phone sheet. Mentions need notifications (Stage 6 reminders / email). Nothing of this exists yet.
 
 **H02 real-time co-editing.** The note body is a ProseMirror JSON document merged three ways per sync. A real-time editor needs one source of truth: either Yjs replaces the JSON as the stored form (a data model change affecting export, search, versions, sync and encryption) or the JSON stays and a CRDT is layered on only while two people have the note open. A WebSocket server is also needed; Node has none built in, so it means adding a dependency (`ws`) or a hand-written upgrade handler, and Yjs and `y-prosemirror` (MIT). Collaboration replaces the editor's own undo history. It is deliberately left out rather than shipped fragile. What exists today is near-real-time: a shared note syncs within seconds, and two people editing the same note are merged field by field with a conflict copy for the body.
+
+
+## 4. Collaboration added in batch D
+
+**Comments and mentions (H03).** Stored in the note itself (`properties.comments`, a map of id to comment). They travel with the note through sync and are merged one comment at a time. A deleted comment is kept as an empty marker so it cannot return from another device. `@name` is highlighted; the Comments dialog also lists unresolved comments elsewhere that mention your name. No email or push notification; read-only members cannot comment.
+
+**Co-editing (H02, partly).** When the same note changed on two devices, the merge now compares the note paragraph by paragraph (each has a stable id). Edits to different paragraphs, added paragraphs, deleted paragraphs and a reorder on one side are all combined. If both sides changed the same paragraph, or one deleted what the other edited, or both reordered differently, nothing is guessed: the old rule applies (your text stays, the other version becomes a conflict copy you can compare). In a shared notebook an open note syncs every 6 seconds and the editor refreshes if you have nothing unsaved. `/api/spaces/presence` keeps who-has-what-open in server memory for 20 seconds and returns only a number.
+
+**Class links (H07).** `/api/spaces/invite` accepts `count` (up to 60) and returns that many single-use tokens. The share dialog turns a pasted class list into one link per name.
+
+**Publishing domain (H08).** Set `PUBLISH_DOMAINS=notes.example.org` (comma-separated for more). Requests with that Host header get only `/` (the viewer), `/share.html`, `/assets/*` and the two read endpoints `/api/share/meta` and `/api/share/open`; everything else is 404. `/api/health` reports the first name so the app builds links like `https://notes.example.org/share.html#id.key`. Operator steps: point DNS at the server and terminate TLS with a reverse proxy that forwards the Host header, for example Caddy: `notes.example.org { reverse_proxy 127.0.0.1:4180 }` (Caddy gets and renews the certificate by itself).

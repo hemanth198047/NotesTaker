@@ -1,3 +1,4 @@
+import { commentsOf } from '../../domain/comments';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import { buildExtensions } from '../../editor/extensions';
@@ -22,7 +23,7 @@ import { toggleFocus, toggleOutline, closeSplit, openInNewWindow, openDay, expor
 import type { Note } from '../../domain/types';
 import type { FileMeta } from '../../domain/files';
 import { useStore, store } from '../../state/store';
-import { roleForNote } from '../../state/actions';
+import { roleForNote, spaces, syncNow, copyToMine } from '../../state/actions';
 import { LANGUAGES } from '../../editor/code';
 import { SourceDialog } from './SourceDialog';
 import { LockedNotePane } from './LockedNotePane';
@@ -257,6 +258,7 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
   const inTrash = note.state === 'trashed';
   const myRole = useStore((s) => { const nb = note.notebookId ? s.notebooks[note.notebookId] : null; return nb?.spaceId ? s.sync.spaces.find((x) => x.id === nb.spaceId)?.role ?? null : null; });
   const readOnlyShared = myRole === 'view';
+  const openComments = useMemo(() => commentsOf(note).filter((c) => !c.resolved).length, [note.properties]);
   const trashed = inTrash || readOnlyShared; // a note you may only read behaves like one in Trash: nothing can be changed
   const [linkOpen, setLinkOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
@@ -303,6 +305,17 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
     if (JSON.stringify(editor.getJSON()) === JSON.stringify(note.doc)) return; // our own save coming back
     editor.commands.setContent(note.doc as never, { emitUpdate: false });
   }, [editor, note.doc]);
+
+  /* H02: in a shared notebook, say who else is here, and pick up their changes quickly. */
+  const spaceNb = useStore((st) => (note.notebookId && st.notebooks[note.notebookId]?.spaceId ? note.notebookId : null));
+  const [others, setOthers] = useState(0);
+  useEffect(() => {
+    if (!spaceNb || inTrash) { setOthers(0); return; }
+    let live = true;
+    const tick = () => { if (document.visibilityState !== 'visible') return; void spaces.presence(spaceNb, id).then((n) => { if (live) setOthers(n); }, () => { if (live) setOthers(0); }); void syncNow(); };
+    tick(); const t = setInterval(tick, 6000);
+    return () => { live = false; clearInterval(t); };
+  }, [spaceNb, id, inTrash]);
 
   const outline = useOutline(editor);
   const lectureOn = useStore((s) => s.lecture);
@@ -509,6 +522,7 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
       : { label: 'Archive', icon: 'archive' as const, onSelect: () => { flush(); archiveNote(note.id); }, disabled: trashed },
     { label: 'AI assistant…', icon: 'star' as const, onSelect: () => { const sel = editor && !editor.state.selection.empty ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, '\n') : ''; flush(); openDialog({ kind: 'ai', noteId: note.id, selection: sel }); }, disabled: trashed },
     { label: 'Record a video…', icon: 'camera' as const, onSelect: () => { flush(); openDialog({ kind: 'videoRecord', noteId: note.id }); }, disabled: trashed },
+    { label: openComments ? `Comments (${openComments})…` : 'Comments…', icon: 'edit' as const, onSelect: () => { flush(); openDialog({ kind: 'comments', noteId: note.id }); } },
     { label: 'Maths tools (graph, solve)…', icon: 'sigma' as const, onSelect: () => { flush(); openDialog({ kind: 'mathTools', noteId: note.id }); }, disabled: trashed },
     { label: 'Embed a web page…', icon: 'link' as const, onSelect: () => { flush(); openDialog({ kind: 'webEmbed', noteId: note.id }); }, disabled: trashed },
     { label: 'Insert citation (DOI)…', icon: 'book' as const, onSelect: () => { flush(); openDialog({ kind: 'cite', noteId: note.id }); }, disabled: trashed },
@@ -542,8 +556,10 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
         <MenuButton label="More actions" items={menu} />
       </header>
 
+      {others > 0 && <div className="presence-chip" role="status" style={{ margin: '4px 16px' }}>{others === 1 ? '1 other person has' : `${others} other people have`} this note open</div>}
       {readOnlyShared && !inTrash && (
-        <div className="banner banner-info" role="note"><Icon name="lock" size={18} /><span>You can read this note but not change it. It is in a shared notebook where you have read access.</span></div>
+        <div className="banner banner-info" role="note"><Icon name="lock" size={18} /><span>You can read this note but not change it. It is in a shared notebook where you have read access.</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => copyToMine(note.id)}>Make my own copy</button></div>
       )}
       {inTrash && (
         <div className="banner banner-warn" role="note">

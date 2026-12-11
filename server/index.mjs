@@ -13,7 +13,7 @@ const dbPath = process.env.SYNC_DB ?? join(root, 'server', 'data', 'sync.sqlite'
 if (dbPath !== ':memory:') mkdirSync(dirname(dbPath), { recursive: true });
 const store = new SqliteStore(dbPath);
 const mail = mailConfig(); const serverCfg = backupConfig();
-const server = createApp({ store, distDir: join(root, 'dist'), mail });
+const server = createApp({ store, distDir: join(root, 'dist'), mail, publishHosts: (process.env.PUBLISH_DOMAINS ?? '').split(',') });
 const stopBackups = (mail || serverCfg) ? startBackups({ store, serverCfg, mail }) : () => {};
 server.listen(port, process.env.HOST ?? '127.0.0.1', () => console.log(`Marginalia sync server on http://${process.env.HOST ?? '127.0.0.1'}:${port} (data: ${dbPath})`));
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stopBackups(); server.close(); store.close(); process.exit(0); });

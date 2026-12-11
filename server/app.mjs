@@ -71,7 +71,11 @@ export function checkChange(ch, enc = null) {
   return null;
 }
 
-export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail = null }) {
+export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail = null, publishHosts = [] }) {
+  const PUBLISH = new Set(publishHosts.map((h) => String(h).toLowerCase().trim()).filter(Boolean));
+  const publishOrigin = PUBLISH.size ? `https://${[...PUBLISH][0]}` : null;
+  /** who has which note open, in memory only: space -> note -> user -> last seen */
+  const presence = new Map();
   installConnect(store); const apiLimit = new Limiter(60, 60_000); const hookLimit = new Limiter(30, 60_000); const aiLimit = new Limiter(20, 60_000); const aiDay = new Map();
   const authLimit = new Limiter(rate.auth, 60_000); const syncLimit = new Limiter(rate.sync, 60_000); const scrubLimit = new Limiter(3, 60_000); const shareMake = new Limiter(30, 3_600_000); const shareRead = new Limiter(120, 60_000); const shareGuess = new Limiter(8, 60_000);
   const bearer = (req) => { const m = /^Bearer\s+([\w-]{20,100})$/.exec(req.headers.authorization ?? ''); return m ? m[1] : null; };
@@ -122,12 +126,22 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
       return r ? json(res, 200, r) : json(res, 404, { error: 'This invitation is not valid any more.' });
     }
     if (!sid || !store.roleOf(userId, sid)) return json(res, 404, { error: 'No such shared notebook.' });
+    if (sub === 'presence') { // H02: how many other people have this note open right now (a count only; members never see each other's addresses)
+      const note = typeof b.note === 'string' && /^[0-9A-Za-z_-]{6,40}$/.test(b.note) ? b.note : null; const now = Date.now();
+      let room = presence.get(sid); if (!room) { room = new Map(); presence.set(sid, room); }
+      for (const [k, m] of room) { for (const [u, t] of m) if (now - t > 20_000) m.delete(u); if (!m.size) room.delete(k); }
+      if (note) { let m = room.get(note); if (!m) { m = new Map(); room.set(note, m); } m.set(userId, now); }
+      const here = note ? [...(room.get(note)?.keys() ?? [])].filter((u) => u !== userId).length : 0;
+      return json(res, 200, { here });
+    }
     if (sub === 'leave') { if (isOwner()) return json(res, 409, { error: 'The owner cannot leave. Delete the shared notebook instead.' }); store.removeMember(sid, userId); return json(res, 200, { ok: true }); }
     if (!isOwner()) return json(res, 403, { error: 'Only the owner can do that.' });
     if (sub === 'members') return json(res, 200, { members: store.membersOf(sid) });
     if (sub === 'invite') {
       if (!authLimit.take(userId)) return json(res, 429, { error: 'Slow down.' });
       const role = b.role === 'edit' ? 'edit' : 'view'; const days = Math.min(30, Math.max(1, Number.isInteger(b.days) ? b.days : 7)); const uses = Math.min(50, Math.max(1, Number.isInteger(b.uses) ? b.uses : 1));
+      const count = Math.min(60, Math.max(1, Number.isInteger(b.count) ? b.count : 1)); // H07: one link per student, in one go
+      if (count > 1) return json(res, 200, { tokens: Array.from({ length: count }, () => store.createInvite(sid, role, days, 1)) });
       return json(res, 200, { token: store.createInvite(sid, role, days, uses) });
     }
     if (sub === 'role') return store.setRole(sid, String(b.user), b.role === 'edit' ? 'edit' : 'view') ? json(res, 200, { ok: true }) : json(res, 404, { error: 'No such member.' });
@@ -138,7 +152,7 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
 
   async function api(req, res, url) {
     const ip = req.socket.remoteAddress ?? 'x';
-    if (url.pathname === '/api/health') return json(res, 200, { ok: true });
+    if (url.pathname === '/api/health') return json(res, 200, { ok: true, ...(publishOrigin ? { publish: publishOrigin } : {}) });
     const blobPath = /^\/api\/blob\/([0-9a-f]{64})$/.exec(url.pathname);
     if (blobPath) {
       const uid = store.userForToken(bearer(req)); if (!uid) return json(res, 401, { error: 'Not signed in.' });
@@ -426,6 +440,13 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
   return createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://x');
+      const host = String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '');
+      if (PUBLISH.has(host)) { // H08: on a publishing domain only the read-only viewer exists; no app, no sign-in, no sync
+        if (url.pathname === '/api/share/meta' || url.pathname === '/api/share/open') return await api(req, res, url);
+        if (url.pathname === '/' || url.pathname === '/share.html') return await serveStatic(req, res, new URL('/share.html', 'http://x'));
+        if (url.pathname.startsWith('/assets/') && req.method === 'GET') return await serveStatic(req, res, url);
+        return json(res, 404, { error: 'Not found.' });
+      }
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
       return await serveStatic(req, res, url);
     } catch (e) {

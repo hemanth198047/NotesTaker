@@ -35,6 +35,7 @@ export type DialogState =
   | { kind: 'cite'; noteId: string }
   | { kind: 'place'; noteId: string }
   | { kind: 'tags' }
+  | { kind: 'comments'; noteId: string }
   | { kind: 'compare'; origId: string; copyId: string }
   | { kind: 'videoRecord'; noteId: string }
   | { kind: 'video'; fileId: string }
@@ -71,7 +72,7 @@ export type DialogState =
 export type ListView = 'comfortable' | 'compact' | 'cards';
 export interface Reading { font: 'serif' | 'sans' | 'mono'; size: number; width: 'narrow' | 'medium' | 'wide'; spacing: 'tight' | 'normal' | 'relaxed' }
 export const DEFAULT_READING: Reading = { font: 'serif', size: 17, width: 'medium', spacing: 'normal' };
-export interface Prefs { reading: Reading; theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[]; versionRetentionDays: number; srsAlgo: Algo; newPerDay: number; desiredRetention: number; focusMin: number; breakMin: number; speechOk: boolean; webEmbeds: boolean }
+export interface Prefs { authorName?: string; reading: Reading; theme: Theme; retentionDays: number; welcomeDone: boolean; listView: ListView; tagStyles: Record<string, TagStyle>; collapsedNotebooks: string[]; versionRetentionDays: number; srsAlgo: Algo; newPerDay: number; desiredRetention: number; focusMin: number; breakMin: number; speechOk: boolean; webEmbeds: boolean }
 
 export interface SyncState {
   account: string | null;

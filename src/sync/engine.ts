@@ -472,6 +472,9 @@ export const spacesList = async (deps: SyncDeps) => (await authed(deps, '/api/sp
 export const spaceCreate = async (deps: SyncDeps, name: string) => (await authed(deps, '/api/spaces/create', { name })).id as string;
 export const spaceInvite = async (deps: SyncDeps, id: string, role: 'view' | 'edit', days = 7, uses = 1) => (await authed(deps, '/api/spaces/invite', { id, role, days, uses })).token as string;
 export const spaceJoin = async (deps: SyncDeps, token: string) => (await authed(deps, '/api/spaces/join', { token })) as unknown as { id: string; name: string; role: SpaceRow['role'] };
+export const spacePresence = async (deps: SyncDeps, id: string, note: string | null) => (await authed(deps, '/api/spaces/presence', { id, note })).here as number;
+export const spaceInviteMany = async (deps: SyncDeps, id: string, role: 'view' | 'edit', days: number, count: number) => (await authed(deps, '/api/spaces/invite', { id, role, days, uses: 1, count })).tokens as string[];
+export const publishOriginGet = async (deps: SyncDeps): Promise<string | null> => { try { const r = await deps.fetch(`${deps.base ?? ''}/api/health`); const j = await r.json() as { publish?: string }; return typeof j.publish === 'string' && /^https:\/\/[a-z0-9.-]+$/i.test(j.publish) ? j.publish : null; } catch { return null; } };
 export const spaceMembers = async (deps: SyncDeps, id: string) => (await authed(deps, '/api/spaces/members', { id })).members as MemberRow[];
 export const spaceSetRole = async (deps: SyncDeps, id: string, user: string, role: 'view' | 'edit') => { await authed(deps, '/api/spaces/role', { id, user, role }); };
 export const spaceRemove = async (deps: SyncDeps, id: string, user: string) => { await authed(deps, '/api/spaces/remove', { id, user }); };

@@ -8,6 +8,8 @@
 //                                body is saved as a "conflict copy" note, so no text is lost.
 // Edits beat deletes in both directions.
 import type { Note, Notebook } from '../domain/types';
+import { docToText } from '../domain/notes';
+import { mergeBlocks } from './blockMerge';
 
 export interface ActivityItem { id: string; at: number; kind: 'conflict-copy' | 'field' | 'delete-vs-edit' | 'skipped'; recId: string; /** For a conflict copy: the note it was kept next to. */ origId?: string; title: string; message: string }
 
@@ -57,16 +59,22 @@ export function mergeNote(base: Note | null, local: Note, remote: Note, newId: (
   }
   // properties: key by key, and the `fields` map inside it key by key
   const lp = local.properties ?? {}; const rp = remote.properties ?? {}; const bp = base?.properties;
-  const props = mergeMap(bp, lp, rp, (k) => { if (k !== 'fields') activity.push({ kind: 'field', recId: local.id, title: label, message: `Property “${k}” was changed on two devices. Kept the other device's value.` }); });
+  const props = mergeMap(bp, lp, rp, (k) => { if (k !== 'fields' && k !== 'comments') activity.push({ kind: 'field', recId: local.id, title: label, message: `Property “${k}” was changed on two devices. Kept the other device's value.` }); });
   const lf = (lp.fields ?? {}) as Record<string, unknown>; const rf = (rp.fields ?? {}) as Record<string, unknown>; const bf = bp?.fields as Record<string, unknown> | undefined;
   if (Object.keys(lf).length || Object.keys(rf).length) props.fields = mergeMap(bf, lf, rf, (k) => activity.push({ kind: 'field', recId: local.id, title: label, message: `Property value “${k}” was changed on two devices. Kept the other device's value.` }));
+  const lc = (lp.comments ?? {}) as Record<string, unknown>; const rc = (rp.comments ?? {}) as Record<string, unknown>; const bc = bp?.comments as Record<string, unknown> | undefined;
+  if (Object.keys(lc).length || Object.keys(rc).length) props.comments = mergeMap(bc, lc, rc, () => { /* one comment edited on two devices: the other device's version is kept */ });
   merged.properties = props;
   // body
   const d = pick3(base?.doc, local.doc, remote.doc);
   const lk = pick3(base?.lock, local.lock, remote.lock); // a locked note's body is its sealed envelope
   merged.lock = lk.value as Note['lock']; if (merged.lock === undefined) delete merged.lock;
   let copy: Note | null = null;
-  if (d.conflict || lk.conflict) {
+  const joined = d.conflict && !lk.conflict && !local.lock && !remote.lock ? mergeBlocks(base?.doc as never, local.doc as never, remote.doc as never) : null;
+  if (joined) {
+    merged.doc = joined as never; merged.text = docToText(joined as never);
+    activity.push({ kind: 'field', recId: local.id, title: label, message: 'Edits to different paragraphs were combined. Nothing was lost.' });
+  } else if (d.conflict || lk.conflict) {
     merged.doc = local.doc; merged.text = local.text; if (local.lock) merged.lock = local.lock; else delete merged.lock;
     copy = { ...remote, id: newId(), title: `${remote.title || 'Untitled'} (conflict copy)`, pinned: false, favorite: false, rev: 1, deviceId: local.deviceId, createdAt: remote.updatedAt, updatedAt: Math.max(local.updatedAt, remote.updatedAt) + 1 };
     activity.push({ kind: 'conflict-copy', recId: copy.id, origId: local.id, title: label, message: 'The text was edited on two devices. Both versions are kept: yours here, the other as a “conflict copy” note.' });

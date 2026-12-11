@@ -7,6 +7,7 @@ import { Sidebar } from '../features/sidebar/Sidebar';
 import { NoteList, listIds } from '../features/list/NoteList';
 import { ShareNotebookDialog } from '../features/sidebar/ShareNotebookDialog';
 import { RemindDialog } from '../features/connect/RemindDialog';
+import { CommentsDialog } from '../features/editor/CommentsDialog';
 import { ImportDialog } from '../features/connect/ImportDialog';
 import { VideoPlayDialog, VideoRecordDialog } from '../features/media/VideoDialogs';
 import { CompareDialog } from '../features/settings/CompareDialog';
@@ -126,6 +127,7 @@ function DialogHost() {
     case 'remind': return <RemindDialog id={d.id} />;
     case 'import': return <ImportDialog />;
     case 'webEmbed': return <WebEmbedDialog noteId={d.noteId} />;
+    case 'comments': return <CommentsDialog noteId={d.noteId} />;
     case 'mathTools': return <MathToolsDialog noteId={d.noteId} />;
     case 'videoRecord': return <VideoRecordDialog noteId={d.noteId} />;
     case 'video': return <VideoPlayDialog fileId={d.fileId} />;
