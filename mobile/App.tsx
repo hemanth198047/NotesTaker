@@ -13,6 +13,7 @@ import { cleanSavedQueries, type SavedQuery } from '../src/domain/queries';
 import { cleanDefs, withField, type PropDef } from '../src/domain/props';
 import { LibrarySheet, type LibraryActions } from './src/LibrarySheet';
 import * as reminders from './src/reminders';
+import { sampleNotes } from './src/sample';
 import { MoreSheet } from './src/screens/More';
 import { AiSheet } from './src/screens/Ai';
 import { ExportNoteSheet } from './src/screens/Transfer';
@@ -67,6 +68,7 @@ export default function App() {
 
   useEffect(() => { (async () => {
     const repo = await openPhoneRepo(); repoRef.current = repo; deviceRef.current = await deviceIdOf(repo);
+    if (!(await repo.getSetting<boolean>('sampled', false))) { await repo.setSetting('sampled', true); if (!(await repo.allNotes()).length) await repo.putNotes(sampleNotes(deviceRef.current)); }
     const server = await repo.getSetting<string>('serverUrl', ''); const acc = await repo.sync.get('account');
     if (server && acc) { depsRef.current = makeDeps(repo, server); repo.setSyncOn(true); await reload(); setScreen({ name: 'list' }); void sync(); }
     else if (await repo.getSetting<boolean>('localOnly', false)) { await reload(); setScreen({ name: 'list' }); } else setScreen({ name: 'setup' });

@@ -43,3 +43,11 @@ describe('phone AI helpers', () => {
     expect(passages([a, b], ix, 'photosynthesis sugar').map((p) => p.id)).toEqual([a.id]);
   });
 });
+import { sampleNotes, HELP } from '../mobile/src/sample';
+import { cardsFrom } from '../mobile/src/study';
+describe('first-run samples', () => {
+  it('makes notes with working cards and some help text', () => {
+    const ns = sampleNotes('d'); expect(ns.length).toBe(3); expect(new Set(ns.map((n) => n.id)).size).toBe(3); expect(HELP.length).toBeGreaterThan(2);
+    expect(cardsFrom(ns, {} as never).length).toBeGreaterThanOrEqual(2);
+  });
+});

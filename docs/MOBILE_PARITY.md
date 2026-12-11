@@ -2,7 +2,7 @@
 
 Rule: every web feature gets a row here. A row is only "Verified" after a test or a run proved it, and "Written" means the code exists but nobody has run it on a phone yet.
 
-**138 features.** Verified: 11. Written: 99. Not started: 28.
+**138 features.** Verified: 11. Written: 102. Not started: 25.
 
 | ID | Feature | Web app | Phone app | Note |
 |---|---|---|---|---|
@@ -53,7 +53,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | C14 | Course dashboard: notes per course, next exam, due cards | Done | Written | Tools > Courses and exams: notes, cards, due now, days to exam per course. |
 | D01 | Full-text search with highlighted snippets and typo tolerance | Done | Verified | The web app's own search index: ranked results, word starts and typos (tested). Highlighted snippets and attachment text are not on the phone yet. |
 | D02 | Filters by notebook, tag, type, colour, date | Done | Written | Filter button: colour, age, and contains checklists, pictures, files, links or code. |
-| D03 | Saved searches | Done | Not started |  |
+| D03 | Saved searches | Done | Written | Searches saved on the web show in the list filter; saving new ones on the phone is not done. |
 | D04 | Quick switcher and command palette | Done | Written | Tools > Go to note: prefix, word-start and tag matching. Logic tested in Node. |
 | D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Done | Not started |  |
 | D06 | Handwriting search | Done | Written | Handwriting can be read into text and put in the note. Searching inside handwriting is not on the phone yet. |
@@ -121,7 +121,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | J05 | Siri / Shortcuts / system automation | Blocked-web | Not started |  |
 | J06 | Public API and webhooks, Zapier/IFTTT | Done | Written | Tools > Connections: access tokens and webhooks. |
 | J07 | Plugins and themes | Done | Not started |  |
-| J08 | Browser new-tab quick entry | Done | Not started |  |
+| J08 | Browser new-tab quick entry | Done | Not started | Web-only (browser new tab); not applicable to a native app. |
 | J09 | Calendar, Slack and email integrations | Done | Written | Tools > Connections: calendar feed address and a .ics file. Updated when the button is pressed, not in the background. |
 | K01 | End-to-end encryption of synced content | Done | Written | Tools > End-to-end encryption. Needs a development build because the key derivation is native. Not run. |
 | K02 | Locked notes (passcode / biometric) | Done | Written | Passcode lock per note, optional fingerprint or face, relocks after a minute in the background. Not run on a phone. |
@@ -131,13 +131,13 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | K06 | Account export and deletion | Done | Written | Download a copy of the server data, and delete the account. |
 | K07 | Local-only mode with no account | Done | Written | "Use without an account" at first start. |
 | L01 | Light, dark and system themes | Done | Written | Follows the phone's light or dark setting. |
-| L02 | Keyboard shortcuts with in-app cheat sheet | Done | Not started |  |
+| L02 | Keyboard shortcuts with in-app cheat sheet | Done | Written | Phone has no shortcut keys to learn; Tools > Help and gestures lists what the controls and typing patterns do. |
 | L03 | Accessibility: screen reader, focus, reduced motion, touch targets | In progress | Not started |  |
 | L04 | Localisation | In progress | Not started |  |
-| L05 | Installable PWA with offline shell | Done | Not started |  |
+| L05 | Installable PWA with offline shell | Done | Not started | Web-only (installable PWA); not applicable to a native app. |
 | L06 | Stylus-first input | Done | Not started |  |
 | L07 | Multi-window | Done | Not started |  |
-| L08 | Onboarding with realistic sample content | Done | Not started |  |
+| L08 | Onboarding with realistic sample content | Done | Written | Three sample notes on first start in an empty library; test checks their cards work. |
 | L09 | Empty, loading, offline and error states for every screen | Done | Not started |  |
 | M01 | Summarise, rewrite, translate selection | Done | Written | Note menu > AI assistant: summarise, rewrite, translate, on the selection or the note. Asks for consent first. |
 | M02 | Ask questions across your notes | Done | Written | AI assistant > Ask your notes; shows which notes the answer came from. Locked notes are never sent. |

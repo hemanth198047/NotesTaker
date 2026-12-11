@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import type { Ctx } from '../ctx';
 import { THEME } from '../theme';
-import { Row, Sheet, s } from '../ui';
+import { H, Row, Sheet, s } from '../ui';
+import { HELP } from '../sample';
 import { DashboardSheet, ReviewSheet, StatsSheet, TimerSheet } from './Study';
 import { CanvasSheet, GraphSheet, SwitcherSheet } from './Organise';
 import { AiSheet } from './Ai';
@@ -33,6 +34,7 @@ export const TOOLS: Tool[] = [
   { id: 'twostep', name: 'Two-step sign-in', hint: 'Authenticator app and recovery codes', render: (c, close) => <TwoStepSheet c={c} onClose={close} /> },
   { id: 'encrypt', name: 'End-to-end encryption', hint: 'Passphrase, recovery key, unlock this phone', render: (c, close) => <EncryptionSheet c={c} onClose={close} /> },
   { id: 'account', name: 'Account and privacy', hint: 'What is sent where, download or delete your data, sign out', render: (c, close, out) => <AccountSheet c={c} signOut={out} onClose={close} /> },
+  { id: 'help', name: 'Help and gestures', hint: 'What the controls do', render: (_c, close) => <Sheet title="Help and gestures" onClose={close}>{HELP.map((g) => <View key={g.h}><H>{g.h}</H>{g.items.map((i) => <Text key={i} style={s.text}>• {i}</Text>)}</View>)}</Sheet> },
 ];
 
 export function MoreSheet({ c, signOut, onClose }: { c: Ctx; signOut: () => void; onClose: () => void }) {

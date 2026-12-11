@@ -116,6 +116,11 @@ PHONE = {
  'M03': ('Written', 'AI assistant > meeting summary with tasks. Logic tested.'),
  'M04': ('Written', 'AI assistant > flashcards you can edit before they are added. Logic tested.'),
  'M05': ('Written', 'AI assistant > suggested tags. Auto-filling other properties is not done on the phone.'),
+ 'L08': ('Written', 'Three sample notes on first start in an empty library; test checks their cards work.'),
+ 'L02': ('Written', 'Phone has no shortcut keys to learn; Tools > Help and gestures lists what the controls and typing patterns do.'),
+ 'D03': ('Written', 'Searches saved on the web show in the list filter; saving new ones on the phone is not done.'),
+ 'L05': ('Not started', 'Web-only (installable PWA); not applicable to a native app.'),
+ 'J08': ('Not started', 'Web-only (browser new tab); not applicable to a native app.'),
  'L01': ('Written', 'Follows the phone\'s light or dark setting.'),
 }
 rows = []
