@@ -37,3 +37,6 @@ __pycache__/
 server/data/
 *.sqlite
 *.sqlite-*
+
+# Local run files (start/stop scripts)
+.run/
