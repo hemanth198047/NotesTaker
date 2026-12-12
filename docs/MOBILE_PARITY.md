@@ -2,7 +2,7 @@
 
 Rule: every web feature gets a row here. A row is only "Verified" after a test or a run proved it, and "Written" means the code exists but nobody has run it on a phone yet.
 
-**138 features.** Verified: 11. Written: 105. Not started: 22.
+**138 features.** Verified: 11. Written: 106. Not started: 21.
 
 | ID | Feature | Web app | Phone app | Note |
 |---|---|---|---|---|
@@ -46,8 +46,8 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | C07 | Graph view | Done | Written | Tools > Note graph (and More > Links and graph): links to, linked from, notes with no links, and an optional map. List-first, as planned. |
 | C08 | Block references and transclusion | Done | Not started |  |
 | C09 | Smart folders (saved filters that stay current) | Done | Verified | Smart folders made on the web appear in the Library and stay current (tested). Making and editing them is not on the phone yet. |
-| C10 | Properties (typed metadata) and table/board views | Done | Written | Property values can be edited in Note details (text, number, date, checkbox, choice). Table and board views and defining properties are not on the phone yet. |
-| C11 | Relations and rollups | Done | Not started |  |
+| C10 | Properties (typed metadata) and table/board views | Done | Written | Note menu > Properties: every type, add, rename, change choices, remove. Table and board views are not on the phone yet. Logic tested. |
+| C11 | Relations and rollups | Done | Written | Related notes and rollup (count, sum, average, smallest, largest) in Note menu > Properties. Not built: two-way relations. Logic tested. |
 | C12 | Canvas / whiteboard of notes | Done | Written | Tools > Canvases: view a canvas made on the web and open its notes. Moving cards is not on the phone. |
 | C13 | Tag icons and colours | Done | Not started |  |
 | C14 | Course dashboard: notes per course, next exam, due cards | Done | Written | Tools > Courses and exams: notes, cards, due now, days to exam per course. |

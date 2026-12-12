@@ -78,7 +78,7 @@ PHONE = {
  'C05': ('Verified', 'Linked-from and links-to lists in Note details (tested); tapping a note link opens it. Making a link needs the web editor\'s typing shortcut, no picker yet.'),
  'C06': ('Written', 'Mentioned-in list (the finding is tested); turning a mention into a link is not on the phone yet.'),
  'C09': ('Verified', 'Smart folders made on the web appear in the Library and stay current (tested). Making and editing them is not on the phone yet.'),
- 'C10': ('Written', 'Property values can be edited in Note details (text, number, date, checkbox, choice). Table and board views and defining properties are not on the phone yet.'),
+ 'C10': ('Written', 'Note menu > Properties: every type, add, rename, change choices, remove. Table and board views are not on the phone yet. Logic tested.'),
  'D01': ('Verified', 'The web app\'s own search index: ranked results, word starts and typos (tested). Highlighted snippets and attachment text are not on the phone yet.'),
  'F03': ('Written', 'All notes live in the phone database; the list and editor work with no connection.'),
  'F05': ('Verified', 'The web app\'s own sync engine runs on the phone storage; tests sign in on a "web" and a "phone" device against the real server: notes, notebooks and pictures cross both ways.'),
@@ -124,6 +124,7 @@ PHONE = {
  'F04': ('Written', 'Status line says "Offline" in plain words and the app retries on return to the front and every minute. Wording tested.'),
  'F08': ('Written', 'Unsent changes stay marked in the phone database (shared sync code), so a failed sync loses nothing and is retried. Not yet tested with a real outage.'),
  'D07': ('Written', 'Insert > Query. A query block lists matching notes in the phone editor page (checked in the browser flow); the native Insert menu entry is not run on a phone.'),
+ 'C11': ('Written', 'Related notes and rollup (count, sum, average, smallest, largest) in Note menu > Properties. Not built: two-way relations. Logic tested.'),
  'L01': ('Written', 'Follows the phone\'s light or dark setting.'),
 }
 rows = []
