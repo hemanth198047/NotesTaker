@@ -67,3 +67,13 @@ The app needs a **development build** (a version of the app with its native part
 **What to check:** open `docs/MOBILE_DEVICE_CHECKLIST.md` and tick through it. It is generated from the parity table (`python3 scripts/mobile_checklist.py`), so it always lists what is still unchecked.
 
 Android needs its location and notification permissions granted when asked; place reminders also need location set to "Allow all the time".
+
+## Extras added in the last batch (all written, none yet run on a phone)
+
+- **Quick actions and links.** Long-press the app icon for New note, Search, Tasks. `notecary://new`, `notecary://search`, `notecary://tasks`, `notecary://inbox`, `notecary://review` and `notecary://note/<id>` open the app. **Shortcuts recipe (iPhone):** Shortcuts > New shortcut > "Open URLs" > `notecary://new`, then add it to the Home Screen or call it from Siri by the shortcut's name. Siri phrases built into the app need native App Intents and are not built.
+- **Today widget (iPhone only).** Small and medium; shows counts and the next reminder, never note text. Needs a development build. Android has no widget yet.
+- **Language.** More > Language: English, Spanish, Hindi, Arabic for main buttons and menus. Machine translations: a native speaker should review them. Arabic switches to right-to-left after you reopen the app.
+- **PDF reading and highlights**, **block links**, **search inside attachment text**, **side-by-side reading pane**, **6-second refresh of shared notes**, **server address (More > Server)**.
+- **Crash screen.** If a screen fails, "Something went wrong. Your notes are safe on this phone" with Try again.
+
+Still not built on the phone: plugins and colour themes (J07), the web-only rows J08 and L05, Siri App Intents, an Android widget, an editable second pane, cursor-level co-editing.

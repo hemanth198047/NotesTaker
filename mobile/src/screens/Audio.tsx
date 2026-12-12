@@ -39,7 +39,7 @@ export const AudioTools = forwardRef<AudioHandle, Props>(function AudioTools({ c
     try {
       await rec.stop(); const uri = rec.uri; if (!uri) { setMsg('Nothing was recorded.'); return; } const bytes = await new File(uri).bytes();
       const made = newFileMeta(noteId, { name: `recording-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.m4a`, mime: 'audio/mp4', size: bytes.byteLength, duration: Math.max(1, Math.round(dur)) });
-      if (!made.ok) { setMsg(made.reason); return; } const meta: FileMeta = { ...made.meta, marks: marksFor(marks.current, getDoc()), ...(segs.current.length ? { segments: segs.current } : {}) };
+      if (!made.ok) { setMsg(made.reason); return; } const meta: FileMeta = { ...made.meta, marks: marksFor(marks.current, getDoc()), ...(segs.current.length ? { segments: segs.current, text: segs.current.map((x) => x.text).join(' ').slice(0, 400_000) } : {}) };
       await saveBytes(c.repo, meta, bytes); insert(nodeFor(meta)); onSaved(meta); setMsg('Recording saved.');
     } catch (e) { setMsg(e instanceof Error ? e.message : 'Could not save the recording'); }
   };

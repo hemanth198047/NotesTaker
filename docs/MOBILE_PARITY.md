@@ -2,7 +2,7 @@
 
 Rule: every web feature gets a row here. A row is only "Verified" after a test or a run proved it, and "Written" means the code exists but nobody has run it on a phone yet.
 
-**138 features.** Verified: 11. Written: 110. Not started: 17.
+**138 features.** Verified: 11. Written: 124. Not started: 3.
 
 | ID | Feature | Web app | Phone app | Note |
 |---|---|---|---|---|
@@ -17,7 +17,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | A09 | Quick capture (one-key new note, share target, quick note) | Done | Written | New note button on the list. Share-in and quick actions come in the native batch. |
 | A10 | Multi-select and bulk actions | Done | Written | Select (or long-press): favorite, archive, tag, move, trash for many notes. Logic tested in Node. |
 | A11 | List density and card view | Done | Written | View button cycles comfortable, compact and cards; kept on the phone. |
-| A12 | Two notes side by side | Done | Not started |  |
+| A12 | Two notes side by side | Done | Written | Note menu > Show another note beside this: a read-only second pane on wide screens (tablets, landscape) with Swap and Close. The second pane cannot be edited. |
 | A13 | Word count and reading time | Done | Written | Word count in the top bar. |
 | B01 | Rich text: headings, bold, italic, underline, strike, highlight, quote, lists | Done | Verified | Headings, bold, italic, strikethrough, highlight, inline code, lists: the editor page ran in Chrome (typing, commands, undo). The native formatting bar itself has not run on a phone. Underline is missing from the bar. |
 | B02 | Markdown shortcuts while typing, and Markdown source mode | Done | Written | Markdown shortcuts work while typing (same editor); More > Markdown source edits the note as Markdown and warns about what Markdown cannot hold. |
@@ -44,7 +44,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | C05 | Wiki links `[[Note]]` and backlinks panel | Done | Verified | Linked-from and links-to lists in Note details (tested); tapping a note link opens it. Making a link needs the web editor's typing shortcut, no picker yet. |
 | C06 | Unlinked mentions | Done | Written | Mentioned-in list (the finding is tested); turning a mention into a link is not on the phone yet. |
 | C07 | Graph view | Done | Written | Tools > Note graph (and More > Links and graph): links to, linked from, notes with no links, and an optional map. List-first, as planned. |
-| C08 | Block references and transclusion | Done | Not started |  |
+| C08 | Block references and transclusion | Done | Written | Block menu: copy a link to a block, and embed another note's block (live) or a copy; pick from your notes. Embeds render in the editor page. |
 | C09 | Smart folders (saved filters that stay current) | Done | Verified | Smart folders made on the web appear in the Library and stay current (tested). Making and editing them is not on the phone yet. |
 | C10 | Properties (typed metadata) and table/board views | Done | Written | Note menu > Properties: every type, add, rename, change choices, remove. Table and board views are not on the phone yet. Logic tested. |
 | C11 | Relations and rollups | Done | Written | Related notes and rollup (count, sum, average, smallest, largest) in Note menu > Properties. Not built: two-way relations. Logic tested. |
@@ -55,7 +55,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | D02 | Filters by notebook, tag, type, colour, date | Done | Written | Filter button: colour, age, and contains checklists, pictures, files, links or code. |
 | D03 | Saved searches | Done | Written | Searches saved on the web show in the list filter; saving new ones on the phone is not done. |
 | D04 | Quick switcher and command palette | Done | Written | Tools > Go to note: prefix, word-start and tag matching. Logic tested in Node. |
-| D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Done | Not started |  |
+| D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Done | Written | Search also finds notes by text saved with their attachments: recording transcripts, PDF highlights and notes, and picture text read earlier. The phone does not run OCR itself. |
 | D06 | Handwriting search | Done | Written | Handwriting can be read into text and put in the note. Searching inside handwriting is not on the phone yet. |
 | D07 | Queries embedded in notes | Done | Written | Insert > Query. A query block lists matching notes in the phone editor page (checked in the browser flow); the native Insert menu entry is not run on a phone. |
 | D08 | Find within a note | Done | Written | Note tools > Find in note, with count and next/previous. |
@@ -70,7 +70,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | E09 | Ink to text, shapes and math | Done | Written | Clean shape (line, box, oval, triangle) and Read with the AI assistant (your server, only when tapped). Offline handwriting recognition is not on the phone. |
 | E10 | Document scanning (camera → cropped PDF) | Done | Written | Attach > Scan a document: camera or photos, trim edges, turn, then one PDF or pictures. Automatic edge detection is not on the phone. |
 | E11 | OCR: grab text from an image | Done | Written | Mark up > Read text: your server's AI assistant reads the picture (only when tapped). Offline OCR is not on the phone. |
-| E12 | PDF annotation: highlight and note on slides/textbooks | Done | Not started |  |
+| E12 | PDF annotation: highlight and note on slides/textbooks | Done | Written | Media > Read and highlight opens a PDF inside Notecary: four highlight colours, notes, list and remove; saved with the attachment. Run in a browser flow (10/10), not on a phone. |
 | E13 | Image annotation | Done | Written | Mark up a picture: strokes saved as a layer, the original is not changed. |
 | E14 | Math solver / graphing | Done | Written | More > Maths: graph, solve, slope, area with the same safe parser as the web. |
 | E15 | Location tagging | Done | Written | More > Place: tag where you are (asked only when tapped), open in maps, remove. |
@@ -80,7 +80,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | F04 | Offline and connection states in UI | Done | Written | Status line says "Offline" in plain words and the app retries on return to the front and every minute. Wording tested. |
 | F05 | Cross-device sync | Done | Verified | The web app's own sync engine runs on the phone storage; tests sign in on a "web" and a "phone" device against the real server: notes, notebooks and pictures cross both ways. |
 | F06 | Conflict handling (no silent data loss) | Done | Verified | Same merge code as the web: tests edit two different paragraphs on web and phone and both edits survive. No conflict screen on the phone yet. |
-| F07 | Choose or self-host storage | In progress | Not started |  |
+| F07 | Choose or self-host storage | In progress | Written | More > Server: set and test the address of your self-hosted Notecary server. Same limit as the web: only the self-hosted SQLite server is a sync target; no Postgres, WebDAV or cloud-drive sync. |
 | F08 | Idempotent writes and failed-save retry queue | Done | Written | Unsent changes stay marked in the phone database (shared sync code), so a failed sync loses nothing and is retried. Not yet tested with a real outage. |
 | G01 | Templates (lecture, Cornell, reading, problem set) | Done | Written | Tools > New from template: the same templates as the web. |
 | G02 | Daily notes / journal | Done | Written | Today's daily note from Tools > New from template, or any day from the Calendar. |
@@ -99,7 +99,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | G15 | Kanban board of tasks | Done | Written | Tasks has a Board view with one column per group. Cards are moved by changing the date, not by dragging. |
 | G16 | Study session timer | Done | Written | Tools > Focus timer, with a daily total. Runs only while the screen is open. |
 | H01 | Share by link (read-only) and publish as web page | Done | Written | Note menu > Share a link: read-only link, optional password, expiry, view count, publish as a page. |
-| H02 | Real-time co-editing | Done | Not started | Near-live only: sync plus a presence list. No cursor-level co-editing on the phone yet. |
+| H02 | Real-time co-editing | Done | Written | Shared notebooks: the open note is re-fetched every 6 seconds and reloads if someone else changed it and you have unsaved nothing. Near-live, not cursor-level: no shared cursors or character-by-character merging on the phone. |
 | H03 | Comments and @mentions | Done | Written | Note menu > Comments, with @mentions. |
 | H04 | Per-person permissions (view / edit) | Done | Written | Invite people as viewer or editor from Shared notebooks. |
 | H05 | Shared notebooks / team workspaces | Done | Written | Tools > Shared notebooks: create, invite, join with a link, roles, leave, delete. |
@@ -117,28 +117,28 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | J01 | Web clipper (article, simplified, full page, screenshot) | Done | Written | On the phone, sharing a link from a browser saves it as a note (see J03). Cleaned article text and screenshots are not done; the browser extension is the full clipper. |
 | J02 | Email-to-note | Done | Written | Tools > Connections: private address and allowed senders. |
 | J03 | Share into the app from other apps | Blocked-web | Written | Share to Notecary from other apps: text, links, pictures and files become a note tagged "shared". Needs a development build (share extension). Link only: the page text is not fetched. Logic tested. |
-| J04 | Home-screen widgets | Blocked-web | Not started |  |
-| J05 | Siri / Shortcuts / system automation | Blocked-web | Not started |  |
+| J04 | Home-screen widgets | Blocked-web | Written | iPhone only: a small and a medium Today widget (tasks due, overdue, next reminder, note count; no note text). Needs a development build. No Android widget yet. |
+| J05 | Siri / Shortcuts / system automation | Blocked-web | Written | Long-press app-icon quick actions (new note, search, tasks) and notecary:// links that Shortcuts can open ("Open URL"). No Siri phrases of its own (needs native App Intents). |
 | J06 | Public API and webhooks, Zapier/IFTTT | Done | Written | Tools > Connections: access tokens and webhooks. |
-| J07 | Plugins and themes | Done | Not started |  |
+| J07 | Plugins and themes | Done | Not started | Not built on the phone: plugins run in a sandboxed frame on the web and are deliberately not run on a phone; colour themes need the palette to be changeable at runtime, which the phone app does not do yet (it follows light/dark). |
 | J08 | Browser new-tab quick entry | Done | Not started | Web-only (browser new tab); not applicable to a native app. |
 | J09 | Calendar, Slack and email integrations | Done | Written | Tools > Connections: calendar feed address and a .ics file. Updated when the button is pressed, not in the background. |
 | K01 | End-to-end encryption of synced content | Done | Written | Tools > End-to-end encryption. Needs a development build because the key derivation is native. Not run. |
 | K02 | Locked notes (passcode / biometric) | Done | Written | Passcode lock per note, optional fingerprint or face, relocks after a minute in the background. Not run on a phone. |
 | K03 | 2FA and passkeys | Done | Written | Authenticator app and recovery codes. Passkeys are not offered on the phone. |
-| K04 | Encrypted attachments | Done | Not started | Attachments of locked notes are not sealed on the phone yet. |
+| K04 | Encrypted attachments | Done | Written | Attachments are sealed by the shared sync engine when the account is end-to-end encrypted (same code as the web). Attachments of an individually locked note are not separately sealed on the phone. Device-unverified. |
 | K05 | No third-party trackers; data-use disclosure screen | Done | Written | Account and privacy screen says what is sent where; no trackers are included. |
 | K06 | Account export and deletion | Done | Written | Download a copy of the server data, and delete the account. |
 | K07 | Local-only mode with no account | Done | Written | "Use without an account" at first start. |
 | L01 | Light, dark and system themes | Done | Written | Follows the phone's light or dark setting. |
 | L02 | Keyboard shortcuts with in-app cheat sheet | Done | Written | Phone has no shortcut keys to learn; Tools > Help and gestures lists what the controls and typing patterns do. |
-| L03 | Accessibility: screen reader, focus, reduced motion, touch targets | In progress | Not started |  |
-| L04 | Localisation | In progress | Not started |  |
+| L03 | Accessibility: screen reader, focus, reduced motion, touch targets | In progress | Written | Buttons and rows carry labels and roles, 44 pt targets, status messages are announced. A person must still do a TalkBack / VoiceOver pass on a device. |
+| L04 | Localisation | In progress | Written | More > Language: English, Spanish, Hindi, Arabic for the main buttons and menus (machine translations, not reviewed by a native speaker); Arabic switches to right-to-left after restart. Other screens stay English. |
 | L05 | Installable PWA with offline shell | Done | Not started | Web-only (installable PWA); not applicable to a native app. |
-| L06 | Stylus-first input | Done | Not started |  |
-| L07 | Multi-window | Done | Not started |  |
+| L06 | Stylus-first input | Done | Written | Handwriting page ignores a resting palm or second finger and uses pen pressure where the phone reports it. Not tried with a real stylus. |
+| L07 | Multi-window | Done | Written | The phone system's split-screen and the in-app side-by-side pane work. Opening several separate Notecary windows is not offered. |
 | L08 | Onboarding with realistic sample content | Done | Written | Three sample notes on first start in an empty library; test checks their cards work. |
-| L09 | Empty, loading, offline and error states for every screen | Done | Not started |  |
+| L09 | Empty, loading, offline and error states for every screen | Done | Written | Empty, loading, offline and error states on the screens, plus a catch-all "Something went wrong, your notes are safe" screen with Try again. |
 | M01 | Summarise, rewrite, translate selection | Done | Written | Note menu > AI assistant: summarise, rewrite, translate, on the selection or the note. Asks for consent first. |
 | M02 | Ask questions across your notes | Done | Written | AI assistant > Ask your notes; shows which notes the answer came from. Locked notes are never sent. |
 | M03 | Meeting/lecture summary from transcript | Done | Written | AI assistant > meeting summary with tasks. Logic tested. |

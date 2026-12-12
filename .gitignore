@@ -44,3 +44,5 @@ server/data/
 # Phone editor page (generated)
 dist-editor/
 mobile/src/editorHtml.ts
+mobile/src/pdfHtml.ts
+dist-pdf

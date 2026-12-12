@@ -101,7 +101,28 @@
             "usesCleartextTraffic": true
           }
         }
-      ]
+      ],
+      [
+        "expo-widgets",
+        {
+          "groupIdentifier": "group.app.notecary.notes",
+          "widgets": [
+            {
+              "name": "NotecaryToday",
+              "displayName": "Notecary Today",
+              "description": "Tasks due, overdue and your next reminder.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ]
+              },
+              "android": null
+            }
+          ]
+        }
+      ],
+      "expo-quick-actions"
     ]
   }
 }

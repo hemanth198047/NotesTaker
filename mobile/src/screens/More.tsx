@@ -10,6 +10,8 @@ import { AiSheet } from './Ai';
 import { SpacesSheet } from './Share';
 import { ConnectionsSheet, RemindSheet } from './Connections';
 import { TransferSheet } from './Transfer';
+import { ServerSheet } from './Server';
+import { LanguageSheet } from './Language';
 import { EncryptionSheet, AccountSheet, TwoStepSheet } from './Security';
 import { CalendarSheet, TasksSheet, TemplatesSheet } from './Plan';
 
@@ -33,12 +35,14 @@ export const TOOLS: Tool[] = [
   { id: 'connect', name: 'Connections', hint: 'Email to note, calendar feed, access tokens, webhooks', render: (c, close) => <ConnectionsSheet c={c} onClose={close} /> },
   { id: 'twostep', name: 'Two-step sign-in', hint: 'Authenticator app and recovery codes', render: (c, close) => <TwoStepSheet c={c} onClose={close} /> },
   { id: 'encrypt', name: 'End-to-end encryption', hint: 'Passphrase, recovery key, unlock this phone', render: (c, close) => <EncryptionSheet c={c} onClose={close} /> },
+  { id: 'server', name: 'Sync server', hint: 'Which server notes sync to; check it or switch', render: (c, close, out) => <ServerSheet c={c} signOut={out} onClose={close} /> },
   { id: 'account', name: 'Account and privacy', hint: 'What is sent where, download or delete your data, sign out', render: (c, close, out) => <AccountSheet c={c} signOut={out} onClose={close} /> },
+  { id: 'language', name: 'Language', hint: 'English, Spanish, Hindi, Arabic (machine translations)', render: (c, close) => <LanguageSheet c={c} onClose={close} /> },
   { id: 'help', name: 'Help and gestures', hint: 'What the controls do', render: (_c, close) => <Sheet title="Help and gestures" onClose={close}>{HELP.map((g) => <View key={g.h}><H>{g.h}</H>{g.items.map((i) => <Text key={i} style={s.text}>• {i}</Text>)}</View>)}</Sheet> },
 ];
 
-export function MoreSheet({ c, signOut, onClose }: { c: Ctx; signOut: () => void; onClose: () => void }) {
-  const [tool, setTool] = useState<Tool | null>(null);
+export function MoreSheet({ c, signOut, onClose, initial }: { c: Ctx; signOut: () => void; onClose: () => void; initial?: string }) {
+  const [tool, setTool] = useState<Tool | null>(() => TOOLS.find((x) => x.id === initial) ?? null);
   if (tool) return <>{tool.render(c, () => setTool(null), signOut)}</>;
   return <Sheet title="Tools" onClose={onClose}>{TOOLS.map((t) => <Row key={t.id} label={`${t.name}. ${t.hint}`} onPress={() => setTool(t)}><View style={{ flex: 1 }}><Text style={{ color: THEME.ink, fontSize: 17, fontWeight: '700' }}>{t.name}</Text><Text style={s.muted}>{t.hint}</Text></View></Row>)}</Sheet>;
 }

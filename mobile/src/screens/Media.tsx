@@ -8,6 +8,7 @@ import { Btn, H, Row, Sheet, s, Confirm } from '../ui';
 import type { Note, PMNode } from '../../../src/domain/types';
 import type { FileMeta, Stroke } from '../../../src/domain/files';
 import { formatBytes, INK_COLORS, kindOf } from '../../../src/domain/files';
+import { PdfSheet } from './Pdf';
 import { addFromUri, dataUrlOf, openElsewhere, pickFiles, pickPhotos, recordVideo, takePhoto, type Added } from '../files';
 import { addOcclusion, addPoint, BLANK_SHEET, cleanLast, commitStroke, newStroke, nodeFor, rectFromDrag, removeOcclusion, svgPath, undoStroke } from '../media';
 import { newId } from '../../../src/domain/ids';
@@ -22,7 +23,7 @@ type Insert = (node: PMNode) => void;
 
 /** Everything attached to a note, with the ways to add more. */
 export function AttachSheet({ c, note, insert, onClose, tool }: { c: Ctx; note: Note; insert: Insert; onClose: () => void; tool: (t: 'sketch' | 'scan' | 'record' | 'math' | 'place' | 'cite') => void }) {
-  const [files, setFiles] = useState<FileMeta[] | null>(null); const [msg, setMsg] = useState(''); const [sub, setSub] = useState<null | { kind: 'annotate' | 'occlude' | 'text'; meta: FileMeta }>(null); const [del, setDel] = useState<FileMeta | null>(null);
+  const [files, setFiles] = useState<FileMeta[] | null>(null); const [msg, setMsg] = useState(''); const [sub, setSub] = useState<null | { kind: 'annotate' | 'occlude' | 'text' | 'pdf'; meta: FileMeta }>(null); const [del, setDel] = useState<FileMeta | null>(null);
   const load = async () => { const ids = await c.repo.fileIdsOfNote(note.id); const all = await c.repo.allFileMetas(); setFiles(all.filter((f) => ids.includes(f.id)).sort((a, b) => b.createdAt - a.createdAt)); };
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const took = (r: Added | Added[] | null) => { const list = r === null ? [] : Array.isArray(r) ? r : [r]; const bad = list.find((x) => !x.ok); for (const x of list) if (x.ok) insert(nodeFor(x.meta)); setMsg(bad && !bad.ok ? bad.reason : list.length ? `Added ${list.filter((x) => x.ok).length}` : ''); void load(); };
@@ -38,8 +39,10 @@ export function AttachSheet({ c, note, insert, onClose, tool }: { c: Ctx; note: 
       <Text style={{ color: THEME.ink, fontWeight: '700' }}>{f.name}{f.sketch ? ' (handwriting)' : ''}</Text><Text style={s.muted}>{f.kind} · {formatBytes(f.size)}{f.duration ? ` · ${Math.round(f.duration)} s` : ''}{f.text ? ' · has text' : ''}{f.occlusions?.length ? ` · ${f.occlusions.length} picture cards` : ''}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
         <Btn small kind="quiet" label="Put in note" onPress={() => { insert(nodeFor(f)); setMsg('Added to the note'); }} /><Btn small kind="quiet" label="Open in another app" onPress={async () => setMsg((await openElsewhere(c.repo, f.id)) ?? '')} />
+        {f.kind === 'pdf' && <Btn small kind="quiet" label="Read and highlight" onPress={() => setSub({ kind: 'pdf', meta: f })} />}
         {f.kind === 'image' && <><Btn small kind="quiet" label={f.sketch ? 'Write on it' : 'Mark up'} onPress={() => setSub({ kind: 'annotate', meta: f })} /><Btn small kind="quiet" label="Picture cards" onPress={() => setSub({ kind: 'occlude', meta: f })} /><Btn small kind="quiet" label="Read text" onPress={() => setSub({ kind: 'text', meta: f })} /></>}
         <Btn small kind="danger" label="Delete" onPress={() => setDel(f)} /></View></View>)}
+    {sub?.kind === 'pdf' && <PdfSheet c={c} meta={sub.meta} onClose={() => { setSub(null); void load(); }} />}
     {sub?.kind === 'annotate' && <SketchSheet c={c} noteId={note.id} meta={sub.meta} onClose={() => { setSub(null); void load(); }} insert={insert} />}
     {sub?.kind === 'occlude' && <OcclusionSheet c={c} meta={sub.meta} onClose={() => { setSub(null); void load(); }} />}
     {sub?.kind === 'text' && <ReadTextSheet c={c} meta={sub.meta} insertText={(t) => insert({ type: 'paragraph', content: [{ type: 'text', text: t }] })} onClose={() => { setSub(null); void load(); }} />}
@@ -54,9 +57,9 @@ export function SketchSheet({ c, noteId, meta, onClose, insert }: { c: Ctx; note
   const view = useRef<ComponentRef<typeof View>>(null); const curRef = useRef<Stroke | null>(null); const listRef = useRef(strokes); listRef.current = strokes;
   useEffect(() => { if (meta && !meta.sketch) void dataUrlOf(c.repo, meta.id).then(setBg); }, [c.repo, meta]);
   const pan = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true,
+    onStartShouldSetPanResponder: (e) => e.nativeEvent.touches.length <= 1, onMoveShouldSetPanResponder: (e) => e.nativeEvent.touches.length <= 1, // a resting palm or second finger is ignored
     onPanResponderGrant: (e) => { curRef.current = addPoint(newStroke(color, thick), e.nativeEvent.locationX, e.nativeEvent.locationY, W, H_, e.nativeEvent.force); setCur(curRef.current); },
-    onPanResponderMove: (e) => { if (curRef.current) { curRef.current = addPoint(curRef.current, e.nativeEvent.locationX, e.nativeEvent.locationY, W, H_, e.nativeEvent.force); setCur(curRef.current); } },
+    onPanResponderMove: (e) => { if (e.nativeEvent.touches.length > 1) return; if (curRef.current) { curRef.current = addPoint(curRef.current, e.nativeEvent.locationX, e.nativeEvent.locationY, W, H_, e.nativeEvent.force); setCur(curRef.current); } },
     onPanResponderRelease: () => { if (curRef.current) setStrokes(commitStroke(listRef.current, curRef.current)); curRef.current = null; setCur(null); },
   }), [color, thick, H_]);
   const save = async () => {

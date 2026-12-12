@@ -1,15 +1,16 @@
 import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { t } from './locale';
 import { THEME } from './theme';
 
 export function Btn({ label, onPress, kind = 'primary', disabled, small }: { label: string; onPress: () => void; kind?: 'primary' | 'quiet' | 'danger'; disabled?: boolean; small?: boolean }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.btn, small && { minHeight: 36, paddingHorizontal: 10 }, kind === 'primary' && s.btnPrimary, kind === 'danger' && { borderColor: THEME.danger }, pressed && { opacity: 0.7 }, disabled && { opacity: 0.4 }]}>
-    <Text style={[s.btnText, kind === 'primary' && { color: THEME.onAccent }, kind === 'danger' && { color: THEME.danger }]}>{label}</Text></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={t(label)} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.btn, small && { minHeight: 36, paddingHorizontal: 10 }, kind === 'primary' && s.btnPrimary, kind === 'danger' && { borderColor: THEME.danger }, pressed && { opacity: 0.7 }, disabled && { opacity: 0.4 }]}>
+    <Text style={[s.btnText, kind === 'primary' && { color: THEME.onAccent }, kind === 'danger' && { color: THEME.danger }]}>{t(label)}</Text></Pressable>;
 }
 /** A full-screen sheet with a title and a Done button. */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return <Modal animationType="slide" onRequestClose={onClose}><SafeAreaView style={[s.root]}>
-    <View style={s.head}><Text style={s.title} accessibilityRole="header">{title}</Text><Btn kind="quiet" label="Done" onPress={onClose} /></View>
+    <View style={s.head}><Text style={s.title} accessibilityRole="header">{t(title)}</Text><Btn kind="quiet" label="Done" onPress={onClose} /></View>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">{children}</ScrollView></SafeAreaView></Modal>;
 }
 export const H = ({ children }: { children: ReactNode }) => <Text style={s.h} accessibilityRole="header">{children}</Text>;
