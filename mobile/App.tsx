@@ -7,7 +7,7 @@ import { THEME } from './src/theme';
 import { EditorView, type EditorHandle } from './src/EditorView';
 import type { Repo } from '../src/data/repo';
 import type { Note, Notebook, PMNode } from '../src/domain/types';
-import { createNote } from '../src/domain/notes';
+import { createNote, docToText } from '../src/domain/notes';
 import { SearchIndex } from '../src/domain/search';
 import { cleanSavedQueries, type SavedQuery } from '../src/domain/queries';
 import { cleanDefs, withField, type PropDef } from '../src/domain/props';
@@ -23,6 +23,12 @@ import { loadStyles, saveStyles, withStyle, moveStyles } from './src/tagStyle';
 import type { TagStyle } from '../src/domain/colors';
 import { Linking } from 'react-native';
 import { initLocale, t } from './src/locale';
+import Storage from 'expo-sqlite/kv-store';
+import { requestWidgetUpdate } from 'react-native-android-widget';
+import { WIDGET_KEY, TodayView } from './src/widgets/androidWidget';
+import { QUICK_CAPTURE_KEY } from './src/screens/QuickCapture';
+import { PluginsSheet } from './src/screens/Plugins';
+import { SidePane } from './src/screens/SidePane';
 import { ErrorBoundary } from './src/ErrorBoundary';
 import * as QuickActions from 'expo-quick-actions';
 import { parseLink, QUICK_ACTIONS, type LinkAction } from './src/links';
@@ -68,6 +74,7 @@ function Button({ label, onPress, kind = 'primary', disabled }: { label: string;
     <Text style={[st.btnText, kind === 'primary' && { color: THEME.onAccent }, kind === 'danger' && { color: THEME.danger }]}>{label}</Text></Pressable>;
 }
 
+let launchedOnce = false;
 export default function App() { return <ErrorBoundary><AppInner /></ErrorBoundary>; }
 function AppInner() {
   const [screen, setScreen] = useState<Screen>({ name: 'loading' });
@@ -88,9 +95,9 @@ function AppInner() {
     if (a.kind === 'new') { const n = createNote({ deviceId: deviceRef.current }); await repoRef.current.putNote(n); await reload(); setScreen({ name: 'note', id: n.id } as never); }
     else if (a.kind === 'note') setScreen({ name: 'note', id: a.id } as never); else { setScreen({ name: 'list' }); setLink(a); }
   }, [reload]);
-  useEffect(() => { if (screen.name === 'loading' || screen.name === 'setup') return; void Linking.getInitialURL().then(handleLink); const sub = Linking.addEventListener('url', (e) => void handleLink(e.url)); return () => sub.remove(); }, [screen.name === 'loading' || screen.name === 'setup']); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (screen.name === 'loading' || screen.name === 'setup') return; void Linking.getInitialURL().then((u) => { const first = !launchedOnce; launchedOnce = true; let quick = false; try { quick = first && Storage.getItemSync(QUICK_CAPTURE_KEY) === '1'; } catch { quick = false; } void handleLink(u ?? (quick ? 'notecary://new' : null)); }); const sub = Linking.addEventListener('url', (e) => void handleLink(e.url)); return () => sub.remove(); }, [screen.name === 'loading' || screen.name === 'setup']); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void QuickActions.setItems(QUICK_ACTIONS).catch(() => 0); const sub = QuickActions.addListener((a) => void handleLink(a.params?.href as string | undefined)); return () => sub.remove(); }, [handleLink]);
-  useEffect(() => { if (screen.name === 'loading' || screen.name === 'setup') return; try { void TodayWidget.updateSnapshot(widgetProps(notes)); } catch { /* not on a build with widgets */ } }, [notes]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (screen.name === 'loading' || screen.name === 'setup') return; try { const wp = widgetProps(notes); if (Platform.OS === 'android') { void Storage.setItem(WIDGET_KEY, JSON.stringify(wp)).then(() => requestWidgetUpdate({ widgetName: 'NotecaryToday', renderWidget: () => TodayView(wp), widgetNotFound: () => undefined })).catch(() => undefined); } else void TodayWidget.updateSnapshot(wp); } catch { /* not on a build with widgets */ } }, [notes]); // eslint-disable-line react-hooks/exhaustive-deps
   // Something shared from another app becomes a note (J03).
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
   useEffect(() => {
@@ -224,7 +231,7 @@ function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload,
   const opened = note?.lock ? locks.contentOf(note.id) : null; const [title, setTitle] = useState(opened?.title ?? note?.title ?? ''); const docRef = useRef<PMNode | null>(opened?.doc ?? note?.doc ?? null); const [dirty, setDirty] = useState(false); const [saved, setSaved] = useState(''); const [words, setWords] = useState(0);
   const dirtyRef = useRef(false); const noteRef = useRef(note); noteRef.current = note ?? noteRef.current; const titleRef = useRef(title); titleRef.current = title;
   const editor = useRef<EditorHandle>(null); const [details, setDetails] = useState(false);
-  const [panel, setPanel] = useState<null | 'share' | 'comments' | 'lock' | 'attach' | 'sketch' | 'scan' | 'math' | 'place' | 'cite' | 'lecture' | 'insert' | 'menu' | 'outline' | 'footnotes' | 'source' | 'reading' | 'present' | 'history' | 'graph' | 'ai' | 'export' | 'remind' | 'props' | 'block' | 'beside'>(null); const { width: winW } = useWindowDimensions(); const wide = winW >= 700; const [sideId, setSideId] = useState<string | null>(null); const sideNote = sideId ? notes.find((n) => n.id === sideId && !n.lock) ?? null : null; const [sel, setSel] = useState(''); const [find, setFind] = useState<{ on: boolean; count: number; index: number }>({ on: false, count: 0, index: -1 });
+  const [panel, setPanel] = useState<null | 'share' | 'comments' | 'lock' | 'attach' | 'sketch' | 'scan' | 'math' | 'place' | 'cite' | 'lecture' | 'insert' | 'menu' | 'outline' | 'footnotes' | 'source' | 'reading' | 'present' | 'history' | 'graph' | 'ai' | 'export' | 'remind' | 'props' | 'plugins' | 'block' | 'beside'>(null); const { width: winW } = useWindowDimensions(); const wide = winW >= 700; const [sideId, setSideId] = useState<string | null>(null); const sideNote = sideId ? notes.find((n) => n.id === sideId && !n.lock) ?? null : null; const [sel, setSel] = useState(''); const [find, setFind] = useState<{ on: boolean; count: number; index: number }>({ on: false, count: 0, index: -1 });
   const [fns, setFns] = useState<{ pos: number; text: string }[]>([]); const [focus, setFocus] = useState(false); const [reading, setReading] = useState<Reading>(DEFAULT_READING); const [retention, setRetention] = useState(30); const lastSnap = useRef<number | null | undefined>(undefined);
   const audio = useRef<AudioHandle>(null); const [fileMeta, setFileMeta] = useState<Record<string, FileMeta>>({}); const startFlag = useRef(true);
   const loadFiles = useCallback(async () => { const ids = new Set(await repo.fileIdsOfNote(id)); const m: Record<string, FileMeta> = {}; for (const f of await repo.allFileMetas()) if (ids.has(f.id)) m[f.id] = f; setFileMeta(m); editor.current?.files(m); }, [repo, id]);
@@ -268,9 +275,7 @@ function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload,
     {locked && !locks.isOpen(id) ? <UnlockPane note={note} onOpened={remount} /> : <>
       <TextInput style={[st.titleInput, { paddingHorizontal: 16 }]} value={title} editable={!trashed} onChangeText={(t) => { setTitle(t); setDirty(true); }} placeholder="Title" placeholderTextColor={THEME.muted} accessibilityLabel="Note title" />
       <View style={{ flex: 1, flexDirection: 'row' }}><View style={{ flex: 1, paddingHorizontal: 12 }}><EditorView ref={editor} propDefs={defs} notebooks={notebooks} doc={docRef.current} editable={!trashed} notes={known} fileMeta={fileMeta} onNeedFile={async (fid) => { const u = await dataUrlOf(repo, fid); if (u) editor.current?.file(fid, u); }} onCursor={(st0) => { startFlag.current = st0; }} reading={reading} hideBar={focus} onFind={(count, index) => setFind((f) => ({ ...f, count, index }))} onFootnotes={setFns} onSelection={setSel}
-        onDoc={(d, _t, w) => { docRef.current = d; setWords(w); setDirty(true); audio.current?.onDoc(d); }} onOpenNote={(nid) => leave(() => onOpen(nid))} /></View>{sideNote && wide && <View style={{ flex: 1, borderLeftWidth: 1, borderColor: THEME.line, paddingHorizontal: 12 }} accessibilityLabel={`Beside: ${sideNote.title || 'Untitled'}`}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 }}><Text style={{ color: THEME.ink, fontWeight: '700', flex: 1 }} numberOfLines={1}>{sideNote.title || 'Untitled'}</Text><Button kind="quiet" label="Swap" onPress={() => leave(() => onOpen(sideNote.id))} /><Button kind="quiet" label="Close" onPress={() => setSideId(null)} /></View>
-        <EditorView key={sideNote.id + sideNote.updatedAt} doc={sideNote.doc} editable={false} notes={known} propDefs={defs} notebooks={notebooks} hideBar onDoc={() => undefined} onOpenNote={(nid) => setSideId(nid)} /></View>}</View></>}
+        onDoc={(d, _t, w) => { docRef.current = d; setWords(w); setDirty(true); audio.current?.onDoc(d); }} onOpenNote={(nid) => leave(() => onOpen(nid))} /></View>{sideNote && wide && <SidePane repo={repo} device={device} note={sideNote} known={known} defs={defs} notebooks={notebooks} onSwap={() => leave(() => onOpen(sideNote.id))} onClose={() => setSideId(null)} onOpen={(nid) => setSideId(nid)} onSaved={() => void reload()} />}</View></>}
   </KeyboardAvoidingView>
 
     {panel === 'attach' && <AttachSheet c={ctx()} note={note} insert={insertNode} onClose={() => setPanel(null)} tool={(k) => { if (k === 'record') { setPanel(null); void audio.current?.startRecording(false); } else setPanel(k); }} />}
@@ -281,6 +286,7 @@ function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload,
     {panel === 'cite' && <CiteSheet c={ctx()} insertText={insertText} onClose={() => setPanel(null)} />}
     {panel === 'lecture' && <LectureSheet c={ctx()} noteId={id} note={{ doc: docRef.current! }} onClose={() => setPanel(null)} />}
     {panel === 'ai' && <AiSheet c={ctx()} note={{ ...note, doc: docRef.current!, title }} selection={sel} insertParagraphs={(ps) => ps.forEach((p) => insertNode({ type: 'paragraph', content: [{ type: 'text', text: p }] } as PMNode))} onSaved={(n) => { noteRef.current = n; void reload().then(remount); }} onClose={() => { setPanel(null); setSel(''); }} />}
+    {panel === 'plugins' && <PluginsSheet c={ctx()} note={{ id, title, text: docRef.current ? docToText(docRef.current) : '' }} onInsert={insertText} onClose={() => setPanel(null)} />}
     {panel === 'beside' && <Sheet title="Show another note beside this" onClose={() => setPanel(null)}>{!wide ? <Text style={st.muted}>This needs a wider screen: a tablet, a foldable, or the phone turned sideways. The other note is shown for reading; Swap makes it the one you edit.</Text> : <BesidePicker notes={notes} hostId={note.id} onPick={(nid) => { setSideId(nid); setPanel(null); }} />}</Sheet>}
     {panel === 'block' && <BlockSheet c={ctx()} hostId={note.id} insert={insertNode} onClose={() => setPanel(null)} />}
     {panel === 'props' && <PropertiesSheet c={ctx()} note={note} onClose={() => { setPanel(null); remount(); }} />}
@@ -290,7 +296,7 @@ function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload,
     {panel === 'comments' && <CommentsSheet c={ctx()} note={note} onSaved={(n) => { noteRef.current = n; }} onClose={() => setPanel(null)} />}
     {panel === 'lock' && <LockSheet c={ctx()} note={{ ...note, doc: docRef.current!, title }} onLocked={(n) => { noteRef.current = n; setPanel(null); void reload().then(remount); }} onClose={() => setPanel(null)} />}
     {panel === 'insert' && <InsertSheet ed={editor} notes={notes} onClose={() => setPanel(null)} />}
-    {panel === 'menu' && <Sheet title="Note tools" onClose={() => setPanel(null)}>{([['find', 'Find in note'], ['outline', 'Outline'], ['footnotes', 'Footnotes'], ['source', 'Markdown source'], ['reading', 'Reading settings'], ['present', 'Present as slides'], ['focus', 'Focus mode'], ['history', 'Version history'], ['graph', 'Links and graph'], ['lecture', 'Lecture recordings'], ['dictate', 'Dictate into the note'], ['place', 'Place'], ['cite', 'Citation'], ['math', 'Maths'], ['props', 'Properties'], ['block', 'Show a block from another note'], ['beside', 'Show another note beside this'], ['ai', 'AI assistant'], ['export', 'Export or print'], ['remind', 'Remind me'], ['share', 'Share a link'], ['comments', 'Comments'], ['lock', note.lock ? 'Remove the lock' : 'Lock this note']] as const).map(([k, l]) => <Row key={k} label={l} onPress={() => { if (k === 'find') { setFind({ on: true, count: 0, index: -1 }); setPanel(null); } else if (k === 'focus') { setFocus(true); setPanel(null); } else if (k === 'lock' && note.lock) { const p = locks.unlocked(note, device); setPanel(null); if (p) { void repo.putNote(p).then(() => { noteRef.current = p; return reload(); }).then(remount); } } else if (k === 'ai') { editor.current?.cmd('selection'); setTimeout(() => setPanel('ai'), 120); } else if (k === 'dictate') { setPanel(null); void audio.current?.toggleDictation(); } else setPanel(k); }}><Text style={{ color: THEME.ink, fontSize: 17 }}>{l}</Text></Row>)}</Sheet>}
+    {panel === 'menu' && <Sheet title="Note tools" onClose={() => setPanel(null)}>{([['find', 'Find in note'], ['outline', 'Outline'], ['footnotes', 'Footnotes'], ['source', 'Markdown source'], ['reading', 'Reading settings'], ['present', 'Present as slides'], ['focus', 'Focus mode'], ['history', 'Version history'], ['graph', 'Links and graph'], ['lecture', 'Lecture recordings'], ['dictate', 'Dictate into the note'], ['place', 'Place'], ['cite', 'Citation'], ['math', 'Maths'], ['props', 'Properties'], ['block', 'Show a block from another note'], ['beside', 'Show another note beside this'], ['ai', 'AI assistant'], ['export', 'Export or print'], ['plugins', 'Plugin commands'], ['remind', 'Remind me'], ['share', 'Share a link'], ['comments', 'Comments'], ['lock', note.lock ? 'Remove the lock' : 'Lock this note']] as const).map(([k, l]) => <Row key={k} label={l} onPress={() => { if (k === 'find') { setFind({ on: true, count: 0, index: -1 }); setPanel(null); } else if (k === 'focus') { setFocus(true); setPanel(null); } else if (k === 'lock' && note.lock) { const p = locks.unlocked(note, device); setPanel(null); if (p) { void repo.putNote(p).then(() => { noteRef.current = p; return reload(); }).then(remount); } } else if (k === 'ai') { editor.current?.cmd('selection'); setTimeout(() => setPanel('ai'), 120); } else if (k === 'dictate') { setPanel(null); void audio.current?.toggleDictation(); } else setPanel(k); }}><Text style={{ color: THEME.ink, fontSize: 17 }}>{l}</Text></Row>)}</Sheet>}
     {panel === 'outline' && <OutlineSheet note={note} ed={editor} onClose={() => setPanel(null)} />}
     {panel === 'footnotes' && <FootnotesSheet list={fns} ed={editor} onClose={() => setPanel(null)} />}
     {panel === 'source' && <SourceSheet note={{ ...note, doc: docRef.current! }} ed={editor} onClose={() => setPanel(null)} />}

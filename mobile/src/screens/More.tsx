@@ -12,6 +12,9 @@ import { ConnectionsSheet, RemindSheet } from './Connections';
 import { TransferSheet } from './Transfer';
 import { ServerSheet } from './Server';
 import { LanguageSheet } from './Language';
+import { ThemeSheet } from './Themes';
+import { PluginsSheet } from './Plugins';
+import { QuickCaptureSheet } from './QuickCapture';
 import { EncryptionSheet, AccountSheet, TwoStepSheet } from './Security';
 import { CalendarSheet, TasksSheet, TemplatesSheet } from './Plan';
 
@@ -37,6 +40,9 @@ export const TOOLS: Tool[] = [
   { id: 'encrypt', name: 'End-to-end encryption', hint: 'Passphrase, recovery key, unlock this phone', render: (c, close) => <EncryptionSheet c={c} onClose={close} /> },
   { id: 'server', name: 'Sync server', hint: 'Which server notes sync to; check it or switch', render: (c, close, out) => <ServerSheet c={c} signOut={out} onClose={close} /> },
   { id: 'account', name: 'Account and privacy', hint: 'What is sent where, download or delete your data, sign out', render: (c, close, out) => <AccountSheet c={c} signOut={out} onClose={close} /> },
+  { id: 'quick', name: 'Quick capture', hint: 'Open straight onto a new note, like the web new-tab box', render: (c, close) => <QuickCaptureSheet onClose={close} /> },
+  { id: 'plugins', name: 'Plugins', hint: 'Small add-on files that run in a locked-down page', render: (c, close) => <PluginsSheet c={c} onClose={close} /> },
+  { id: 'themes', name: 'Colours and themes', hint: 'Accent colour or a theme file', render: (c, close) => <ThemeSheet onClose={close} /> },
   { id: 'language', name: 'Language', hint: 'English, Spanish, Hindi, Arabic (machine translations)', render: (c, close) => <LanguageSheet c={c} onClose={close} /> },
   { id: 'help', name: 'Help and gestures', hint: 'What the controls do', render: (_c, close) => <Sheet title="Help and gestures" onClose={close}>{HELP.map((g) => <View key={g.h}><H>{g.h}</H>{g.items.map((i) => <Text key={i} style={s.text}>• {i}</Text>)}</View>)}</Sheet> },
 ];

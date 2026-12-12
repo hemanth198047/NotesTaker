@@ -2,7 +2,7 @@
 
 Rule: every web feature gets a row here. A row is only "Verified" after a test or a run proved it, and "Written" means the code exists but nobody has run it on a phone yet.
 
-**138 features.** Verified: 11. Written: 124. Not started: 3.
+**138 features.** Verified: 11. Written: 127. Not started: 0.
 
 | ID | Feature | Web app | Phone app | Note |
 |---|---|---|---|---|
@@ -17,7 +17,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | A09 | Quick capture (one-key new note, share target, quick note) | Done | Written | New note button on the list. Share-in and quick actions come in the native batch. |
 | A10 | Multi-select and bulk actions | Done | Written | Select (or long-press): favorite, archive, tag, move, trash for many notes. Logic tested in Node. |
 | A11 | List density and card view | Done | Written | View button cycles comfortable, compact and cards; kept on the phone. |
-| A12 | Two notes side by side | Done | Written | Note menu > Show another note beside this: a read-only second pane on wide screens (tablets, landscape) with Swap and Close. The second pane cannot be edited. |
+| A12 | Two notes side by side | Done | Written | Note menu > Show another note beside this: a second pane on wide screens (tablets, foldables, landscape). It is editable and saves itself like the main note; Swap and Close. Needs a wide screen. |
 | A13 | Word count and reading time | Done | Written | Word count in the top bar. |
 | B01 | Rich text: headings, bold, italic, underline, strike, highlight, quote, lists | Done | Verified | Headings, bold, italic, strikethrough, highlight, inline code, lists: the editor page ran in Chrome (typing, commands, undo). The native formatting bar itself has not run on a phone. Underline is missing from the bar. |
 | B02 | Markdown shortcuts while typing, and Markdown source mode | Done | Written | Markdown shortcuts work while typing (same editor); More > Markdown source edits the note as Markdown and warns about what Markdown cannot hold. |
@@ -117,11 +117,11 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | J01 | Web clipper (article, simplified, full page, screenshot) | Done | Written | On the phone, sharing a link from a browser saves it as a note (see J03). Cleaned article text and screenshots are not done; the browser extension is the full clipper. |
 | J02 | Email-to-note | Done | Written | Tools > Connections: private address and allowed senders. |
 | J03 | Share into the app from other apps | Blocked-web | Written | Share to Notecary from other apps: text, links, pictures and files become a note tagged "shared". Needs a development build (share extension). Link only: the page text is not fetched. Logic tested. |
-| J04 | Home-screen widgets | Blocked-web | Written | iPhone only: a small and a medium Today widget (tasks due, overdue, next reminder, note count; no note text). Needs a development build. No Android widget yet. |
-| J05 | Siri / Shortcuts / system automation | Blocked-web | Written | Long-press app-icon quick actions (new note, search, tasks) and notecary:// links that Shortcuts can open ("Open URL"). No Siri phrases of its own (needs native App Intents). |
+| J04 | Home-screen widgets | Blocked-web | Written | iPhone: small and medium Today widget. Android: a Today widget (react-native-android-widget) with the same numbers and New note / Tasks taps. Neither shows note text. Both need a development build and a real device. |
+| J05 | Siri / Shortcuts / system automation | Blocked-web | Written | App-icon quick actions, notecary:// links for Shortcuts, and iPhone App Shortcuts for Siri ("New note in Notecary", "Search Notecary", "My tasks in Notecary") from a Swift file added by a config plugin. The Swift file has not been compiled yet (needs a Mac or an EAS iOS build); prebuild adds it to the project. |
 | J06 | Public API and webhooks, Zapier/IFTTT | Done | Written | Tools > Connections: access tokens and webhooks. |
-| J07 | Plugins and themes | Done | Not started | Not built on the phone: plugins run in a sandboxed frame on the web and are deliberately not run on a phone; colour themes need the palette to be changeable at runtime, which the phone app does not do yet (it follows light/dark). |
-| J08 | Browser new-tab quick entry | Done | Not started | Web-only (browser new tab); not applicable to a native app. |
+| J07 | Plugins and themes | Done | Written | More > Colours and themes: accent presets and the same theme file as the web (unreadable colour pairs refused); applies after reopening the app. More > Plugins: the same plugin files as the web, switched off until you confirm, each in a locked-down hidden page with no network (the page and its limits checked in Chrome, 9 checks; not inside the phone WebView). The writing page inside notes keeps its own colours. |
+| J08 | Browser new-tab quick entry | Done | Written | Phone version: More > Quick capture opens Notecary on a blank new note at start-up; also the quick action, widget and Siri. The browser new-tab page itself is web-only. |
 | J09 | Calendar, Slack and email integrations | Done | Written | Tools > Connections: calendar feed address and a .ics file. Updated when the button is pressed, not in the background. |
 | K01 | End-to-end encryption of synced content | Done | Written | Tools > End-to-end encryption. Needs a development build because the key derivation is native. Not run. |
 | K02 | Locked notes (passcode / biometric) | Done | Written | Passcode lock per note, optional fingerprint or face, relocks after a minute in the background. Not run on a phone. |
@@ -134,7 +134,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | L02 | Keyboard shortcuts with in-app cheat sheet | Done | Written | Phone has no shortcut keys to learn; Tools > Help and gestures lists what the controls and typing patterns do. |
 | L03 | Accessibility: screen reader, focus, reduced motion, touch targets | In progress | Written | Buttons and rows carry labels and roles, 44 pt targets, status messages are announced. A person must still do a TalkBack / VoiceOver pass on a device. |
 | L04 | Localisation | In progress | Written | More > Language: English, Spanish, Hindi, Arabic for the main buttons and menus (machine translations, not reviewed by a native speaker); Arabic switches to right-to-left after restart. Other screens stay English. |
-| L05 | Installable PWA with offline shell | Done | Not started | Web-only (installable PWA); not applicable to a native app. |
+| L05 | Installable PWA with offline shell | Done | Written | Phone version: the app is installed from the store and carries its own code and data, so it opens and works offline. The browser "install" banner is web-only. |
 | L06 | Stylus-first input | Done | Written | Handwriting page ignores a resting palm or second finger and uses pen pressure where the phone reports it. Not tried with a real stylus. |
 | L07 | Multi-window | Done | Written | The phone system's split-screen and the in-app side-by-side pane work. Opening several separate Notecary windows is not offered. |
 | L08 | Onboarding with realistic sample content | Done | Written | Three sample notes on first start in an empty library; test checks their cards work. |

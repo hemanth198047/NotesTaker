@@ -76,4 +76,10 @@ Android needs its location and notification permissions granted when asked; plac
 - **PDF reading and highlights**, **block links**, **search inside attachment text**, **side-by-side reading pane**, **6-second refresh of shared notes**, **server address (More > Server)**.
 - **Crash screen.** If a screen fails, "Something went wrong. Your notes are safe on this phone" with Try again.
 
-Still not built on the phone: plugins and colour themes (J07), the web-only rows J08 and L05, Siri App Intents, an Android widget, an editable second pane, cursor-level co-editing.
+## Added after that (also written, not run on a phone)
+
+- **Second pane is editable** and saves itself. **Colours and themes**, **Plugins** and **Quick capture** are in More.
+- **Plugins** run each in a hidden page with a policy that allows no network, pictures or frames; they start switched off. The page and its limits were checked in Chrome (`tests/e2e/flow_phone_plugin.py`, 9 checks), not inside the phone's own web view.
+- **Android widget** (react-native-android-widget) and **Siri App Shortcuts** (`plugins/withAppShortcuts.js` adds a Swift file). Prebuild runs both plugins, but the Swift file has not been compiled: the first iOS build is its test. Siri phrases: "New note in Notecary", "Search Notecary", "My tasks in Notecary".
+
+Still not built: **cursor-level co-editing (H02)**. The web app has the same limit. It needs a shared-editing engine (Yjs) and a live connection in the web app, the server and the phone together, so it is a separate project, not a phone feature. What exists on both: paragraph-level merge, character-level merge of untouched stretches, a presence count and a 6-second refresh.
