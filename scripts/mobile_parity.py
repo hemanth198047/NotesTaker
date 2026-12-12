@@ -125,6 +125,10 @@ PHONE = {
  'F08': ('Written', 'Unsent changes stay marked in the phone database (shared sync code), so a failed sync loses nothing and is retried. Not yet tested with a real outage.'),
  'D07': ('Written', 'Insert > Query. A query block lists matching notes in the phone editor page (checked in the browser flow); the native Insert menu entry is not run on a phone.'),
  'C11': ('Written', 'Related notes and rollup (count, sum, average, smallest, largest) in Note menu > Properties. Not built: two-way relations. Logic tested.'),
+ 'C13': ('Written', 'Library > Tags > Colour and icon (the same colours and 8 icons as the web). Shown before each tag name as an icon, so never colour-only. Stored on this phone only; the web app does not sync settings either. Logic tested.'),
+ 'J03': ('Written', 'Share to Notecary from other apps: text, links, pictures and files become a note tagged "shared". Needs a development build (share extension). Link only: the page text is not fetched. Logic tested.'),
+ 'G05': ('Written', 'Note menu > Remind me > "When I arrive somewhere": place and radius saved on the note, watched in the background on this phone only. Needs a development build and "always" location. Never run on a device.'),
+ 'J01': ('Written', 'On the phone, sharing a link from a browser saves it as a note (see J03). Cleaned article text and screenshots are not done; the browser extension is the full clipper.'),
  'L01': ('Written', 'Follows the phone\'s light or dark setting.'),
 }
 rows = []

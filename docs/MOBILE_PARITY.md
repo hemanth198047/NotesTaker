@@ -2,7 +2,7 @@
 
 Rule: every web feature gets a row here. A row is only "Verified" after a test or a run proved it, and "Written" means the code exists but nobody has run it on a phone yet.
 
-**138 features.** Verified: 11. Written: 106. Not started: 21.
+**138 features.** Verified: 11. Written: 110. Not started: 17.
 
 | ID | Feature | Web app | Phone app | Note |
 |---|---|---|---|---|
@@ -49,7 +49,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | C10 | Properties (typed metadata) and table/board views | Done | Written | Note menu > Properties: every type, add, rename, change choices, remove. Table and board views are not on the phone yet. Logic tested. |
 | C11 | Relations and rollups | Done | Written | Related notes and rollup (count, sum, average, smallest, largest) in Note menu > Properties. Not built: two-way relations. Logic tested. |
 | C12 | Canvas / whiteboard of notes | Done | Written | Tools > Canvases: view a canvas made on the web and open its notes. Moving cards is not on the phone. |
-| C13 | Tag icons and colours | Done | Not started |  |
+| C13 | Tag icons and colours | Done | Written | Library > Tags > Colour and icon (the same colours and 8 icons as the web). Shown before each tag name as an icon, so never colour-only. Stored on this phone only; the web app does not sync settings either. Logic tested. |
 | C14 | Course dashboard: notes per course, next exam, due cards | Done | Written | Tools > Courses and exams: notes, cards, due now, days to exam per course. |
 | D01 | Full-text search with highlighted snippets and typo tolerance | Done | Verified | The web app's own search index: ranked results, word starts and typos (tested). Highlighted snippets and attachment text are not on the phone yet. |
 | D02 | Filters by notebook, tag, type, colour, date | Done | Written | Filter button: colour, age, and contains checklists, pictures, files, links or code. |
@@ -86,7 +86,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | G02 | Daily notes / journal | Done | Written | Today's daily note from Tools > New from template, or any day from the Calendar. |
 | G03 | Tasks with due date and recurrence | Done | Written | Tools > Tasks: all checklist items, set or clear a date, tick (repeating tasks move to their next date). Logic tested in Node. |
 | G04 | Reminders (time-based) | Done | Written | Remind me in the note menu; local notifications ring with the app closed, no server. Tested: which reminders get scheduled. |
-| G05 | Location reminders | Blocked-web | Not started |  |
+| G05 | Location reminders | Blocked-web | Written | Note menu > Remind me > "When I arrive somewhere": place and radius saved on the note, watched in the background on this phone only. Needs a development build and "always" location. Never run on a device. |
 | G06 | Calendar view of notes, tasks and exams | Done | Written | Tools > Calendar: month grid with notes, tasks due and exams per day. Logic tested in Node. |
 | G07 | Flashcards written inside notes | Done | Written | Cards written in notes are found and reviewed (logic tested in Node). |
 | G08 | Cloze deletions | Done | Written | Cloze cards are found and reviewed; writing one is by typing {{c1::text}} (no select-to-cloze button yet). |
@@ -114,9 +114,9 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | I06 | Open file formats, optional local folder storage | Done | Written | Markdown zip with notebook folders. A folder that stays in sync is not possible on phones; use the zip. |
 | I07 | Scheduled encrypted email backup | Done | Written | Backup by email: address, every N days, send now. Needs a server with mail set up and an unencrypted account. |
 | I08 | Anki deck export (cloze-compatible) | Done | Written | Basic and cloze files for Anki through the share sheet. Logic tested. |
-| J01 | Web clipper (article, simplified, full page, screenshot) | Done | Not started |  |
+| J01 | Web clipper (article, simplified, full page, screenshot) | Done | Written | On the phone, sharing a link from a browser saves it as a note (see J03). Cleaned article text and screenshots are not done; the browser extension is the full clipper. |
 | J02 | Email-to-note | Done | Written | Tools > Connections: private address and allowed senders. |
-| J03 | Share into the app from other apps | Blocked-web | Not started |  |
+| J03 | Share into the app from other apps | Blocked-web | Written | Share to Notecary from other apps: text, links, pictures and files become a note tagged "shared". Needs a development build (share extension). Link only: the page text is not fetched. Logic tested. |
 | J04 | Home-screen widgets | Blocked-web | Not started |  |
 | J05 | Siri / Shortcuts / system automation | Blocked-web | Not started |  |
 | J06 | Public API and webhooks, Zapier/IFTTT | Done | Written | Tools > Connections: access tokens and webhooks. |

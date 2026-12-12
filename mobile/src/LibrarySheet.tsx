@@ -7,6 +7,8 @@ import type { Note, Notebook } from '../../src/domain/types';
 import type { SavedQuery } from '../../src/domain/queries';
 import type { Filter } from './library';
 import { THEME, IS_DARK } from './theme';
+import { glyphFor, swatchHex, SWATCHES, TAG_ICONS, ICON_GLYPH, ICON_NAME } from './tagStyle';
+import type { TagStyle } from '../../src/domain/colors';
 import { Ask, Btn, Confirm, H, Row, Sheet } from './ui';
 
 export interface LibraryActions {
@@ -14,11 +16,11 @@ export interface LibraryActions {
   deleteNotebook(id: string): Promise<string | null>;
   renameTag(from: string, to: string): Promise<void>; removeTag(path: string): Promise<void>;
 }
-type Dlg = { k: 'newNb'; parent: string | null } | { k: 'renameNb'; nb: Notebook } | { k: 'hue'; nb: Notebook } | { k: 'delNb'; nb: Notebook } | { k: 'renameTag'; tag: TagNode } | { k: 'delTag'; tag: TagNode } | null;
+type Dlg = { k: 'newNb'; parent: string | null } | { k: 'renameNb'; nb: Notebook } | { k: 'hue'; nb: Notebook } | { k: 'delNb'; nb: Notebook } | { k: 'renameTag'; tag: TagNode } | { k: 'delTag'; tag: TagNode } | { k: 'styleTag'; tag: TagNode } | null;
 const hueColour = (h: number) => (NOTEBOOK_HUES[h % NOTEBOOK_HUES.length]?.[IS_DARK ? 'dark' : 'light'] ?? THEME.accent);
 
 /** Where notes live: system lists, smart folders, the notebook tree and the tag tree, with the management actions for notebooks and tags. */
-export function LibrarySheet({ notes, notebooks, saved, filter, onPick, onClose, actions }: { notes: Note[]; notebooks: Notebook[]; saved: SavedQuery[]; filter: Filter; onPick: (f: Filter) => void; onClose: () => void; actions: LibraryActions }) {
+export function LibrarySheet({ notes, notebooks, saved, filter, onPick, onClose, actions, tagStyles = {}, onTagStyle }: { tagStyles?: Record<string, TagStyle>; onTagStyle?: (path: string, st: TagStyle | null) => void; notes: Note[]; notebooks: Notebook[]; saved: SavedQuery[]; filter: Filter; onPick: (f: Filter) => void; onClose: () => void; actions: LibraryActions }) {
   const [dlg, setDlg] = useState<Dlg>(null); const [err, setErr] = useState(''); const [open, setOpen] = useState<Record<string, boolean>>({});
   const live = useMemo(() => notes.filter((n) => n.state === 'active'), [notes]);
   const tree = useMemo(() => buildNotebookTree(notebooks), [notebooks]); const tags = useMemo(() => buildTagTree(live), [live]);
@@ -40,9 +42,9 @@ export function LibrarySheet({ notes, notebooks, saved, filter, onPick, onClose,
     {x.children.map(nbRow)}</View>;
   const tagRow = (t: TagNode, depth = 0): React.ReactNode => <View key={t.path}>
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: depth * 16 }}>
-      <View style={{ flex: 1 }}><Row label={`Tag ${t.path}, ${t.count} notes`} selected={same({ kind: 'tag', path: t.path })} onPress={() => pick({ kind: 'tag', path: t.path })}><Text style={{ color: THEME.accent }}>#</Text><Text style={{ color: THEME.ink, fontSize: 16, flex: 1 }}>{t.name}</Text><Text style={{ color: THEME.muted }}>{t.count}</Text></Row></View>
+      <View style={{ flex: 1 }}><Row label={`Tag ${t.path}, ${t.count} notes`} selected={same({ kind: 'tag', path: t.path })} onPress={() => pick({ kind: 'tag', path: t.path })}><Text accessibilityElementsHidden style={{ color: swatchHex(tagStyles[t.path]?.color ?? null, IS_DARK) ?? THEME.accent, fontWeight: '700' }}>{glyphFor(tagStyles[t.path])}</Text><Text style={{ color: THEME.ink, fontSize: 16, flex: 1 }}>{t.name}</Text><Text style={{ color: THEME.muted }}>{t.count}</Text></Row></View>
       <Btn small kind="quiet" label={`Actions for tag ${t.path}`} onPress={() => setOpen({ ...open, [`t:${t.path}`]: !open[`t:${t.path}`] })} /></View>
-    {open[`t:${t.path}`] && <View style={{ flexDirection: 'row', gap: 8, paddingLeft: depth * 16 + 22, paddingVertical: 6 }}><Btn small kind="quiet" label="Rename or move" onPress={() => setDlg({ k: 'renameTag', tag: t })} /><Btn small kind="danger" label="Remove tag" onPress={() => setDlg({ k: 'delTag', tag: t })} /></View>}
+    {open[`t:${t.path}`] && <View style={{ flexDirection: 'row', gap: 8, paddingLeft: depth * 16 + 22, paddingVertical: 6 }}><Btn small kind="quiet" label="Rename or move" onPress={() => setDlg({ k: 'renameTag', tag: t })} />{onTagStyle && <Btn small kind="quiet" label="Colour and icon" onPress={() => setDlg({ k: 'styleTag', tag: t })} />}<Btn small kind="danger" label="Remove tag" onPress={() => setDlg({ k: 'delTag', tag: t })} /></View>}
     {t.children.map((c) => tagRow(c, depth + 1))}</View>;
 
   return <Sheet title="Library" onClose={onClose}>
@@ -59,6 +61,10 @@ export function LibrarySheet({ notes, notebooks, saved, filter, onPick, onClose,
     {dlg?.k === 'hue' && <Sheet title={`Colour for ${dlg.nb.name}`} onClose={() => setDlg(null)}>{NOTEBOOK_HUES.map((h, i) => <Row key={h.name} label={h.name} selected={dlg.nb.hue === i} onPress={() => run(actions.saveNotebook(dlg.nb, dlg.nb.name, i))}><View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: hueColour(i) }} /><Text style={{ color: THEME.ink, fontSize: 16 }}>{h.name}</Text></Row>)}</Sheet>}
     {dlg?.k === 'delNb' && <Confirm title={`Delete “${dlg.nb.name}”?`} body="Its notes and sub-notebooks are not deleted: they move up one level." action="Delete notebook" onCancel={() => setDlg(null)} onDone={() => run(actions.deleteNotebook(dlg.nb.id))} />}
     {dlg?.k === 'renameTag' && <Ask title={`Rename or move #${dlg.tag.path}`} initial={dlg.tag.path} placeholder="For example science/chem" action="Save" onCancel={() => setDlg(null)} onDone={(v) => { void actions.renameTag(dlg.tag.path, v); setDlg(null); }} />}
+    {dlg?.k === 'styleTag' && onTagStyle && (() => { const cur = tagStyles[dlg.tag.path] ?? { color: null, icon: null }; const set = (st: TagStyle) => onTagStyle(dlg.tag.path, st); return <Sheet title={`#${dlg.tag.path}`} onClose={() => setDlg(null)}>
+      <H>Colour</H><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}><Text accessibilityRole="button" accessibilityState={{ selected: !cur.color }} onPress={() => set({ ...cur, color: null })} style={{ padding: 10, color: THEME.ink }}>None</Text>{SWATCHES.map((sw) => <Text key={sw.id} accessibilityRole="button" accessibilityLabel={sw.name} accessibilityState={{ selected: cur.color === sw.id }} onPress={() => set({ ...cur, color: sw.id })} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: IS_DARK ? sw.dark : sw.light, borderWidth: cur.color === sw.id ? 3 : 0, borderColor: THEME.ink, textAlign: 'center', textAlignVertical: 'center', color: '#fff', overflow: 'hidden' }}>{cur.color === sw.id ? '✓' : ''}</Text>)}</View>
+      <H>Icon</H><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}><Text accessibilityRole="button" accessibilityLabel="No icon" accessibilityState={{ selected: !cur.icon }} onPress={() => set({ ...cur, icon: null })} style={{ padding: 10, color: THEME.ink, fontWeight: !cur.icon ? '700' : '400' }}>#</Text>{TAG_ICONS.map((ic) => <Text key={ic} accessibilityRole="button" accessibilityLabel={ICON_NAME[ic]} accessibilityState={{ selected: cur.icon === ic }} onPress={() => set({ ...cur, icon: ic })} style={{ padding: 10, fontSize: 20, color: THEME.ink, fontWeight: cur.icon === ic ? '800' : '400', borderBottomWidth: cur.icon === ic ? 2 : 0, borderColor: THEME.accent }}>{ICON_GLYPH[ic]}</Text>)}</View>
+      <View style={{ marginTop: 12, alignItems: 'flex-start' }}><Btn kind="quiet" label="Done" onPress={() => setDlg(null)} /></View></Sheet>; })()}
     {dlg?.k === 'delTag' && <Confirm title={`Remove #${dlg.tag.path}?`} body={`It is taken off ${dlg.tag.count} note${dlg.tag.count === 1 ? '' : 's'}, along with any tags under it. The notes stay.`} action="Remove tag" onCancel={() => setDlg(null)} onDone={() => { void actions.removeTag(dlg.tag.path); setDlg(null); }} />}
   </Sheet>;
 }

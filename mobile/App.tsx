@@ -13,11 +13,18 @@ import { cleanSavedQueries, type SavedQuery } from '../src/domain/queries';
 import { cleanDefs, withField, type PropDef } from '../src/domain/props';
 import { LibrarySheet, type LibraryActions } from './src/LibrarySheet';
 import * as reminders from './src/reminders';
+import { syncGeofences } from './src/geofence';
 import { embedNotes } from './src/embedData';
 import { sampleNotes } from './src/sample';
 import { syncMessage, RETRY_MS, isOffline } from './src/connection';
 import { MoreSheet } from './src/screens/More';
 import { AiSheet } from './src/screens/Ai';
+import { loadStyles, saveStyles, withStyle, moveStyles } from './src/tagStyle';
+import type { TagStyle } from '../src/domain/colors';
+import { useShareIntent } from 'expo-share-intent';
+import { noteForShare } from './src/shareIn';
+import { addFromUri } from './src/files';
+import { nodeFor, appendNode } from './src/media';
 import { PropertiesSheet } from './src/screens/Props';
 import { ExportNoteSheet } from './src/screens/Transfer';
 import { RemindSheet } from './src/screens/Connections';
@@ -61,8 +68,20 @@ export default function App() {
   const reload = useCallback(async () => { const r = repoRef.current; if (!r) return; setNotes(await r.allNotes()); setNotebooks(await r.allNotebooks()); setSaved(cleanSavedQueries(await r.getSetting<unknown>('savedQueries', []))); setDefs(cleanDefs((await r.getSetting<{ defs?: unknown }>('propdefs', {}))?.defs)); }, []);
   // Locked notes close again after a minute in the background (L), reminders are rescheduled whenever notes change (G04).
   useEffect(() => { let left = 0; const sub = AppState.addEventListener('change', (st) => { if (st !== 'active') left = Date.now(); else if (left && Date.now() - left > 60_000) { locks.forgetAll(); setRev((r) => r + 1); left = 0; } }); return () => sub.remove(); }, []);
+  // Something shared from another app becomes a note (J03).
+  const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
+  useEffect(() => {
+    if (!hasShareIntent || !repoRef.current || screen.name === 'loading' || screen.name === 'setup') return;
+    void (async () => {
+      const r = noteForShare({ type: shareIntent.type, text: shareIntent.text, webUrl: shareIntent.webUrl, title: shareIntent.meta?.title, files: (shareIntent.files ?? []).map((f) => ({ ...f })) }, deviceRef.current);
+      resetShareIntent(); if (!r) { setStatus('Nothing to save from that share.'); return; }
+      let note = r.note; const repo = repoRef.current!; let skipped = 0;
+      for (const f of r.files.slice(0, 20)) { const a = await addFromUri(repo, note.id, { uri: f.path.startsWith('file:') ? f.path : `file://${f.path}`, name: f.fileName, mime: f.mimeType, w: f.width ?? undefined, h: f.height ?? undefined, duration: f.duration ?? undefined }); if (a.ok) note = { ...note, doc: appendNode(note.doc, nodeFor(a.meta)) }; else skipped++; }
+      await repo.putNote(note); await reload(); setStatus(skipped ? `Saved. ${skipped} file${skipped === 1 ? '' : 's'} could not be added.` : 'Saved from the share.'); setScreen({ name: 'note', id: note.id } as never);
+    })();
+  }, [hasShareIntent]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { reminders.setup(); const sub = reminders.onTap((id) => setScreen({ name: 'note', id } as never)); return () => sub.remove(); }, []);
-  useEffect(() => { if (screen.name !== 'loading' && screen.name !== 'setup') void reminders.syncReminders(notes).catch(() => 0); }, [notes]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (screen.name !== 'loading' && screen.name !== 'setup') void reminders.syncReminders(notes).catch(() => 0); void syncGeofences(notes).catch(() => 0); }, [notes]); // eslint-disable-line react-hooks/exhaustive-deps
   const sync = useCallback(async () => {
     const d = depsRef.current; if (!d) return; setBusy(true); setStatus('Syncing…');
     try { const r = await syncOnce(d); await reload(); setStatus(r && typeof r === 'object' && 'conflicts' in r && (r as { conflicts: number }).conflicts ? 'Synced; some edits were kept as copies' : 'Up to date'); }
@@ -136,6 +155,7 @@ function Setup({ onDone, onLocal, repo }: { onDone: (server: string) => Promise<
 const filterName = (f: Filter, notebooks: Notebook[], saved: SavedQuery[]) => f.kind === 'notebook' ? (notebooks.find((b) => b.id === f.id)?.name ?? 'Notebook') : f.kind === 'tag' ? `#${f.path}` : f.kind === 'smart' ? (saved.find((q) => q.id === f.id)?.name ?? 'Smart folder') : ({ all: 'All notes', favorites: 'Favorites', archive: 'Archive', trash: 'Trash', search: 'Search' } as const)[f.kind];
 
 function ListScreen({ notes, notebooks, saved, index, filter, setFilter, actions, status, busy, onSync, ctx, onOpen, onNew, onSignOut }: { ctx: () => Ctx; notes: Note[]; notebooks: Notebook[]; saved: SavedQuery[]; index: SearchIndex; filter: Filter; setFilter: (f: Filter) => void; actions: LibraryActions; status: string; busy: boolean; onSync: () => void; onOpen: (id: string) => void; onNew: (nb: string | null) => void; onSignOut: () => void }) {
+  const [tagStyles, setTagStyles] = useState<Record<string, TagStyle>>({}); useEffect(() => { void loadStyles(ctx().repo).then(setTagStyles); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [q, setQ] = useState(''); const [lib, setLib] = useState(false); const [more, setMore] = useState(false); const [lf, setLf] = useState<ListFilter>(NO_FILTER); const [filt, setFilt] = useState(false);
   const [density, setDensity] = useState<Density>('comfortable'); const [sel, setSel] = useState<Set<string> | null>(null); const [bulkAsk, setBulkAsk] = useState<null | 'tag' | 'move' | 'trash'>(null);
   useEffect(() => { void ctx().repo.getSetting<unknown>('listView', 'comfortable').then((v) => setDensity(cleanDensity(v))); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -165,7 +185,7 @@ function ListScreen({ notes, notebooks, saved, index, filter, setFilter, actions
         <Text style={st.cardTitle} numberOfLines={1}>{item.pinned ? '📌 ' : ''}{item.favorite ? '★ ' : ''}{item.title || 'Untitled note'}</Text>{density !== 'compact' && <Text style={st.cardBody} numberOfLines={density === 'cards' ? 5 : 2}>{item.text || 'Empty note'}</Text>}
         {item.tags.length > 0 && <Text style={st.tags} numberOfLines={1}>{item.tags.map((t) => `#${t}`).join('  ')}</Text>}</Pressable>} />
     <View style={st.fab}><Button label="New note" onPress={() => onNew(newIn)} /></View>
-    {lib && <LibrarySheet notes={notes} notebooks={notebooks} saved={saved} filter={filter} onPick={setFilter} onClose={() => setLib(false)} actions={actions} />}
+    {lib && <LibrarySheet notes={notes} notebooks={notebooks} saved={saved} filter={filter} onPick={setFilter} onClose={() => setLib(false)} actions={{ ...actions, renameTag: async (a, b) => { await actions.renameTag(a, b); const n = moveStyles(tagStyles, a, b.replace(/^#/, '').trim().toLowerCase()); setTagStyles(n); await saveStyles(ctx().repo, n); } }} tagStyles={tagStyles} onTagStyle={(path, st) => { const next = withStyle(tagStyles, path, st); setTagStyles(next); void saveStyles(ctx().repo, next); }} />}
     {filt && <FilterSheet c={ctx()} value={lf} onChange={setLf} onClose={() => setFilt(false)} />}
     {bulkAsk === 'tag' && <Ask title="Add which tag to the selected notes?" action="Add tag" placeholder="e.g. exam/biology" onDone={(v) => doBulk({ kind: 'tag', tag: v.trim().replace(/^#/, '') })} onCancel={() => setBulkAsk(null)} />}
     {bulkAsk === 'trash' && sel && <Confirm title={`Move ${sel.size} notes to trash?`} body="They stay in Trash for 30 days and can be restored." action="Move to trash" onDone={() => doBulk({ kind: 'trash' })} onCancel={() => setBulkAsk(null)} />}

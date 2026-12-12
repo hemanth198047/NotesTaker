@@ -10,6 +10,9 @@ import { presetTimes, reminderOf, upcomingReminders, withReminder } from '../../
 import { displayTitle } from '../../../src/domain/notes';
 import * as reminders from '../reminders';
 import { shareFile } from './Transfer';
+import * as Location from 'expo-location';
+import { placeOf, withPlace, RADII } from '../geo';
+import { syncGeofences } from '../geofence';
 
 const err = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 const fmt = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -62,11 +65,29 @@ export function RemindSheet({ c, note, onClose }: { c: Ctx; note: Note | null; o
     await c.save({ ...n, properties: withReminder(n, at), updatedAt: Date.now() }); const fresh = c.notes.map((x) => x.id === n.id ? { ...x, properties: withReminder(x, at) } : x);
     const count = await reminders.syncReminders(fresh); setMsg(at === null ? 'Reminder removed.' : count ? `Reminder set for ${fmt(at)}.` : 'Saved, but this phone is not allowing notifications. Turn them on in Settings.');
   };
+  const [radius, setRadius] = useState<number>(200); const [pname, setPname] = useState('');
+  const place = note ? placeOf(note) : null;
+  const setPlace = async (n: Note, p: { lat: number; lng: number; r: number; name: string } | null) => {
+    await c.save({ ...n, properties: withPlace(n, p), updatedAt: Date.now() });
+    const fresh = c.notes.map((x) => (x.id === n.id ? { ...x, state: 'active' as const, properties: withPlace(x, p) } : x));
+    const r = await syncGeofences(fresh, true).catch(() => 'unavailable' as const);
+    setMsg(p === null ? 'Place reminder removed.' : r === 'ok' ? `You'll get a reminder when you arrive${p.name ? ` at ${p.name}` : ''}.` : r === 'denied-background' ? 'Saved, but it only works with location allowed "all the time". Change that in Settings.' : r === 'denied-foreground' ? 'Saved, but location is not allowed for Notecary.' : 'Saved, but this phone or build cannot watch places in the background.');
+  };
+  const here = async (n: Note) => {
+    try { const fg = await Location.requestForegroundPermissionsAsync(); if (!fg.granted) { setMsg('Location is not allowed for Notecary.'); return; }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }); await setPlace(n, { lat: pos.coords.latitude, lng: pos.coords.longitude, r: radius, name: pname.trim() });
+    } catch (e) { setMsg(err(e)); }
+  };
   return <Sheet title={note ? 'Remind me' : 'Reminders'} onClose={onClose}>
     {note && <>
       <Text style={s.muted}>{cur && !cur.done ? `Set for ${fmt(cur.at)}.` : 'No reminder on this note.'} The phone rings even when the app is closed.</Text>
       {presetTimes(now).map((p) => <Row key={p.label} label={`${p.label}, ${fmt(p.at)}`} onPress={() => void set(note, p.at)}><View style={{ flex: 1 }}><Text style={s.rowText}>{p.label}</Text><Text style={s.muted}>{fmt(p.at)}</Text></View></Row>)}
       {cur && <View style={{ marginTop: 8, alignItems: 'flex-start' }}><Btn kind="danger" label="Remove reminder" onPress={() => void set(note, null)} /></View>}</>}
+    {note && <><H>When I arrive somewhere</H>
+      <Text style={s.muted}>{place ? `Set for ${place.name || 'a place'} (${place.r} m around ${place.lat.toFixed(4)}, ${place.lng.toFixed(4)}).` : 'Stand where you want the reminder, then tap the button. Needs location allowed all the time; it stays on this phone.'}</Text>
+      <TextInput value={pname} onChangeText={setPname} placeholder="Name of the place (optional)" placeholderTextColor={THEME.muted} style={s.input} accessibilityLabel="Name of the place" />
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>{RADII.map((r) => <Btn key={r} small kind={radius === r ? 'primary' : 'quiet'} label={r >= 1000 ? `${r / 1000} km` : `${r} m`} onPress={() => setRadius(r)} />)}</View>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' }}><Btn label="Use where I am now" onPress={() => void here(note)} />{place && <Btn kind="danger" label="Remove place" onPress={() => void setPlace(note, null)} />}</View></>}
     <H>Coming up</H>
     {up.length === 0 ? <Text style={s.muted}>Nothing scheduled.</Text> : up.slice(0, 20).map((n) => <Row key={n.id} label={`${displayTitle(n)}, ${fmt(reminderOf(n)!.at)}`} onPress={() => c.open(n.id)}><View style={{ flex: 1 }}><Text style={s.rowText} numberOfLines={1}>{n.lock ? 'A locked note' : displayTitle(n) || 'Untitled'}</Text><Text style={s.muted}>{fmt(reminderOf(n)!.at)}</Text></View></Row>)}
     {msg ? <Text accessibilityLiveRegion="polite" style={[s.muted, { marginTop: 10 }]}>{msg}</Text> : null}

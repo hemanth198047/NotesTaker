@@ -50,7 +50,9 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Notecary tags a note with where you are only when you tap Tag place."
+          "locationWhenInUsePermission": "Notecary tags a note with where you are when you tap Tag place, and sets a place reminder.",
+          "locationAlwaysAndWhenInUsePermission": "Notecary needs location all the time to remind you when you arrive at a place you chose for a note. Nothing is sent anywhere.",
+          "isAndroidBackgroundLocationEnabled": true
         }
       ],
       "expo-video",
@@ -63,7 +65,27 @@
           "faceIDPermission": "Notecary uses Face ID to open your locked notes."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-share-intent",
+        {
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+            "NSExtensionActivationSupportsWebPageWithMaxCount": 1,
+            "NSExtensionActivationSupportsText": true,
+            "NSExtensionActivationSupportsImageWithMaxCount": 10,
+            "NSExtensionActivationSupportsFileWithMaxCount": 1
+          },
+          "androidIntentFilters": [
+            "text/*",
+            "image/*",
+            "application/pdf"
+          ],
+          "androidMultiIntentFilters": [
+            "image/*"
+          ]
+        }
+      ]
     ]
   }
 }
