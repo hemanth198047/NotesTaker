@@ -111,13 +111,14 @@ function receive(raw: string) {
   const m = JSON.parse(raw) as { t: string; [k: string]: unknown };
   if (m.t === 'init') {
     document.documentElement.dataset.theme = m.theme === 'dark' ? 'dark' : 'light';
-    store.set((s) => ({ ...s, notes: (m.notes ?? {}) as never, files: (m.files ?? {}) as never }));
+    store.set((s) => ({ ...s, notes: (m.notes ?? {}) as never, files: (m.files ?? {}) as never, propDefs: (m.propDefs ?? []) as never, notebooks: Object.fromEntries(((m.notebooks ?? []) as { id: string }[]).map((b) => [b.id, b])) as never }));
     create(m.doc as PMNode, m.editable !== false);
   } else if (m.t === 'cmd') run(m.cmd as Cmd);
   else if (m.t === 'reading') { const r = m.reading as { font: string; size: number; width: number }; const st = document.documentElement.style; st.setProperty('--reading-font', r.font); st.setProperty('--reading-size', `${r.size}px`); st.setProperty('--reading-width', `${r.width}px`); root.style.fontFamily = r.font; root.style.fontSize = `${r.size}px`; root.style.maxWidth = r.width ? `${r.width}px` : 'none'; root.style.margin = '0 auto'; }
   else if (m.t === 'theme') document.documentElement.dataset.theme = m.theme === 'dark' ? 'dark' : 'light';
   else if (m.t === 'file') setFileUrl(String(m.id), String(m.url));
   else if (m.t === 'files') store.set((s) => ({ ...s, files: (m.files ?? {}) as never }));
+  else if (m.t === 'meta') store.set((s) => ({ ...s, propDefs: (m.propDefs ?? []) as never, notebooks: Object.fromEntries(((m.notebooks ?? []) as { id: string }[]).map((b) => [b.id, b])) as never }));
   else if (m.t === 'notes') store.set((s) => ({ ...s, notes: (m.notes ?? {}) as never }));
 }
 // the web editor opens a linked note by changing the address; on the phone that becomes a message

@@ -56,6 +56,13 @@ async def main():
         ok('a trashed note opens read-only', await pg.locator('.prose[contenteditable="false"]').count() == 1)
         ok('no page errors', not errs)
         if errs: print(errs[:3])
+        # embedded query reads the notes and property definitions the phone sends (D07)
+        N = lambda i, title, st: {'id': i, 'title': title, 'state': 'active', 'tags': ['bio'], 'text': title, 'notebookId': None, 'properties': {'fields': {'p1': st}}, 'createdAt': 1, 'updatedAt': 1, 'doc': {'type': 'doc', 'content': []}}
+        await send({'t': 'meta', 'propDefs': [{'id': 'p1', 'name': 'Status', 'type': 'select', 'options': ['Doing', 'Done']}], 'notebooks': []})
+        await send({'t': 'notes', 'notes': {'a1': N('a1', 'Genetics', 'Doing'), 'a2': N('a2', 'Ecology', 'Done')}})
+        await send({'t': 'cmd', 'cmd': {'name': 'insertNode', 'arg': {'type': 'queryBlock', 'attrs': {'q': 'Status=Doing'}}}}); await pg.wait_for_timeout(500)
+        qt = await pg.locator('.query-node').inner_text() if await pg.locator('.query-node').count() else ''
+        ok('an embedded query lists only the matching notes', 'Genetics' in qt and 'Ecology' not in qt)
         await b.close()
     failed = [n for n, c in res if not c]; print(f'{len(res) - len(failed)}/{len(res)} passed')
     if failed: print('FAILED:', failed); sys.exit(1)

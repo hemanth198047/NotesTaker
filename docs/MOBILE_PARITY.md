@@ -2,7 +2,7 @@
 
 Rule: every web feature gets a row here. A row is only "Verified" after a test or a run proved it, and "Written" means the code exists but nobody has run it on a phone yet.
 
-**138 features.** Verified: 11. Written: 104. Not started: 23.
+**138 features.** Verified: 11. Written: 105. Not started: 22.
 
 | ID | Feature | Web app | Phone app | Note |
 |---|---|---|---|---|
@@ -57,7 +57,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | D04 | Quick switcher and command palette | Done | Written | Tools > Go to note: prefix, word-start and tag matching. Logic tested in Node. |
 | D05 | Search inside attachments (PDF, images via OCR, audio transcripts) | Done | Not started |  |
 | D06 | Handwriting search | Done | Written | Handwriting can be read into text and put in the note. Searching inside handwriting is not on the phone yet. |
-| D07 | Queries embedded in notes | Done | Not started |  |
+| D07 | Queries embedded in notes | Done | Written | Insert > Query. A query block lists matching notes in the phone editor page (checked in the browser flow); the native Insert menu entry is not run on a phone. |
 | D08 | Find within a note | Done | Written | Note tools > Find in note, with count and next/previous. |
 | E01 | Images in notes (paste, drop, camera) | Done | Written | Attach > Take a photo / Choose pictures; shrunk to 2048 px; shown in the note (editor page loads them as data addresses). Pasting is not applicable on a phone. |
 | E02 | File attachments and PDF viewing | Done | Written | Attach > Attach files; opening a PDF or any file hands it to another app. Reading a PDF inside Notecary is not on the phone yet. |

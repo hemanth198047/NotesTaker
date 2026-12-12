@@ -51,3 +51,12 @@ describe('first-run samples', () => {
     expect(cardsFrom(ns, {} as never).length).toBeGreaterThanOrEqual(2);
   });
 });
+import { embedNotes } from '../mobile/src/embedData';
+describe('what the editor page is told about notes', () => {
+  it('gives queries what they need, hides locked notes and leaves out huge ones', () => {
+    const a = { ...createNote({ deviceId: 'd', title: 'A' }), text: 'x'.repeat(5000), tags: ['t'] }; const l = { ...createNote({ deviceId: 'd', title: 'Secret' }), text: 'private', tags: ['s'], lock: { v: 1 } as never };
+    const big = { ...createNote({ deviceId: 'd', title: 'Big' }), doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'y'.repeat(250_000) }] }] } as never };
+    const m = embedNotes([a, l, big]) as Record<string, { text: string; tags: string[]; doc: { content: unknown[] } }>;
+    expect(m[a.id].text.length).toBe(3000); expect(m[a.id].tags).toEqual(['t']); expect(m[l.id].text).toBe(''); expect(m[l.id].tags).toEqual([]); expect(m[big.id].doc.content).toEqual([]);
+  });
+});

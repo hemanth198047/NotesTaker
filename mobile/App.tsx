@@ -13,6 +13,7 @@ import { cleanSavedQueries, type SavedQuery } from '../src/domain/queries';
 import { cleanDefs, withField, type PropDef } from '../src/domain/props';
 import { LibrarySheet, type LibraryActions } from './src/LibrarySheet';
 import * as reminders from './src/reminders';
+import { embedNotes } from './src/embedData';
 import { sampleNotes } from './src/sample';
 import { syncMessage, RETRY_MS, isOffline } from './src/connection';
 import { MoreSheet } from './src/screens/More';
@@ -186,7 +187,7 @@ function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload,
   const insertNode = (n: PMNode) => { editor.current?.cmd('insertNode', n); void loadFiles(); };
   const insertText = (t: string) => editor.current?.cmd('insertText', t);
   useEffect(() => { (async () => { setReading(cleanReading(await repo.getSetting<unknown>('reading', null))); const d = await repo.getSetting<number>('versionRetentionDays', 30); setRetention(typeof d === 'number' ? d : 30); })(); }, [repo]);
-  const known = useMemo(() => Object.fromEntries(notes.map((n) => [n.id, { id: n.id, title: n.title, state: n.state }])), [notes]);
+  const known = useMemo(() => embedNotes(notes), [notes]);
   const save = useCallback(async (patch?: Partial<Note>) => {
     const n = noteRef.current; const doc = docRef.current; if (!n || !doc) return;
     if (n.lock) { const r = await locks.reseal(n, { title: titleRef.current, doc }, device); if (r) { await repo.putNote(r); noteRef.current = r; setDirty(false); setSaved('Saved (locked)'); } else setSaved('Could not save: unlock the note again.'); return; }
@@ -210,7 +211,7 @@ function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload,
     {find.on && <FindBar ed={editor} count={find.count} index={find.index} onClose={() => setFind({ on: false, count: 0, index: -1 })} />}
     {locked && !locks.isOpen(id) ? <UnlockPane note={note} onOpened={remount} /> : <>
       <TextInput style={[st.titleInput, { paddingHorizontal: 16 }]} value={title} editable={!trashed} onChangeText={(t) => { setTitle(t); setDirty(true); }} placeholder="Title" placeholderTextColor={THEME.muted} accessibilityLabel="Note title" />
-      <View style={{ flex: 1, paddingHorizontal: 12 }}><EditorView ref={editor} doc={docRef.current} editable={!trashed} notes={known} fileMeta={fileMeta} onNeedFile={async (fid) => { const u = await dataUrlOf(repo, fid); if (u) editor.current?.file(fid, u); }} onCursor={(st0) => { startFlag.current = st0; }} reading={reading} hideBar={focus} onFind={(count, index) => setFind((f) => ({ ...f, count, index }))} onFootnotes={setFns} onSelection={setSel}
+      <View style={{ flex: 1, paddingHorizontal: 12 }}><EditorView ref={editor} propDefs={defs} notebooks={notebooks} doc={docRef.current} editable={!trashed} notes={known} fileMeta={fileMeta} onNeedFile={async (fid) => { const u = await dataUrlOf(repo, fid); if (u) editor.current?.file(fid, u); }} onCursor={(st0) => { startFlag.current = st0; }} reading={reading} hideBar={focus} onFind={(count, index) => setFind((f) => ({ ...f, count, index }))} onFootnotes={setFns} onSelection={setSel}
         onDoc={(d, _t, w) => { docRef.current = d; setWords(w); setDirty(true); audio.current?.onDoc(d); }} onOpenNote={(nid) => leave(() => onOpen(nid))} /></View></>}
   </KeyboardAvoidingView>
 
