@@ -128,7 +128,7 @@ async def main():
         # backup round trip
         await pg.get_by_role('button', name='Settings').first.click(); await pg.wait_for_timeout(300)
         async with pg.expect_download() as dl:
-            await pg.get_by_role('button', name='Download').first.click()
+            await pg.get_by_role('button', name='Download', exact=True).first.click()
         bpath = await (await dl.value).path()
         data = json.load(open(bpath, encoding='utf-8'))
         ok('backup contains saved queries', len(data.get('savedQueries', [])) == 2)

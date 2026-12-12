@@ -27,6 +27,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { requestWidgetUpdate } from 'react-native-android-widget';
 import { WIDGET_KEY, TodayView } from './src/widgets/androidWidget';
 import { QUICK_CAPTURE_KEY } from './src/screens/QuickCapture';
+import type { LiveConfig, LiveInfo } from './src/EditorView';
 import { PluginsSheet } from './src/screens/Plugins';
 import { SidePane } from './src/screens/SidePane';
 import { ErrorBoundary } from './src/ErrorBoundary';
@@ -64,7 +65,7 @@ import type { Version } from '../src/domain/versions';
 import { DetailsSheet } from './src/DetailsSheet';
 import { listFor, planSaveNotebook, planDeleteNotebook, planRenameTag, planRemoveTag, touch, withDoc, copyOf, type Filter } from './src/library';
 import { newId } from '../src/domain/ids';
-import { signIn, syncOnce, SyncError, type SyncDeps } from '../src/sync/engine';
+import { signIn, syncOnce, SyncError, spacesList, type SyncDeps } from '../src/sync/engine';
 
 type Screen = { name: 'loading' } | { name: 'setup' } | { name: 'list' } | { name: 'note'; id: string };
 const deviceIdOf = async (repo: Repo) => { let d = await repo.getMeta<string>('deviceId'); if (!d) { d = newId(); await repo.setMeta('deviceId', d); } return d; };
@@ -256,10 +257,24 @@ function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload,
   dirtyRef.current = dirty;
   // A note in a shared notebook: look for other people's changes every 6 seconds and show them when nothing here is unsaved (H02).
   const shared = !!(note?.notebookId && notebooks.find((b) => b.id === note.notebookId)?.spaceId);
+  // H02: edit together with the others, with their cursors. The phone app holds the connection; the editor page does the shared editing.
+  const [liveCfg, setLiveCfg] = useState<LiveConfig | null>(null); const [liveInfo, setLiveInfo] = useState<LiveInfo>({ mode: 'none', status: 'offline', writer: false, others: [] });
+  const spaceId = note?.notebookId ? notebooks.find((b) => b.id === note.notebookId)?.spaceId ?? '' : '';
+  useEffect(() => {
+    setLiveCfg(null); setLiveInfo({ mode: 'none', status: 'offline', writer: false, others: [] }); if (!spaceId || locked || trashed || !ctx().deps) return; let stop = false;
+    void (async () => { try {
+      const d = ctx().deps!; const mine = (await spacesList(d)).find((x) => x.id === spaceId); if (stop || !mine || (mine.role !== 'owner' && mine.role !== 'edit')) return;
+      const acc = await repo.sync.get<{ token: string }>('account'); if (stop || !acc?.token || !d.base) return;
+      setLiveCfg({ url: `${d.base.replace(/^http/, 'ws')}/api/live`, token: acc.token, space: spaceId, note: id });
+    } catch { /* no connection: the ordinary editor */ } })();
+    return () => { stop = true; };
+  }, [spaceId, locked, trashed, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const liveOn = liveInfo.mode === 'live'; const liveRef = useRef(false); liveRef.current = liveOn;
   useEffect(() => {
     if (!shared || locked || trashed) return; let stop = false;
     const t = setInterval(async () => {
       if (stop || dirtyRef.current || !ctx().deps) return;
+      if (liveRef.current) { try { await ctx().sync(); } catch { /* offline */ } return; } // being edited live: the editor already has the others' changes
       try { await ctx().sync(); const fresh = await repo.getNote(id); if (stop || dirtyRef.current || !fresh || !noteRef.current) return; if (laterChange(noteRef.current, fresh)) { noteRef.current = fresh; await reload(); remount(); } } catch { /* offline: try again next time */ }
     }, SHARED_POLL_MS);
     return () => { stop = true; clearInterval(t); };
@@ -274,8 +289,12 @@ function NoteScreen({ remount, id, repo, device, notes, notebooks, defs, reload,
     {find.on && <FindBar ed={editor} count={find.count} index={find.index} onClose={() => setFind({ on: false, count: 0, index: -1 })} />}
     {locked && !locks.isOpen(id) ? <UnlockPane note={note} onOpened={remount} /> : <>
       <TextInput style={[st.titleInput, { paddingHorizontal: 16 }]} value={title} editable={!trashed} onChangeText={(t) => { setTitle(t); setDirty(true); }} placeholder="Title" placeholderTextColor={THEME.muted} accessibilityLabel="Note title" />
-      <View style={{ flex: 1, flexDirection: 'row' }}><View style={{ flex: 1, paddingHorizontal: 12 }}><EditorView ref={editor} propDefs={defs} notebooks={notebooks} doc={docRef.current} editable={!trashed} notes={known} fileMeta={fileMeta} onNeedFile={async (fid) => { const u = await dataUrlOf(repo, fid); if (u) editor.current?.file(fid, u); }} onCursor={(st0) => { startFlag.current = st0; }} reading={reading} hideBar={focus} onFind={(count, index) => setFind((f) => ({ ...f, count, index }))} onFootnotes={setFns} onSelection={setSel}
-        onDoc={(d, _t, w) => { docRef.current = d; setWords(w); setDirty(true); audio.current?.onDoc(d); }} onOpenNote={(nid) => leave(() => onOpen(nid))} /></View>{sideNote && wide && <SidePane repo={repo} device={device} note={sideNote} known={known} defs={defs} notebooks={notebooks} onSwap={() => leave(() => onOpen(sideNote.id))} onClose={() => setSideId(null)} onOpen={(nid) => setSideId(nid)} onSaved={() => void reload()} />}</View></>}
+      {liveInfo.mode === 'deciding' ? <View style={{ paddingHorizontal: 12, paddingVertical: 4 }} accessibilityLiveRegion="polite"><Text style={st.muted}>Connecting so you can edit together… typing starts in a moment.</Text></View> : null}
+      {liveOn && (liveInfo.others.length > 0 || liveInfo.status !== 'live') ? <View accessibilityRole="summary" accessibilityLiveRegion="polite" style={{ paddingHorizontal: 12, paddingVertical: 4, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
+        {liveInfo.status !== 'live' ? <Text style={st.muted}>Offline: your changes are kept and join the others when the connection is back.</Text>
+          : <>{liveInfo.others.map((o) => <View key={o.name} style={{ flexDirection: 'row', alignItems: 'center', marginRight: 10 }}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: o.color, borderWidth: 1, borderColor: THEME.line, marginRight: 4 }} /><Text style={{ color: THEME.ink, fontWeight: '700' }}>{o.name}</Text></View>)}<Text style={st.muted}>{liveInfo.others.length === 1 ? 'is' : 'are'} editing this note with you</Text></>}</View> : null}
+      <View style={{ flex: 1, flexDirection: 'row' }}><View style={{ flex: 1, paddingHorizontal: 12 }}><EditorView ref={editor} live={liveCfg} onLive={setLiveInfo} propDefs={defs} notebooks={notebooks} doc={docRef.current} editable={!trashed} notes={known} fileMeta={fileMeta} onNeedFile={async (fid) => { const u = await dataUrlOf(repo, fid); if (u) editor.current?.file(fid, u); }} onCursor={(st0) => { startFlag.current = st0; }} reading={reading} hideBar={focus} onFind={(count, index) => setFind((f) => ({ ...f, count, index }))} onFootnotes={setFns} onSelection={setSel}
+        onDoc={(d, _t, w, noSave) => { docRef.current = d; setWords(w); if (!noSave) setDirty(true); audio.current?.onDoc(d); }} onOpenNote={(nid) => leave(() => onOpen(nid))} /></View>{sideNote && wide && <SidePane repo={repo} device={device} note={sideNote} known={known} defs={defs} notebooks={notebooks} onSwap={() => leave(() => onOpen(sideNote.id))} onClose={() => setSideId(null)} onOpen={(nid) => setSideId(nid)} onSaved={() => void reload()} />}</View></>}
   </KeyboardAvoidingView>
 
     {panel === 'attach' && <AttachSheet c={ctx()} note={note} insert={insertNode} onClose={() => setPanel(null)} tool={(k) => { if (k === 'record') { setPanel(null); void audio.current?.startRecording(false); } else setPanel(k); }} />}

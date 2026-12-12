@@ -1749,6 +1749,14 @@ export function roleForNote(n: { notebookId: string | null }): 'owner' | 'edit' 
   if (!nb?.spaceId) return null;
   return store.get().sync.spaces.find((s) => s.id === nb.spaceId)?.role ?? null;
 }
+/** H02: what the editor needs to join the live session of a note in a shared notebook, or null when it cannot (not shared, read-only, not signed in). */
+export async function liveSession(n: { id: string; notebookId: string | null }): Promise<{ url: string; token: string; space: string; note: string } | null> {
+  const role = roleForNote(n); const nb = n.notebookId ? store.get().notebooks[n.notebookId] : null;
+  if (!repo || !nb?.spaceId || (role !== 'owner' && role !== 'edit')) return null;
+  const acc = await repo.sync.get<{ token: string }>('account'); if (!acc?.token) return null;
+  const base = ((syncDeps().base ?? '') || location.origin).replace(/^http/, 'ws');
+  return { url: `${base}/api/live`, token: acc.token, space: nb.spaceId, note: n.id };
+}
 export const spaceOf = (nbId: string): SpaceRow | null => { const nb = store.get().notebooks[nbId]; return nb?.spaceId ? store.get().sync.spaces.find((s) => s.id === nb.spaceId) ?? null : null; };
 
 export const spaces = {

@@ -164,7 +164,7 @@ async def main():
         # ---- backup carries property definitions and values
         await pg.get_by_role('button', name='Settings').first.click(); await pg.wait_for_timeout(300)
         async with pg.expect_download() as dbk:
-            await pg.get_by_role('button', name='Download').click()
+            await pg.get_by_role('button', name='Download', exact=True).click()
         bkp = await (await dbk.value).path(); import json; bk = json.load(open(bkp))
         ok('backup holds the property definitions', [d['name'] for d in bk.get('propDefs', [])] == ['Status', 'Points'])
         ok('backup holds the values on notes', any(n['properties'].get('fields') for n in bk['notes']))

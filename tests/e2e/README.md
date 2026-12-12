@@ -10,6 +10,8 @@ python3 tests/e2e/flow_features.py   # duplicate, pin, archive, trash, notebooks
 python3 tests/e2e/flow_editor.py     # every toolbar action, checklists, links, palette, delete forever
 python3 tests/e2e/flow_stage2_1.py   # nested notebooks, bulk actions, layouts, colours
 python3 tests/e2e/flow_stage2_2.py   # slash menu, tables, formulas, sections, find, outline, reading, focus
+python3 tests/e2e/flow_live.py       # H02: two real browsers edit one shared note at once (own server on 4181)
+python3 tests/e2e/flow_phone_live.py  # H02 on the phone's editor page (own server on 4182; needs npm run build:editor)
 python3 tests/e2e/axe_audit.py       # axe-core WCAG 2.1 A/AA at phone and desktop sizes, light and dark
 python3 tests/e2e/axe_stage2_2.py    # axe on the Stage 2.2 editor screens
 python3 tests/e2e/flow_stage2_3.py   # inline tags, wiki links, backlinks, mentions, smart folders, saved searches

@@ -129,7 +129,7 @@ async def main():
         await pg.clock.resume() if hasattr(pg.clock, 'resume') else None
 
         # ---- import
-        await open_settings_row(pg, 'Import from other apps')
+        await open_settings_row(pg, 'Import and export')
         d = pg.get_by_role('dialog'); ok('import dialog opens with four sources', await d.get_by_role('radio').count() == 4)
         await d.get_by_label('Evernote files').set_input_files(enex_path); await pg.wait_for_timeout(600)
         ok('Evernote: the plan says how many notes were found', await d.get_by_text('notes found').count() == 1 and 'Import 2 notes' in await d.inner_text())
@@ -140,7 +140,7 @@ async def main():
         ok('with formatting, a list and a ticked task', await pg.locator('.prose strong').count() >= 1 and await pg.locator('.prose ul li').count() >= 2 and await pg.locator('.prose input[type=checkbox]:checked').count() == 1)
         tags = await pg.evaluate("""() => new Promise((res) => { const r = indexedDB.open('marginalia'); r.onsuccess = () => { const q = r.result.transaction('notes').objectStore('notes').getAll(); q.onsuccess = () => res(q.result.filter(n => n.title === 'Mitosis').map(n => [n.tags, n.createdAt])); }; })""")
         ok('and its tag and its original date', tags and tags[0][0] == ['bio'] and tags[0][1] == 1709633700000)
-        await open_settings_row(pg, 'Import from other apps')
+        await open_settings_row(pg, 'Import and export')
         d = pg.get_by_role('dialog'); await d.get_by_role('radio', name='Obsidian vault').click()
         await d.get_by_label('Obsidian vault files').set_input_files(zip_path); await pg.wait_for_timeout(700)
         ok('Obsidian: three notes, one folder, the picture and settings skipped', '3' in await d.locator('[role=status] p').first.inner_text() and await d.get_by_text('1 folder').count() == 1 and await d.get_by_text(re.compile(r'^Not imported:')).count() == 1)
@@ -152,7 +152,7 @@ async def main():
         ok('the loose note is in the Inbox, not a notebook', await pg.locator('.row', has_text='Inbox note').count() == 1)
 
         # ---- export
-        await open_settings_row(pg, 'Import from other apps')
+        await open_settings_row(pg, 'Import and export')
         async with pg.expect_download() as dl: await pg.get_by_role('button', name='Download Markdown (.zip)').click()
         path = await (await dl.value).path()
         names = zipfile.ZipFile(path).namelist()

@@ -103,7 +103,7 @@ async def main():
         # backup
         await pg.get_by_role('button', name='Settings').first.click(); await pg.wait_for_timeout(300)
         async with pg.expect_download() as dbk:
-            await pg.get_by_role('button', name='Download').click()
+            await pg.get_by_role('button', name='Download', exact=True).click()
         bkp = await (await dbk.value).path(); bk = json.load(open(bkp))
         ok('a backup holds the canvas', len(bk.get('canvases', [])) == 1 and bk['canvases'][0]['name'] == 'Energy map' and len(bk['canvases'][0]['nodes']) == 1)
         await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)

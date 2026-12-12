@@ -1120,3 +1120,9 @@ html, body { overflow-x: clip; }
 .workspace-switch { margin: 0 12px 10px; }
 .workspace-switch .label { display: block; font-size: 0.75rem; margin-bottom: 4px; }
 .workspace-switch .field { width: 100%; }
+
+/* H02: other people's cursors in a note being edited together */
+.collaboration-carets__caret { position: relative; margin-inline: -1px; border-inline-start: 2px solid; border-inline-end: 0; word-break: normal; pointer-events: none; }
+.collaboration-carets__label { position: absolute; top: -1.45em; inset-inline-start: -2px; padding: 0 4px; border-start-start-radius: 3px; border-start-end-radius: 3px; border-end-end-radius: 3px; border-end-start-radius: 0; font-size: 11px; font-weight: 600; line-height: 1.4; color: #1b1740; white-space: nowrap; user-select: none; pointer-events: none; }
+.live-who { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 8px; font-weight: 600; }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,.35); }

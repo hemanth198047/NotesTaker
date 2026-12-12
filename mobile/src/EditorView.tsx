@@ -1,4 +1,5 @@
-import { forwardRef, type ComponentType, type Ref, useCallback, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, type ComponentType, type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { fromBase64, toBase64 } from './blobs';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 // the package's class typing does not line up with React 19's JSX typing; this gives it back its real prop types
@@ -8,9 +9,13 @@ import { THEME, IS_DARK } from './theme';
 import type { PMNode } from '../../src/domain/types';
 
 export interface EditorHandle { setMeta(propDefs: unknown[], notebooks: unknown[]): void; files(f: Record<string, unknown>): void; reading(r: { font: string; size: number; width: number }): void; cmd(name: string, arg?: unknown): void; setNotes(notes: Record<string, unknown>): void; file(id: string, url: string): void }
+export interface LiveConfig { url: string; token: string; space: string; note: string }
+export interface LiveInfo { mode: 'none' | 'deciding' | 'live'; status: string; writer: boolean; others: { name: string; color: string }[] }
 interface Props {
   doc: PMNode; editable: boolean; notes: Record<string, unknown>; propDefs?: unknown[]; notebooks?: unknown[]; fileMeta?: Record<string, unknown>;
-  onDoc(doc: PMNode, text: string, words: number): void; onOpenNote(id: string): void; onNeedFile?(id: string): void;
+  onDoc(doc: PMNode, text: string, words: number, noSave?: boolean): void;
+  /** H02: join the live session of a shared note (the phone holds the connection; the page runs the shared editing). */
+  live?: LiveConfig | null; onLive?(s: LiveInfo): void; onOpenNote(id: string): void; onNeedFile?(id: string): void;
   onFind?(count: number, index: number): void; onFootnotes?(list: { pos: number; text: string }[]): void; onSelection?(text: string): void; onCursor?(start: boolean): void; reading?: { font: string; size: number; width: number }; hideBar?: boolean;
 }
 const TOOLS: { name: string; label: string; glyph: string; mark?: string }[] = [
@@ -25,16 +30,31 @@ const TOOLS: { name: string; label: string; glyph: string; mark?: string }[] = [
 ];
 
 /** The rich editor: the web app's own editor inside a native view, with a native formatting bar. The note format is identical to the web. */
-export const EditorView = forwardRef<EditorHandle, Props>(function EditorView({ doc, editable, notes, propDefs, notebooks, fileMeta, onDoc, onOpenNote, onNeedFile, onFind, onFootnotes, onSelection, onCursor, reading, hideBar }, ref) {
+export const EditorView = forwardRef<EditorHandle, Props>(function EditorView({ doc, editable, notes, propDefs, notebooks, fileMeta, onDoc, onOpenNote, onNeedFile, onFind, onFootnotes, onSelection, onCursor, reading, hideBar, live, onLive }, ref) {
   const web = useRef<WebView>(null); const [ready, setReady] = useState(false);
   const [active, setActive] = useState<Record<string, boolean>>({}); const [can, setCan] = useState({ undo: false, redo: false });
   const send = useCallback((m: object) => { web.current?.injectJavaScript(`window.NC && window.NC.receive(${JSON.stringify(JSON.stringify(m))}); true;`); }, []);
   useImperativeHandle(ref, () => ({ files: (f) => send({ t: 'files', files: f }), reading: (r) => send({ t: 'reading', reading: r }), cmd: (name, arg) => send({ t: 'cmd', cmd: { name, arg } }), setNotes: (n) => send({ t: 'notes', notes: n }), setMeta: (propDefs, notebooks) => send({ t: 'meta', propDefs, notebooks }), file: (id, url) => send({ t: 'file', id, url }) }), [send]);
+  const sock = useRef<WebSocket | null>(null);
+  const closeSocket = () => { const w = sock.current; sock.current = null; if (w) { w.onopen = w.onmessage = w.onclose = w.onerror = null; try { w.close(); } catch { /* already closed */ } } };
+  const openSocket = (url: string) => {
+    closeSocket(); let w: WebSocket; try { w = new WebSocket(url); } catch { send({ t: 'live-status', open: false, code: 1006 }); return; }
+    w.binaryType = 'arraybuffer'; sock.current = w;
+    w.onopen = () => send({ t: 'live-status', open: true });
+    w.onmessage = (e) => { if (sock.current !== w) return; const d = e.data as unknown; if (typeof d === 'string') send({ t: 'live-data', text: d }); else if (d instanceof ArrayBuffer) send({ t: 'live-data', bin: toBase64(new Uint8Array(d)) }); };
+    w.onclose = (e) => { if (sock.current === w) { sock.current = null; send({ t: 'live-status', open: false, code: e.code }); } };
+    w.onerror = () => undefined;
+  };
+  const liveKey = live ? `${live.url}|${live.space}|${live.note}|${live.token}` : '';
+  useEffect(() => { if (ready && live) send({ t: 'live-start', ...live }); else if (ready) send({ t: 'live-stop' }); return () => closeSocket(); }, [ready, liveKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const onMessage = (e: WebViewMessageEvent) => {
     let m: { t: string; [k: string]: unknown }; try { m = JSON.parse(e.nativeEvent.data); } catch { return; }
     if (m.t === 'ready') { setReady(true); send({ t: 'init', doc, theme: IS_DARK ? 'dark' : 'light', editable, notes, files: fileMeta ?? {}, propDefs: propDefs ?? [], notebooks: notebooks ?? [] }); if (reading) send({ t: 'reading', reading }); }
     else if (m.t === 'find') onFind?.(Number(m.count), Number(m.index)); else if (m.t === 'footnotes') onFootnotes?.(m.list as { pos: number; text: string }[]); else if (m.t === 'cursor') onCursor?.(!!m.start); else if (m.t === 'selection') onSelection?.(String(m.text ?? ''));
-    else if (m.t === 'doc') onDoc(m.doc as PMNode, String(m.text ?? ''), Number(m.words ?? 0));
+    else if (m.t === 'doc') onDoc(m.doc as PMNode, String(m.text ?? ''), Number(m.words ?? 0), !!m.noSave);
+    else if (m.t === 'live-state') onLive?.({ mode: m.mode as LiveInfo['mode'], status: String(m.status), writer: !!m.writer, others: (m.others as LiveInfo['others']) ?? [] });
+    else if (m.t === 'live-open') openSocket(String(m.url)); else if (m.t === 'live-close') closeSocket();
+    else if (m.t === 'live-send') { const w = sock.current; if (w && w.readyState === 1) { if (typeof m.text === 'string') w.send(m.text); else if (typeof m.bin === 'string') { const u = fromBase64(m.bin); w.send(new Uint8Array(u)); } } }
     else if (m.t === 'state') { setActive((m.active as Record<string, boolean>) ?? {}); setCan({ undo: !!(m as { canUndo?: boolean }).canUndo, redo: !!(m as { canRedo?: boolean }).canRedo }); }
     else if (m.t === 'open-note') onOpenNote(String(m.id)); else if (m.t === 'need-file') onNeedFile?.(String(m.id));
   };

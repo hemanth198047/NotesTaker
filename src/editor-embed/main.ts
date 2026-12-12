@@ -12,11 +12,19 @@ import { findKey } from '../editor/find';
 import { footnotesIn } from '../editor/footnote';
 import { MAX_FOOTNOTE } from '../domain/sanitize';
 import { stepIndex } from '../domain/find';
+import { LiveProvider, colourFor } from '../live/provider';
+import { BridgeSocket, bridgeFactory } from './liveBridge';
+import { fragmentIsBlank } from '../live/seed';
 
 /** The phone app's rich editor: the web app's own editor (same extensions, so every block type and the saved format match
  *  exactly) in a bare page. The phone owns navigation, toolbar, notes and files, and talks to this page with small messages. */
 let editor: Editor | null = null;
 let loading = false;
+/* H02: a live session for a note in a shared notebook. 'deciding' lasts until the room answers; then the editor is the shared kind or stays as it was. */
+let live: LiveProvider | null = null; let liveMode: 'none' | 'deciding' | 'live' = 'none'; let lastDoc: PMNode | null = null; let editableNow = true; let typedWhileConnecting = false; let decideTimer: ReturnType<typeof setTimeout> | null = null;
+const savesHere = () => liveMode !== 'live' || !live || live.status !== 'live' || live.writer;
+function postLive() { post({ t: 'live-state', mode: liveMode, status: live?.status ?? 'offline', writer: !!live?.writer, others: live ? live.others() : [] }); }
+function stopLive() { if (decideTimer) clearTimeout(decideTimer); decideTimer = null; live?.destroy(); live = null; liveMode = 'none'; }
 const root = document.getElementById('editor')!;
 
 const MARKS = ['bold', 'italic', 'strike', 'code', 'underline', 'highlight', 'link'] as const;
@@ -31,18 +39,32 @@ function reportState() {
 }
 
 function create(doc: PMNode, editable: boolean) {
-  editor?.destroy();
+  editor?.destroy(); lastDoc = doc; editableNow = editable;
   loading = true;
+  const lv = liveMode === 'live' && live ? { doc: live.doc, awareness: live.awareness, user: { name: live.name || 'Me', color: colourFor(live.name || 'Me') } } : undefined;
   editor = new Editor({
-    element: root, extensions: buildExtensions(), content: doc, editable,
+    element: root, extensions: buildExtensions(lv), content: lv ? undefined : doc, editable,
     editorProps: { attributes: { class: 'prose', 'aria-label': 'Note body', 'aria-multiline': 'true', spellcheck: 'true', dir: 'auto' } },
     onUpdate: ({ editor: e, transaction }) => {
       if (loading || transaction.getMeta('blockIdsInit')) return; // block ids are added silently on open and saved with the next real edit
-      post({ t: 'doc', doc: e.getJSON(), text: e.getText({ blockSeparator: '\n' }), words: wordCount(e.getText({ blockSeparator: '\n' })) });
+      if (liveMode === 'deciding') { typedWhileConnecting = true; lastDoc = e.getJSON() as PMNode; }
+      // in a live session only one person's copy is saved; the others still report the text, marked as not to be saved
+      post({ t: 'doc', doc: e.getJSON(), text: e.getText({ blockSeparator: '\n' }), words: wordCount(e.getText({ blockSeparator: '\n' })), ...(savesHere() ? {} : { noSave: true }) });
     },
     onSelectionUpdate: reportState, onTransaction: reportState,
   });
+  if (lv && live && live.seed && fragmentIsBlank(live.doc.getXmlFragment('default'))) editor.commands.setContent(doc, { emitUpdate: false });
   setTimeout(() => { loading = false; reportState(); }, 0);
+}
+function startLive(a: { url: string; token: string; space: string; note: string }) {
+  stopLive(); liveMode = 'deciding'; typedWhileConnecting = false; postLive();
+  const p = new LiveProvider({ ...a, factory: bridgeFactory }); live = p;
+  const giveUp = () => { if (live !== p) return; stopLive(); postLive(); };
+  decideTimer = setTimeout(() => { if (!p.ready) giveUp(); }, 2500);
+  p.on('ready', () => { if (live !== p) return; if (decideTimer) clearTimeout(decideTimer); if (typedWhileConnecting && !p.seed) { giveUp(); return; } liveMode = 'live'; create(lastDoc ?? ({ type: 'doc', content: [] } as unknown as PMNode), editableNow); postLive(); });
+  p.on('status', () => { if (live !== p) return; if (p.status === 'refused') { if (liveMode === 'live') postLive(); else giveUp(); } else postLive(); });
+  p.on('writer', () => { if (live !== p) return; postLive(); if (liveMode === 'live' && savesHere() && editor && !editor.isDestroyed) post({ t: 'doc', doc: editor.getJSON(), text: editor.getText({ blockSeparator: '\n' }), words: wordCount(editor.getText({ blockSeparator: '\n' })) }); });
+  p.awareness.on('change', () => { if (live === p) postLive(); });
 }
 
 type Cmd = { name: string; arg?: unknown };
@@ -119,6 +141,10 @@ function receive(raw: string) {
   else if (m.t === 'file') setFileUrl(String(m.id), String(m.url));
   else if (m.t === 'files') store.set((s) => ({ ...s, files: (m.files ?? {}) as never }));
   else if (m.t === 'meta') store.set((s) => ({ ...s, propDefs: (m.propDefs ?? []) as never, notebooks: Object.fromEntries(((m.notebooks ?? []) as { id: string }[]).map((b) => [b.id, b])) as never }));
+  else if (m.t === 'live-start') startLive(m as unknown as { url: string; token: string; space: string; note: string });
+  else if (m.t === 'live-status') BridgeSocket.status(!!m.open, Number(m.code ?? 1006));
+  else if (m.t === 'live-data') BridgeSocket.data(m as { text?: string; bin?: string });
+  else if (m.t === 'live-stop') { stopLive(); postLive(); }
   else if (m.t === 'notes') store.set((s) => ({ ...s, notes: (m.notes ?? {}) as never }));
 }
 // the web editor opens a linked note by changing the address; on the phone that becomes a message

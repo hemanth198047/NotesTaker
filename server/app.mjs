@@ -1,5 +1,6 @@
 // The sync server: one origin that serves the built app (dist/) and the /api. Node built-ins only.
 import { createServer } from 'node:http';
+import { attachLive } from './live.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize, sep } from 'node:path';
@@ -508,7 +509,7 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
     res.end(req.method === 'HEAD' ? undefined : body);
   }
 
-  return createServer(async (req, res) => {
+  const srv = createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://x');
       const host = String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '');
@@ -526,4 +527,6 @@ export function createApp({ store, distDir, rate = { auth: 20, sync: 600 }, mail
       if (status === 500) console.error(e);
     }
   });
+  const live = attachLive(srv, store); srv.on('close', () => live.close());
+  return srv;
 }

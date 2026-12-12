@@ -1,3 +1,7 @@
+import type * as Y from 'yjs';
+import type { Awareness } from 'y-protocols/awareness';
+import Collaboration from '@tiptap/extension-collaboration';
+import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import StarterKit from '@tiptap/starter-kit';
 import Highlight from '@tiptap/extension-highlight';
 import { TaskList, TaskItem } from '@tiptap/extension-list';
@@ -35,10 +39,13 @@ const DashChecklist = Extension.create({
   },
 });
 
-export function buildExtensions() {
+/** When a note is being edited together (H02), its text lives in a shared Yjs document and each person's cursor is shown. */
+export interface LiveBinding { doc: Y.Doc; awareness: Awareness; user: { name: string; color: string } }
+export function buildExtensions(live?: LiveBinding) {
   return [
     StarterKit.configure({
       codeBlock: false,
+      ...(live ? { undoRedo: false } : {}),
       heading: { levels: [1, 2, 3] },
       link: { openOnClick: false, autolink: true, defaultProtocol: 'https', isAllowedUri: (url, ctx) => ctx.defaultValidate(url) && isSafeUrl(url) },
     }),
@@ -53,6 +60,7 @@ export function buildExtensions() {
     MathInline, MathBlock, WikiLink, Footnote,
     Find, InlineCalc, Outliner, BlockIds, BlockEmbed, WebEmbed, QueryBlock, ImageNode, AttachmentNode, AudioMarks, MediaDrop,
     DashChecklist,
+    ...(live ? [Collaboration.configure({ document: live.doc }), CollaborationCaret.configure({ provider: { awareness: live.awareness }, user: live.user })] : []),
     Placeholder.configure({ placeholder: 'Start writing. Type “/” for blocks, “- [ ] ” for a checklist or “## ” for a heading.' }),
   ];
 }

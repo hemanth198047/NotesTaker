@@ -104,7 +104,7 @@ async def main():
         await A.get_by_role('button', name='New notebook').click(); await A.wait_for_timeout(300)
         await A.locator('.dialog input').first.fill('Class'); await A.get_by_role('button', name='Create').click(); await A.wait_for_timeout(500)
         await A.locator('.nav-link', has_text='Class').click(); await A.wait_for_timeout(400)
-        await new_note(A, 'Lesson', 'Alpha line'); await A.keyboard.press('Enter'); await A.keyboard.type('Beta line'); await A.wait_for_timeout(1200)
+        await new_note(A, 'Lesson', ''); await A.wait_for_timeout(1500); await A.get_by_label('Note body').click(); await A.keyboard.type('Alpha line'); await A.keyboard.press('Enter'); await A.keyboard.type('Beta line'); await A.wait_for_timeout(1200)
         await A.get_by_role('button', name='Options for Class').click(); await A.get_by_role('menuitem', name='Share with people…').click(); await A.wait_for_timeout(400)
         await A.get_by_role('button', name='Share this notebook').click(); await until(A, "() => !!document.querySelector('#inv-role')", 20000)
         # H07 class links
@@ -141,7 +141,7 @@ async def main():
         ok('the other person sees the combined text', 'ALPHA-EDIT' in await B.locator('.prose').inner_text())
 
         # H02 presence
-        ok('each person is told the other has the note open', await until(A, "() => /other person has this note open/.test(document.body.innerText)", 20000) and await until(B, "() => /other person has this note open/.test(document.body.innerText)", 20000))
+        ok('each person is told the other has the note open', await until(A, "() => /(other person has this note open|editing this note with you)/.test(document.body.innerText)", 20000) and await until(B, "() => /(other person has this note open|editing this note with you)/.test(document.body.innerText)", 20000))
 
         # H03 comments
         await menu(B, 'Comments'); d = B.get_by_role('dialog')

@@ -93,7 +93,7 @@ async def main():
         ok('only the kept card is added, in the card format', 'What is osmosis? :: Water moving across a membrane' in txt and 'diffusion' not in txt)
         await menu(pg, 'AI assistant'); d = pg.get_by_role('dialog'); await d.get_by_role('tab', name='Tags').click(); await d.get_by_role('button', name='Go').click(); await pg.wait_for_timeout(1000)
         await axe(pg, 'suggested tags')
-        await d.get_by_role('group', name='Suggested tags').get_by_label('exam-1').uncheck(); await d.get_by_role('button', name='Add tags').click(); await pg.wait_for_timeout(700)
+        await d.get_by_role('group', name='Suggested tags').get_by_label('exam-1').uncheck(); await d.get_by_role('button', name='Add selected').click(); await pg.wait_for_timeout(700)
         tags = await pg.evaluate("""() => new Promise((res) => { const r = indexedDB.open('marginalia'); r.onsuccess = () => { const q = r.result.transaction('notes').objectStore('notes').getAll(); q.onsuccess = () => res(q.result.map(n => n.tags)); }; })""")
         ok('tags are stored as chosen', ['biology'] in tags and all('exam-1' not in t for t in tags))
         await pg.keyboard.press('Escape')

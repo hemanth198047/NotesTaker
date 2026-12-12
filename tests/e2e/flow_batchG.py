@@ -96,7 +96,7 @@ async def main():
     ai = subprocess.Popen(['node', 'tests/helpers/fakeAi.mjs', '4197'], stdout=subprocess.PIPE, text=True); ai.stdout.readline()
     start_server()
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])
+        b = await p.chromium.launch(executable_path=CHROME, args=['--no-sandbox','--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,BlockInsecurePrivateNetworkRequests'])
         errs = []
         async def ctx(**kw): return await b.new_context(viewport={'width': 1400, 'height': 900}, **kw)
         A = await blank(await ctx(geolocation={'latitude': 10.0, 'longitude': 10.0}, permissions=['geolocation'])); B = await blank(await ctx())

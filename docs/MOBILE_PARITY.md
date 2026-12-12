@@ -99,7 +99,7 @@ Rule: every web feature gets a row here. A row is only "Verified" after a test o
 | G15 | Kanban board of tasks | Done | Written | Tasks has a Board view with one column per group. Cards are moved by changing the date, not by dragging. |
 | G16 | Study session timer | Done | Written | Tools > Focus timer, with a daily total. Runs only while the screen is open. |
 | H01 | Share by link (read-only) and publish as web page | Done | Written | Note menu > Share a link: read-only link, optional password, expiry, view count, publish as a page. |
-| H02 | Real-time co-editing | Done | Written | Shared notebooks: the open note is re-fetched every 6 seconds and reloads if someone else changed it and you have unsaved nothing. Near-live, not cursor-level: no shared cursors or character-by-character merging on the phone. |
+| H02 | Real-time co-editing | Done | Written | Live co-editing with shared cursors and names: the editor page runs the same shared-editing code as the web, and the phone app holds the connection to the server. One person saves; offline edits merge on return. Checked with two copies of the editor page against the real server (13 checks); the phone app's part (EditorView relay, live chip) is not run on a phone. Same limits as the web. |
 | H03 | Comments and @mentions | Done | Written | Note menu > Comments, with @mentions. |
 | H04 | Per-person permissions (view / edit) | Done | Written | Invite people as viewer or editor from Shared notebooks. |
 | H05 | Shared notebooks / team workspaces | Done | Written | Tools > Shared notebooks: create, invite, join with a link, roles, leave, delete. |

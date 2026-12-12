@@ -86,7 +86,7 @@ PHONE = {
  'D08': ('Written', 'Note tools > Find in note, with count and next/previous.'),
  'G04': ('Written', 'Remind me in the note menu; local notifications ring with the app closed, no server. Tested: which reminders get scheduled.'),
  'H01': ('Written', 'Note menu > Share a link: read-only link, optional password, expiry, view count, publish as a page.'),
- 'H02': ('Written', 'Shared notebooks: the open note is re-fetched every 6 seconds and reloads if someone else changed it and you have unsaved nothing. Near-live, not cursor-level: no shared cursors or character-by-character merging on the phone.'),
+ 'H02': ('Written', 'Live co-editing with shared cursors and names: the editor page runs the same shared-editing code as the web, and the phone app holds the connection to the server. One person saves; offline edits merge on return. Checked with two copies of the editor page against the real server (13 checks); the phone app\'s part (EditorView relay, live chip) is not run on a phone. Same limits as the web.'),
  'H03': ('Written', 'Note menu > Comments, with @mentions.'),
  'H04': ('Written', 'Invite people as viewer or editor from Shared notebooks.'),
  'H05': ('Written', 'Tools > Shared notebooks: create, invite, join with a link, roles, leave, delete.'),

@@ -3,6 +3,9 @@ import { t } from '../../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import { buildExtensions } from '../../editor/extensions';
+import { useLive } from './useLive';
+import { colourFor } from '../../live/provider';
+import { fragmentIsBlank } from '../../live/seed';
 import { MATH_EDIT_EVENT, type MathEditDetail } from '../../editor/math';
 import { BLOCKS, SlashMenu, insertFootnote } from './Blocks';
 import { MathDialog } from './MathDialog';
@@ -282,30 +285,54 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
   const id = note.id;
   const isNew = note.rev === 1 && !note.title && !note.text;
 
+  /* H02: edited together with the others in a shared notebook, with their cursors shown; anywhere that cannot connect, the ordinary editor. */
+  const liveWanted = !secondary && !trashed && !!note.notebookId && roleForNote(note) !== null && roleForNote(note) !== 'view';
+  const typedRef = useRef<{ id: string; doc: unknown } | null>(null); const typedDoc = (): unknown => (typedRef.current?.id === id ? typedRef.current.doc : null); // what the person typed before the shared editor was ready: never thrown away
+  const lv = useLive(note, liveWanted, (seed) => typedDoc() === null || seed);
+  const lvModeRef = useRef(lv.mode); lvModeRef.current = lv.mode;
+  const liveOn = lv.mode === 'live' && !!lv.provider;
+  const savesHere = !liveOn || !lv.provider || lv.status !== 'live' || lv.writer; // one person saves the shared note; someone offline saves their own copy
+  const savesRef = useRef(savesHere); savesRef.current = savesHere;
   const editor = useEditor({
-    extensions: buildExtensions(),
-    content: note.doc,
+    extensions: buildExtensions(liveOn && lv.provider ? { doc: lv.provider.doc, awareness: lv.provider.awareness, user: { name: lv.provider.name || 'Me', color: colourFor(lv.provider.name || 'Me') } } : undefined),
+    content: liveOn ? undefined : (typedDoc() ?? note.doc),
     editable: !trashed,
     editorProps: { attributes: { class: 'prose', 'aria-label': 'Note body', 'aria-multiline': 'true', spellcheck: 'true', dir: 'auto' } },
     onUpdate: ({ editor: e, transaction }) => {
       if (transaction.getMeta('blockIdsInit')) return; // ids added silently on open; they are saved with the next real edit
+      setStats(wordCount(e.getText({ blockSeparator: '\n' })));
+      if (lvModeRef.current === 'deciding') typedRef.current = { id, doc: e.getJSON() };
+      if (!savesRef.current || (lvModeRef.current === 'live' && !seededRef.current)) return; // in a live session only one person saves the note, and not before the note is in it
       markDirty();
       dirtyDoc.current = true;
-      setStats(wordCount(e.getText({ blockSeparator: '\n' })));
       if (store.get().recording?.noteId === id) { const { $from } = e.state.selection; if ($from.depth >= 1) typedWhileRecording(id, $from.index(0), $from.node(1).textContent); }
       if (docTimer.current) clearTimeout(docTimer.current);
       docTimer.current = setTimeout(flush, 600);
     },
-  }, [id]);
+  }, [id, lv.mode]);
+
+  /* H02: the first person into an empty live room puts the saved note into it; the others receive it from the room.
+     Until that has happened this person must not save, or an empty shared text could replace the real note. */
+  const seededRef = useRef(false);
+  useEffect(() => { seededRef.current = false; }, [id, lv.provider]);
+  useEffect(() => {
+    const p = lv.provider; if (!liveOn || !p || !editor || editor.isDestroyed) return;
+    if (!editor.extensionManager.extensions.some((x) => x.name === 'collaboration')) return; // still the old editor
+    if (p.seed && !seededRef.current && fragmentIsBlank(p.doc.getXmlFragment('default'))) editor.commands.setContent((typedDoc() ?? store.get().notes[id]?.doc ?? note.doc) as never, { emitUpdate: false });
+    seededRef.current = true; dirtyDoc.current = dirtyDoc.current || (p.seed && savesRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor, liveOn]);
+  /* Whoever becomes the person who saves makes sure the latest text is saved. */
+  useEffect(() => { if (liveOn && savesHere && editor && !editor.isDestroyed) { dirtyDoc.current = true; if (!docTimer.current) docTimer.current = setTimeout(flush, 600); } }, [liveOn, savesHere]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* A change that arrives from elsewhere (a synced device, a file read back from the notes folder) shows up here when nothing is waiting to be saved. */
   useEffect(() => {
-    if (!editor || editor.isDestroyed) return;
+    if (!editor || editor.isDestroyed || liveOn) return;
     const first = seenDoc.current === null; const same = seenDoc.current === note.doc; seenDoc.current = note.doc;
     if (first || same || dirtyDoc.current || docTimer.current) return;
     if (JSON.stringify(editor.getJSON()) === JSON.stringify(note.doc)) return; // our own save coming back
     editor.commands.setContent(note.doc as never, { emitUpdate: false });
-  }, [editor, note.doc]);
+  }, [editor, note.doc, liveOn]);
 
   /* H02: in a shared notebook, say who else is here, and pick up their changes quickly. */
   const spaceNb = useStore((st) => (note.notebookId && st.notebooks[note.notebookId]?.spaceId ? note.notebookId : null));
@@ -557,7 +584,10 @@ function EditorPaneInner({ note, secondary = false }: { note: Note; secondary?: 
         <MenuButton label="More actions" items={menu} />
       </header>
 
-      {others > 0 && <div className="presence-chip" role="status" style={{ margin: '4px 16px' }}>{others === 1 ? '1 other person has' : `${others} other people have`} this note open</div>}
+      {liveOn && lv.others.length > 0 ? <div className="presence-chip" role="status" style={{ margin: '4px 16px' }}>{lv.others.map((o) => <span key={o.name} className="live-who"><span className="live-dot" style={{ background: o.color }} aria-hidden="true" />{o.name}</span>)} {lv.others.length === 1 ? 'is' : 'are'} editing this note with you</div>
+        : others > 0 && <div className="presence-chip" role="status" style={{ margin: '4px 16px' }}>{others === 1 ? '1 other person has' : `${others} other people have`} this note open</div>}
+      {lv.mode === 'deciding' && <div className="presence-chip" role="status" aria-busy="true" style={{ margin: '4px 16px' }}>Connecting so you can edit together…</div>}
+      {liveOn && lv.status !== 'live' && <div className="presence-chip" role="status" style={{ margin: '4px 16px' }}>Offline: your changes are kept and join the others when the connection is back.</div>}
       {readOnlyShared && !inTrash && (
         <div className="banner banner-info" role="note"><Icon name="lock" size={18} /><span>You can read this note but not change it. It is in a shared notebook where you have read access.</span>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => copyToMine(note.id)}>Make my own copy</button></div>
