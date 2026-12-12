@@ -48,3 +48,22 @@ The parity table `docs/MOBILE_PARITY.md` lists every feature with its phone stat
 New phone screens: Share (link, comments, shared notebooks), Security (locked notes, two-step sign-in, encryption, account and privacy), AI assistant, Import and export, Connections (email-to-note, calendar feed, tokens, webhooks), Reminders. All are reachable from Tools or the note menu. Logic is in plain modules (`mobile/src/transfer.ts`, `aiTasks.ts`, `sharing.ts`, `locks.ts`, `remindersPlan.ts`) and is unit tested in Node; the screens, native modules (secure store, biometrics, notifications, print, quick-crypto Argon2) have only been type-checked and bundled for Android and iOS. They need a development build (not Expo Go) and a real phone to verify.
 
 Not possible or not done on the phone: a folder kept in sync (I06), attachment sealing for locked notes (K04), passkeys, cursor-level live co-editing (H02), PDF annotation (E12), home-screen widgets (J04).
+
+## Running it on a phone
+
+The app needs a **development build** (a version of the app with its native parts compiled in). Expo Go cannot run it. Two ways to get one:
+
+**A. On your own computer (free, needs Android Studio or Xcode)**
+1. `cd mobile && npm install`
+2. Android: install Android Studio, make an emulator or turn on USB debugging on a phone, then `npm run dev-build:android`. iOS (Mac only): install Xcode, then `npm run dev-build:ios`.
+3. The first build takes 10 to 20 minutes. Later runs are quick: `npm run start:dev`.
+
+**B. With Expo's build service (needs a free Expo account; iOS needs a paid Apple developer account)**
+1. `npm install -g eas-cli`, then `eas login`
+2. `cd mobile && npm run eas:android` (an installable .apk comes back as a link) or `npm run eas:ios`.
+
+**Connecting it to your web app:** start the Notecary server (`start.bat` or `./start.sh` at the project root), make sure the phone can reach that computer (same Wi-Fi, and use the computer's address such as `http://192.168.1.20:8787`, not `localhost`), by default the server only listens on the computer itself, so start it with `HOST=0.0.0.0` (Windows cmd: `set HOST=0.0.0.0` first). The app allows plain `http://` on Android (for a home server) and for local-network addresses on iOS; for a server on the internet use `https://`. Then on first launch choose Sign in and enter that address, or choose "Use without an account" to stay local.
+
+**What to check:** open `docs/MOBILE_DEVICE_CHECKLIST.md` and tick through it. It is generated from the parity table (`python3 scripts/mobile_checklist.py`), so it always lists what is still unchecked.
+
+Android needs its location and notification permissions granted when asked; place reminders also need location set to "Allow all the time".

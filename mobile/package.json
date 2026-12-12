@@ -6,6 +6,7 @@
     "@noble/hashes": "^2.5.0",
     "expo": "~58.1.2",
     "expo-audio": "^58.0.12",
+    "expo-build-properties": "^58.0.12",
     "expo-constants": "^58.0.16",
     "expo-crypto": "^58.0.9",
     "expo-document-picker": "^58.0.5",
@@ -41,10 +42,15 @@
   },
   "scripts": {
     "start": "npm run editor && expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web",
-    "editor": "npm --prefix .. run build:editor"
+    "editor": "npm --prefix .. run build:editor",
+    "dev-build:android": "npm run editor && expo run:android",
+    "dev-build:ios": "npm run editor && expo run:ios",
+    "eas:android": "npm run editor && eas build --profile development --platform android",
+    "eas:ios": "npm run editor && eas build --profile development --platform ios",
+    "start:dev": "npm run editor && expo start --dev-client"
   },
   "private": true
 }
