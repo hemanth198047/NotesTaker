@@ -146,7 +146,7 @@
 .tb-btn:disabled { opacity: .35; }
 .tb-sep { width: 1px; height: 20px; background: var(--line-strong); margin: 0 4px; flex: none; }
 .ed-scroll { flex: 1; overflow-y: auto; min-height: 0; padding: 20px 20px 48px; }
-.ed-col { position: relative; max-width: var(--read-width, 720px); margin: 0 auto; padding-inline-start: 24px; }
+.ed-col { position: relative; max-width: var(--read-width, 720px); margin: 0; padding-inline-start: 24px; }
 .ed-col::before { content: ''; position: absolute; inset-inline-start: 0; top: 6px; bottom: 6px; width: 2px; border-radius: 2px; background: var(--nb); opacity: .55; }
 .title-input {
   width: 100%; border: 0; background: transparent; padding: 0; margin: 0 0 6px; font: 650 2rem/1.2 var(--font-read); letter-spacing: -.01em; color: var(--ink);
